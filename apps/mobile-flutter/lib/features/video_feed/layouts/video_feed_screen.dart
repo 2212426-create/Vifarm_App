@@ -30,54 +30,80 @@ class VideoFeedScreen extends ConsumerWidget {
           // Chặn các thao tác vuốt ngang vô tình lôi sang trang cá nhân khi dùng tay trái
         },
         child: Stack(
+          fit: StackFit.expand,
           children: [
           // 1. Màn hình Feed chính
           feedState.when(
             data: (items) {
               if (items.isEmpty) {
                 final isDemo = ref.watch(isLocalDemoModeProvider);
-                return Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(
-                        Icons.video_library_outlined,
-                        color: Colors.white54,
-                        size: 64,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        selectedTab == HomeTab.lamDong
-                            ? 'Chưa có video nào về Lâm Đồng.'
-                            : (isDemo
-                                  ? 'Chưa có video công khai đã được kiểm duyệt.'
-                                  : 'Không có video nào được đăng.'),
-                        style: const TextStyle(color: Colors.white70, fontSize: 16),
-                        textAlign: TextAlign.center,
-                      ),
-                      if (isDemo) ...[
-                        const SizedBox(height: 16),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: () => ref.invalidate(videoFeedProvider),
-                              icon: const Icon(Icons.refresh, color: Colors.white),
-                              label: const Text(
-                                'Làm mới feed',
-                                style: TextStyle(color: Colors.white),
+                return RefreshIndicator(
+                  onRefresh: () async {
+                    if (selectedTab == HomeTab.lamDong) {
+                      ref.invalidate(lamDongVideoFeedProvider);
+                      await ref.read(lamDongVideoFeedProvider.future);
+                    } else if (selectedTab == HomeTab.following) {
+                      ref.invalidate(followingVideoFeedProvider);
+                      await ref.read(followingVideoFeedProvider.future);
+                    } else {
+                      ref.invalidate(videoFeedProvider);
+                      await ref.read(videoFeedProvider.future);
+                    }
+                  },
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      child: SizedBox(
+                        width: constraints.maxWidth,
+                        height: constraints.maxHeight,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.video_library_outlined,
+                                color: Colors.white54,
+                                size: 64,
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            ElevatedButton.icon(
-                              onPressed: () => context.push('/my-videos'),
-                              icon: const Icon(Icons.verified_user_outlined),
-                              label: const Text('Video của tôi'),
-                            ),
-                          ],
+                              const SizedBox(height: 16),
+                              Text(
+                                selectedTab == HomeTab.lamDong
+                                    ? 'Chưa có video nào về Lâm Đồng.'
+                                    : (isDemo
+                                          ? 'Chưa có video công khai đã được kiểm duyệt.'
+                                          : 'Không có video nào được đăng.'),
+                                style: const TextStyle(color: Colors.white70, fontSize: 16),
+                                textAlign: TextAlign.center,
+                              ),
+                              if (isDemo) ...[
+                                const SizedBox(height: 16),
+                                Wrap(
+                                  alignment: WrapAlignment.center,
+                                  spacing: 12,
+                                  runSpacing: 8,
+                                  children: [
+                                    OutlinedButton.icon(
+                                      onPressed: () => ref.invalidate(videoFeedProvider),
+                                      icon: const Icon(Icons.refresh, color: Colors.white),
+                                      label: const Text(
+                                        'Làm mới feed',
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                                    ),
+                                    ElevatedButton.icon(
+                                      onPressed: () => context.push('/my-videos'),
+                                      icon: const Icon(Icons.verified_user_outlined),
+                                      label: const Text('Video của tôi'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
-                      ],
-                    ],
+                      ),
+                    ),
                   ),
                 );
               }
@@ -162,7 +188,11 @@ class VideoFeedScreen extends ConsumerWidget {
           ),
 
           // 2. Header Shortcuts: Dùng Stack + Positioned + FittedBox để tuyệt đối không bao giờ tràn lề (overflow)
-          SafeArea(
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
             child: Container(
               height: 48,
               padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -248,6 +278,7 @@ class VideoFeedScreen extends ConsumerWidget {
                   ),
                 ],
               ),
+            ),
             ),
           ),
         ],

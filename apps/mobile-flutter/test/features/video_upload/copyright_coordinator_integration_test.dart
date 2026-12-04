@@ -431,4 +431,161 @@ void main() {
       expect(find.text('Bảo vệ bản quyền động: Đã kích hoạt'), findsOneWidget);
     });
   });
+
+  group('VF-AI-005 WP4 Flutter resilience checks', () {
+    test('survives transient network drop during polling without bypassing moderation', () async {
+      var polls = 0;
+      String? vid;
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/v1/media/upload') {
+          return http.Response(
+            jsonEncode({
+              'storageObject': 'local_media/netdrop.mp4',
+              'objectGeneration': 'gen_1',
+              'serverSha256': '111222',
+              'sizeBytes': 4,
+            }),
+            201,
+          );
+        }
+        if (request.url.path == '/api/v1/videos/upload-complete') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          vid = body['videoId'] as String;
+          return http.Response(
+            jsonEncode({
+              'videoId': vid,
+              'assetVersion': 1,
+              'analysisGeneration': 1,
+              'jobId': 'job_netdrop',
+              'createdNewJob': true,
+              'jobStatus': 'queued',
+              'mediaState': 'pending_analysis',
+              'moderationStatus': 'pending_review',
+              'isPublic': false,
+              'copyrightProtectionRequested': false,
+              'copyrightProtectionStatus': 'none',
+            }),
+            201,
+          );
+        }
+        if (request.url.path == '/api/v1/videos/$vid/status') {
+          polls++;
+          if (polls <= 2) {
+            throw http.ClientException('Simulated offline drop during polling');
+          }
+          return http.Response(
+            jsonEncode({
+              'videoId': vid,
+              'authorId': 'creator_a',
+              'title': 'Recovered after network drop',
+              'description': '',
+              'topic': 'farming_experience',
+              'hashtags': const <String>[],
+              'isPublic': false,
+              'mediaState': 'validated',
+              'moderationStatus': 'pending_review',
+              'copyrightProtectionRequested': false,
+              'copyrightProtectionStatus': 'none',
+              'jobId': 'job_netdrop',
+              'jobStatus': 'completed',
+              'analysisStatus': 'completed',
+              'conclusion': 'no_match_above_threshold',
+              'candidateCount': 0,
+            }),
+            200,
+          );
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      final service = CopyrightCoordinatorService(
+        baseUrl: 'http://127.0.0.1:8010',
+        client: mockHttp,
+      );
+      final notifier = UploadNotifier(
+        _StubUploadRepository(),
+        coordinator: service,
+        coordinatorToken: 'tok',
+        isLocalDemoMode: true,
+        pollInterval: const Duration(milliseconds: 5),
+        maxPollDuration: const Duration(seconds: 2),
+      );
+      final fakeFile = XFile.fromData(Uint8List.fromList([1, 2, 3, 4]), name: 'drop.mp4');
+      final ok = await notifier.uploadAndSaveVideo(
+        file: fakeFile,
+        description: 'Drop test',
+        authorId: 'creator_a',
+        username: 'creator_a',
+        hashtags: const [],
+      );
+      expect(ok, isTrue);
+      expect(polls, 3);
+      expect(notifier.state.status, UploadStatus.noMatchPendingReview);
+      expect(notifier.state.isWaitingModeration, isTrue);
+    });
+
+    test('restores Local Demo auth session cleanly across app restart via /api/v1/auth/me', () async {
+      final storedToken = 'persisted-hmac-token';
+      SharedPreferences.setMockInitialValues({
+        'vf_copyright_api_url': 'http://10.0.2.2:8010',
+        'vf_local_demo_token': storedToken,
+        'vf_local_demo_user': jsonEncode({
+          'userId': 'creator_a',
+          'username': 'creator_a',
+          'displayName': 'Creator A (Cached)',
+          'role': 'user',
+          'status': 'active',
+        }),
+      });
+
+      var meCalled = false;
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/me') {
+          meCalled = true;
+          expect(request.headers['Authorization'], 'Bearer $storedToken');
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'user': {
+                'userId': 'creator_a',
+                'username': 'creator_a',
+                'displayName': 'Creator A (Verified Restart)',
+                'role': 'user',
+                'status': 'active',
+              },
+            })),
+            200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      final service = CopyrightCoordinatorService(
+        baseUrl: 'http://10.0.2.2:8010',
+        client: mockHttp,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          coordinatorServiceFactoryProvider.overrideWithValue((_) => service),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Trigger lazy provider initialization then wait for async _restoreSession()
+      container.read(localDemoAuthProvider);
+      for (var i = 0; i < 40; i++) {
+        if (meCalled && container.read(localDemoAuthProvider).user?.displayName == 'Creator A (Verified Restart)') {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+
+      final restored = container.read(localDemoAuthProvider);
+      expect(meCalled, isTrue);
+      expect(restored.isLoggedIn, isTrue);
+      expect(restored.token, storedToken);
+      expect(restored.user?.userId, 'creator_a');
+      expect(restored.user?.displayName, 'Creator A (Verified Restart)');
+    });
+  });
 }

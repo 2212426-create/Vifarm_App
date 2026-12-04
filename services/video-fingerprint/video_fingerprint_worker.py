@@ -96,9 +96,12 @@ def main() -> None:
     p_wrk = sub.add_parser("worker", help="Run real CPU copyright worker")
     p_wrk.add_argument("--once", action="store_true", help="Process available jobs once and exit")
     p_wrk.add_argument("--model-dir", default=str(DEFAULT_MODEL_DIR))
+    p_wrk.add_argument("--worker-id", default=None)
 
     p_dna = sub.add_parser("inspect-video", help="Inspect locked features for a single MP4 file")
     p_dna.add_argument("video")
+
+    sub.add_parser("reset-demo", help="Reset demo tables/storage while preserving 100 Gallery sources and test users")
 
     args = parser.parse_args()
     if args.cmd == "index-gallery":
@@ -112,7 +115,7 @@ def main() -> None:
         run_server(runtime_dir=args.runtime_dir, host=args.host, port=args.port)
     elif args.cmd == "worker":
         store = CoordinatorStore(args.runtime_dir)
-        worker = CopyrightWorker(store, model_dir=args.model_dir)
+        worker = CopyrightWorker(store, worker_id=args.worker_id, model_dir=args.model_dir)
         worker.preload_model()
         if args.once:
             count = 0
@@ -127,6 +130,9 @@ def main() -> None:
             worker.run_daemon()
     elif args.cmd == "inspect-video":
         print(json.dumps(generate_video_dna(args.video), ensure_ascii=False, indent=2))
+    elif args.cmd == "reset-demo":
+        store = CoordinatorStore(args.runtime_dir)
+        print(json.dumps(store.reset_demo_state(), ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

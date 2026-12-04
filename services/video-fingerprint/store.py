@@ -1953,3 +1953,71 @@ class CoordinatorStore:
             raise
         finally:
             conn.close()
+
+    def reset_demo_state(self) -> dict[str, Any]:
+        """Reset transient demo data cleanly while keeping frozen 100-source gallery and seeded test users."""
+        conn = self._connect()
+        removed_files = 0
+        cleared_counts: dict[str, int] = {}
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            gallery_blob_paths: set[str] = set()
+            for r in conn.execute("SELECT phash_blob_path, dino_blob_path FROM gallery_index").fetchall():
+                for key in ("phash_blob_path", "dino_blob_path"):
+                    if r[key]:
+                        p = Path(r[key]).resolve()
+                        gallery_blob_paths.add(str(p))
+                        if key == "dino_blob_path" and p.name.endswith(".npy"):
+                            gallery_blob_paths.add(str(p.with_suffix(".meta.json").resolve()))
+
+            for table in (
+                "public_videos",
+                "copyright_moderation_queue",
+                "dynamic_protected_sources",
+                "analysis_results",
+                "analysis_jobs",
+                "staged_blobs",
+                "audit_logs",
+                "videos",
+            ):
+                cur = conn.execute(f"DELETE FROM {table}")
+                cleared_counts[table] = cur.rowcount if cur.rowcount >= 0 else 0
+
+            gallery_active = int(
+                conn.execute("SELECT COUNT(*) FROM gallery_index WHERE status='active'").fetchone()[0]
+            )
+            users_active = int(
+                conn.execute("SELECT COUNT(*) FROM test_users WHERE status='active'").fetchone()[0]
+            )
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+        # Remove uploaded demo media files under runtime/storage
+        if self.storage_root.exists():
+            for fp in self.storage_root.rglob("*"):
+                if fp.is_file():
+                    fp.unlink(missing_ok=True)
+                    removed_files += 1
+
+        # Prune non-gallery blobs
+        for d in (self.blobs.phash_dir, self.blobs.dino_dir):
+            if d.exists():
+                for fp in d.iterdir():
+                    if fp.is_file() and str(fp.resolve()) not in gallery_blob_paths:
+                        fp.unlink(missing_ok=True)
+                        removed_files += 1
+
+        worker_status = self.runtime_dir / "worker_status.json"
+        worker_status.unlink(missing_ok=True)
+
+        return {
+            "resetOk": True,
+            "clearedTables": cleared_counts,
+            "removedFiles": removed_files,
+            "preservedGallerySources": gallery_active,
+            "preservedTestUsers": users_active,
+        }

@@ -1,6 +1,7 @@
 """Real CPU Copyright Worker executing locked VF-AI-001/002 extraction & gallery matching."""
 from __future__ import annotations
 
+import json
 import logging
 import os
 import threading
@@ -13,6 +14,8 @@ from config import (
     DEFAULT_LEASE_SECONDS,
     DEFAULT_MODEL_DIR,
     DEFAULT_UPLOAD_MAX_BYTES,
+    DINOV2_REVISION,
+    DINOV2_WEIGHTS_SHA256,
     PIPELINE_VERSION,
     POLICY_VERSION,
     REQUIRED_LIMITATIONS,
@@ -255,16 +258,37 @@ class CopyrightWorker:
             stop_hb.set()
             hb_thread.join(timeout=2.0)
 
+    def _write_worker_status(self, status: str) -> None:
+        status_path = self.store.runtime_dir / "worker_status.json"
+        payload = {
+            "workerId": self.worker_id,
+            "pid": os.getpid(),
+            "status": status,
+            "modelVerified": bool(self.model_loader.get_model() is not None),
+            "dinov2Revision": DINOV2_REVISION,
+            "dinov2WeightsSha256": DINOV2_WEIGHTS_SHA256,
+            "pipelineVersion": PIPELINE_VERSION,
+            "updatedAtEpoch": round(time.time(), 3),
+            "updatedAtIso": utc_iso(),
+        }
+        tmp = status_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(status_path)
+
     def run_daemon(self, poll_interval: float = 1.0, max_jobs: int | None = None) -> int:
         self.preload_model()
+        self._write_worker_status("ready")
+        print(f"WORKER_READY worker_id={self.worker_id} pid={os.getpid()}", flush=True)
         processed = 0
         while True:
             self.store.reconcile_missing_jobs()
             out = self.process_one()
             if out is None:
+                self._write_worker_status("ready")
                 time.sleep(poll_interval)
                 continue
             processed += 1
+            self._write_worker_status("ready")
             if max_jobs is not None and processed >= max_jobs:
                 break
         return processed

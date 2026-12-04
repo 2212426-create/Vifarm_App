@@ -82,6 +82,11 @@ apps/mobile-flutter/screen.png
 # Temporary local scratch and extracted APKs
 *.apk
 tiktok_apks/
+DEMO_LIVE/*.mp4
+evidence/*.mp4
+evidence/*.png
+logs/
+services/video-fingerprint/runtime_clean_backup/
 *.py
 !scripts/
 manifest.json

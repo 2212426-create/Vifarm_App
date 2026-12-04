@@ -1,81 +1,76 @@
-# Hướng dẫn Khởi chạy & Kiểm thử Demo (`DEMO_RUNBOOK.md`)
+# Hướng dẫn Khởi chạy & Diễn tập Demo Chuẩn (`DEMO_RUNBOOK.md`)
 
-> Phiên bản cho **Local Demo Mode biệt lập (`VF-AI-004`)**: Toàn bộ xác thực, hàng đợi kiểm duyệt, phân tích bản quyền (`SHA-256 + pHash + DINOv2 ViT-S/14`) và bảng tin công khai chạy cục bộ trên SQLite WAL + HTTP Coordinator (`127.0.0.1:8010`), **không ghi dữ liệu vào Firebase production**.
-
----
-
-## 1. Kiểm tra môi trường trước khi demo (`doctor`)
-
-```powershell
-powershell -ExecutionPolicy Bypass -File D:\Vifarm_App\scripts\start_demo_local.ps1 -Action doctor
-```
-
-Kiểm tra nhanh kết quả mong đợi:
-- Python venv: `D:\ViFarm-Research\VF-AI-001\.venv\Scripts\python.exe` (`torch`, `cv2`, `numpy`, `PIL` OK)
-- Flutter SDK: `D:\Tools\flutter\bin\flutter.bat`
-- Database gallery: `DB gallery rows: 100` (`vf-gallery-v1.0-521bfa20896f`)
-- Admin Web: `apps/admin-web/node_modules OK`
+> Phiên bản **Release Candidate `VF-AI-005` — Local Demo Mode biệt lập**: Toàn bộ xác thực, hàng đợi kiểm duyệt, phân tích bản quyền (`SHA-256 + pHash + DINOv2 ViT-S/14`) và bảng tin công khai chạy cục bộ trên SQLite WAL + HTTP Coordinator (`127.0.0.1:8010`), **không ghi Firebase production** và **không phụ thuộc Internet** (trừ bộ widget `Weather` ở tab `Quanh đây`).
 
 ---
 
-## 2. Khởi chạy đồng thời Backend Coordinator + CPU Worker + Admin Web
+## 1. Bộ Video Trình diễn Thống nhất A/B (`DEMO_LIVE/`)
 
-```powershell
-powershell -ExecutionPolicy Bypass -File D:\Vifarm_App\scripts\start_demo_local.ps1 -Action start
-```
+Tất cả video bản quyền của Creator B đều được tạo **trực tiếp từ chính `A_original.mp4`** (Open-Set `156720340.mp4`, đã kiểm tra 0 trùng lặp với 100 nguồn Gallery cố định). Chi tiết checksum nằm trong [`DEMO_LIVE_MANIFEST.json`](file:///D:/Vifarm_App/DEMO_LIVE_MANIFEST.json) và [`DEMO_LIVE/CHECKSUMS.sha256`](file:///D:/Vifarm_App/DEMO_LIVE/CHECKSUMS.sha256).
 
-Lệnh này tự động khởi động 3 dịch vụ nền và ghi log vào `services/video-fingerprint/runtime/logs/`:
-1. **Copyright Coordinator API**: `http://0.0.0.0:8010` (máy host dùng `http://127.0.0.1:8010`, Android Emulator dùng `http://10.0.2.2:8010`)
-2. **Copyright Worker (CPU DINOv2 ViT-S/14)**: tự động claim job, kiểm tra trọng số `b938bf1bc15cd2ec0feacfe3a1bb553fe8ea9ca46a7e1d8d00217f29aef60cd9`
-3. **Admin Web UI**: `http://127.0.0.1:3000`
-
-Để xem trạng thái hoặc dừng toàn bộ dịch vụ sau khi demo:
-```powershell
-powershell -ExecutionPolicy Bypass -File D:\Vifarm_App\scripts\start_demo_local.ps1 -Action status
-powershell -ExecutionPolicy Bypass -File D:\Vifarm_App\scripts\start_demo_local.ps1 -Action stop
-```
+| Tệp trong `/sdcard/Movies/ViFarmDemo/` | Vai trò | Thời lượng | Nhánh AI bắt được | Điểm thực tế vs `A_original` |
+|---|---|---|---|---|
+| `A_original.mp4` | Video gốc của Creator A | `20.12s` | — (`0` ứng viên trong Gallery) | `exact=0`, `pHash < 0.6825`, `DINOv2 < 0.7463` |
+| `B_exact_copy.mp4` | Creator B đăng nguyên bản file A | `20.12s` | `exact + pHash + dinov2` | `exact=1.000`, `pHash=1.000`, `dinov2=1.000` |
+| `B_watermark.mp4` | Creator B đóng khung watermark `REUP STUDIO` từ A | `20.12s` | `dinov2 + phash` | `exact=0.000`, `phash=0.9320`, `dinov2=0.9541` |
+| `B_reencode.mp4` | Creator B nén lại H.264 CRF 34 từ A | `20.12s` | `dinov2 + phash` | `exact=0.000`, `phash=0.9940`, `dinov2=0.9507` |
+| `B_mirror_crop.mp4` | Creator B lật ngang + crop 80% từ A | `20.12s` | `dinov2` (pHash rớt dưới ngưỡng!) | `exact=0.000`, `phash=0.6735`, `dinov2=0.8847` |
+| `C_unrelated.mp4` | Video độc lập (`160504057.mp4`) | `8.23s` | — (`0` ứng viên trong cả Gallery lẫn A) | `conclusion = no_match_above_threshold` |
 
 ---
 
-## 3. Khởi chạy Flutter App trên Android Emulator (`Local Demo Mode`)
+## 2. Reset môi trường sạch & Khởi chạy hệ thống
 
-```powershell
-cd D:\Vifarm_App\apps\mobile-flutter
-D:\Tools\flutter\bin\flutter.bat run --dart-define=LOCAL_DEMO_MODE=true --dart-define=COPYRIGHT_API_URL=http://10.0.2.2:8010
-```
-
-> Lưu ý: Để có video mẫu sẵn trong thư viện Emulator khi bấm **Đăng video -> Thư viện**, dùng `adb push` các file `.mp4` từ `D:\ViFarm-Research\vf-data-006\DEMO_KIT.zip` (hoặc `ViFarm_Dataset_v1.0_OpenSet.zip`) vào `/sdcard/Movies/ViFarmDemo/` và gửi broadcast `MEDIA_SCANNER_SCAN_FILE`.
+1. Kiểm tra điều kiện môi trường (`doctor`):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File D:\Vifarm_App\scripts\start_demo_local.ps1 -Action doctor
+   ```
+2. (Nếu cần reset về trạng thái sạch trước giờ demo) Chạy script khôi phục runtime sạch (chỉ giữ `100` nguồn Gallery cố định + `5` tài khoản demo, xóa sạch video/job thử nghiệm cũ):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File D:\Vifarm_App\scripts\start_demo_local.ps1 -Action reset
+   ```
+3. Khởi động Coordinator (`127.0.0.1:8010`), Worker DINOv2 thật và Admin Web (`127.0.0.1:3000`):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File D:\Vifarm_App\scripts\start_demo_local.ps1 -Action start
+   ```
+4. Đẩy bộ video `DEMO_LIVE/` lên Android Emulator (nếu máy ảo mới khởi tạo) và mở Flutter APK:
+   ```powershell
+   C:\Users\Phamm\AppData\Local\Android\Sdk\platform-tools\adb.exe push D:\Vifarm_App\DEMO_LIVE\*.mp4 /sdcard/Movies/ViFarmDemo/
+   ```
 
 ---
 
-## 4. Tài khoản Demo mặc định
+## 3. Tài khoản Demo mặc định
 
-| Vai trò | Username | Password | Ghi chú sử dụng |
+| Vai trò | Username | Password | Ghi chú |
 |---|---|---|---|
 | Admin | `admin_demo` | `vf_admin_pass_1` | Đăng nhập Admin Web (`http://127.0.0.1:3000`) |
 | Moderator | `mod_demo` | `vf_mod_pass_1` | Quyền kiểm duyệt trên Admin Web |
-| Creator A | `creator_a` | `vf_demo_pass_a` | Đăng video gốc trên Flutter app |
-| Creator B | `creator_b` | `vf_demo_pass_b` | Kiểm thử tải lại / re-upload video của Creator A |
-| Viewer | `viewer_demo` | `vf_viewer_pass_1` | Kiểm thử chặn truy cập Admin API (`403`) |
+| Creator A | `creator_a` | `vf_demo_pass_a` | Đăng `A_original.mp4` trên Flutter app |
+| Creator B | `creator_b` | `vf_demo_pass_b` | Đăng lại `B_exact_copy.mp4`, `B_watermark.mp4` hoặc `B_mirror_crop.mp4` |
+| Viewer | `viewer_demo` | `vf_viewer_pass_1` | Tài khoản không có quyền duyệt (`403`) |
 
 ---
 
-## 5. Kịch bản Demo 5 phút trước Hội đồng
+## 4. Kịch bản Diễn tập Chốt trước Hội đồng (A → B → C)
 
-1. **Creator A đăng video gốc bật *Bảo vệ bản quyền***:
-   - Mở Flutter App -> Đăng nhập `Local Demo Coordinator` -> chọn `Creator A`.
-   - Bấm `+` -> `Đăng video` -> chọn video nông nghiệp sạch (`v1_openset_156720340.mp4`), bật switch **Bảo vệ bản quyền** -> bấm **ĐĂNG VIDEO**.
-   - Quan sát tiến trình: `Đang tải video thật` -> `Đang chờ Worker` -> `Đang phân tích bản quyền` -> `Không phát hiện video tương đồng trong phạm vi dữ liệu đối chiếu · Chờ kiểm duyệt`.
-   - Kiểm tra tab **Trang chủ (Feed công khai)**: video mới **chưa xuất hiện**.
-2. **Admin kiểm duyệt & kích hoạt Bảo vệ bản quyền động**:
-   - Mở Admin Web (`http://127.0.0.1:3000`), đăng nhập `admin_demo`.
-   - Xem video của Creator A -> bật checkbox **Cấp bảo vệ bản quyền** -> bấm **Duyệt & Công khai**.
-   - Chuyển tab **Kho bảo vệ động**: xác nhận video vừa duyệt có mặt trong `vf-protected-dynamic-v1`.
-   - Quay lại Flutter -> kéo làm mới Feed: video của Creator A xuất hiện và phát bình thường.
-3. **Creator B re-upload video của Creator A (hoặc video nén / lật ngang từ Demo Kit)**:
-   - Đổi tài khoản sang `Creator B` trong tab **Cá nhân -> Đổi tài khoản Local Demo**.
-   - Tải lên bản sao / bản biến đổi (`demo02_reencode_191943030.mp4` hoặc `demo05_mirror_crop_191943030.mp4`).
-   - Flutter báo trung lập: **Phát hiện video có nội dung tương đồng · Chờ kiểm duyệt**, đồng thời **không đưa lên bảng tin công khai**.
-   - Trên Admin Web: mở **Đối chiếu cạnh nhau & Duyệt**, phát song song video của Creator B và video nguồn gốc, xem điểm Exact / pHash / DINOv2 và đoạn thời gian khớp, rồi chọn **Từ chối** hoặc quyết định kiểm duyệt thủ công.
-4. **Thể hiện tính trung thực khoa học (Demo Kit #6 & #7)**:
-   - Giải thích hệ thống **chỉ gợi ý ứng viên (`candidate_only`)** cho con người quyết định (ca #6 hai máy gặt giống cảnh khác nguồn) và nêu rõ giới hạn đoạn chèn ngắn 3 giây trên nền dài (ca #7 `short_insert_not_supported`).
+1. **Creator A đăng `A_original.mp4` có bật *Bảo vệ bản quyền***:
+   - Trên Flutter, đăng nhập `Creator A` -> `+ -> Đăng video -> Chọn từ thư viện` -> chọn `A_original.mp4` (`00:20`, đồi chè).
+   - Bật switch **Bảo vệ bản quyền** -> **ĐĂNG VIDEO**.
+   - Kết quả hiển thị: `"Không phát hiện video tương đồng trong phạm vi dữ liệu đối chiếu · Chờ kiểm duyệt"`; kiểm tra Tab **Trang chủ** -> `A_original` **chưa công khai**.
+2. **Admin phê duyệt & kích hoạt Kho bảo vệ động (`vf-protected-dynamic-v1`)**:
+   - Trên Admin Web (`http://127.0.0.1:3000`), đăng nhập `admin_demo`.
+   - Mở `A_original` -> giữ checkbox **Cấp bảo vệ bản quyền** -> bấm **Duyệt & Công khai**.
+   - Sang tab **Kho bảo vệ động**: thấy `A_original` trạng thái `Đang bảo vệ`.
+   - Làm mới Feed trên Flutter -> `A_original` xuất hiện và phát bình thường.
+3. **Creator B đăng lại `B_exact_copy.mp4` (kiểm chứng Exact SHA-256 trên nguồn động A)**:
+   - Chuyển tài khoản sang `Creator B` -> tải `B_exact_copy.mp4` (tắt bảo vệ).
+   - Flutter báo `"Phát hiện nội dung tương đồng (1 ứng viên)"`, vẫn giữ `Chưa công khai`.
+   - Admin Web thấy ứng viên chỉ đúng **nguồn động của `Creator A` (`dynamic_protected`)**, điểm `Exact=1.000`. Admin từ chối.
+4. **Creator B đăng biến đổi `B_watermark.mp4` (hoặc `B_mirror_crop.mp4`)**:
+   - Creator B tải `B_watermark.mp4` (đóng khung watermark, `SHA-256 = 0.0`) hoặc `B_mirror_crop.mp4` (lật + crop 80%, `pHash` rớt xuống `0.6735 < 0.6825` nhưng `DINOv2 = 0.8847` vẫn bắt trúng).
+   - Admin Web mở modal **Đối chiếu cạnh nhau & Duyệt**, phát song song video B và nguồn gốc A của `Creator A`, xem điểm và quyết định từ chối thủ công.
+5. **Tài khoản test đăng `C_unrelated.mp4` (`160504057.mp4`)**:
+   - Không khớp Gallery cố định và không khớp `A_original` (`no_match_above_threshold`), giữ chờ duyệt độc lập cho tới khi Admin quyết định.
+6. **Admin thu hồi bảo vệ bản quyền động (Policy Revocation)**:
+   - Tại tab **Kho bảo vệ động**, bấm **Thu hồi bảo vệ** đối với `A_original`. Lần kiểm tra kế tiếp sẽ không còn gắn cờ nguồn động A.

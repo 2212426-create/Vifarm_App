@@ -1,0 +1,107 @@
+{
+  "kit_version": "vf-demo-live-v1.0",
+  "generated_at_local": "2026-12-05T01:30:30+07:00",
+  "pipeline_version": "vf-hybrid-union-1fps-v1",
+  "frozen_gallery_index": "vf-gallery-v1.0-521bfa20896f",
+  "dynamic_index": "vf-protected-dynamic-v1",
+  "thresholds": {
+    "exact": 1.0,
+    "phash": 0.6825396825396827,
+    "dinov2": 0.7462902665138245
+  },
+  "primary_demo_selection_rationale": "Chon A_original (Open-Set agriculture source 156720340, 20.12s) vi da xac minh 0 ung vien trong 100 nguon Gallery co dinh. Chon B_exact_copy, B_watermark va B_mirror_crop lam kich ban chinh vi B_exact_copy chung minh nhanh SHA-256 tuc thi (1.0), B_watermark chung minh phash+dinov2 (0.9320 / 0.9541), va B_mirror_crop chung minh DINOv2 (0.8847) bat duoc ca khi pHash (0.6735) duoi nguong — minh hoa ly do khong dung pHash lam hard gate.",
+  "assets": [
+    {
+      "role": "A_original",
+      "file": "DEMO_LIVE/A_original.mp4",
+      "source_origin": "vf-data-006 Open-Set sources/agriculture/156720340.mp4",
+      "author": "Owais Al Qarni",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "sha256": "bd498c193742b3d93cc71d3b8d14262c6864c17b6cb47c1d9ba1ee8d54ac3413",
+      "size_bytes": 10031326,
+      "duration_seconds": 20.12,
+      "sampled_frames": 21,
+      "verified_against_frozen_gallery": {
+        "candidate_count": 0,
+        "expected_conclusion": "no_match_above_threshold"
+      }
+    },
+    {
+      "role": "B_exact_copy",
+      "file": "DEMO_LIVE/B_exact_copy.mp4",
+      "derived_from": "DEMO_LIVE/A_original.mp4",
+      "transform": "Byte-identical copy of A_original.mp4",
+      "sha256": "bd498c193742b3d93cc71d3b8d14262c6864c17b6cb47c1d9ba1ee8d54ac3413",
+      "size_bytes": 10031326,
+      "duration_seconds": 20.12,
+      "sampled_frames": 21,
+      "verified_against_protected_A": {
+        "matched_source": "A_original",
+        "matched_by": ["exact", "dinov2", "phash"],
+        "scores": { "exact": 1.0, "phash": 1.0, "dinov2": 1.0 }
+      }
+    },
+    {
+      "role": "B_watermark",
+      "file": "DEMO_LIVE/B_watermark.mp4",
+      "derived_from": "DEMO_LIVE/A_original.mp4",
+      "transform": "Corner dark banner 'REUP STUDIO' + H.264 libx264 crf 26",
+      "sha256": "11c62562c0e8b83c691747860d6906688e5f0e60e28965b2c2811c4995dedc88",
+      "size_bytes": 4341138,
+      "duration_seconds": 20.12,
+      "sampled_frames": 21,
+      "verified_against_protected_A": {
+        "matched_source": "A_original",
+        "matched_by": ["dinov2", "phash"],
+        "scores": { "exact": 0.0, "phash": 0.9319727891156463, "dinov2": 0.9541406035423279 }
+      }
+    },
+    {
+      "role": "B_reencode",
+      "file": "DEMO_LIVE/B_reencode.mp4",
+      "derived_from": "DEMO_LIVE/A_original.mp4",
+      "transform": "Full-length H.264 re-encode CRF 34",
+      "sha256": "19919516bdc15801c2ffc28e2ec395d30a7efe42995aaa8a167b168abe4b3aec",
+      "size_bytes": 988045,
+      "duration_seconds": 20.12,
+      "sampled_frames": 21,
+      "verified_against_protected_A": {
+        "matched_source": "A_original",
+        "matched_by": ["dinov2", "phash"],
+        "scores": { "exact": 0.0, "phash": 0.9939531368102796, "dinov2": 0.9506877660751343 }
+      }
+    },
+    {
+      "role": "B_mirror_crop",
+      "file": "DEMO_LIVE/B_mirror_crop.mp4",
+      "derived_from": "DEMO_LIVE/A_original.mp4",
+      "transform": "Horizontal flip + 80% center crop + scale 640x360 H.264 CRF 26",
+      "sha256": "292d923e4ed686a32664da97b31224577c4278737dea204d26f2b4ea067de19e",
+      "size_bytes": 2962370,
+      "duration_seconds": 20.12,
+      "sampled_frames": 21,
+      "verified_against_protected_A": {
+        "matched_source": "A_original",
+        "matched_by": ["dinov2"],
+        "scores": { "exact": 0.0, "phash": 0.6734693877551019, "dinov2": 0.8846867680549622 }
+      }
+    },
+    {
+      "role": "C_unrelated",
+      "file": "DEMO_LIVE/C_unrelated.mp4",
+      "source_origin": "vf-data-006 Open-Set sources/agriculture/160504057.mp4",
+      "author": "Komavo",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "sha256": "4438ed1fa01a68e0845a66c75af844c4db3fd638866bb420c8abaa1addd0aadc",
+      "size_bytes": 1192475,
+      "duration_seconds": 8.233,
+      "sampled_frames": 9,
+      "verified_against_gallery_and_A": {
+        "candidate_count": 0,
+        "expected_conclusion": "no_match_above_threshold"
+      }
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "releaseCandidate": "ViFarm Copyright Demo Release Candidate v1.0",
+  "targetDemoDate": "2026-12-06",
+  "generatedAt": "2026-12-05T02:31:00+07:00",
+  "releaseStatus": "DEMO_RELEASE_READY",
+  "git": {
+    "branch": "feat/vf-ai-004",
+    "baseCommitBeforeVfAi005": "adb4c181807cd404bf20d4aa19a2fd9932ce2244",
+    "targetTag": "vifarm-copyright-demo-v1.0"
+  },
+  "algorithmBaselineLocked": {
+    "pipelineVersion": "vf-hybrid-union-1fps-v1",
+    "branches": ["sha256", "phash-dct63-v2", "dinov2-vit-s14"],
+    "decisionRule": "independent_union_candidate_only_human_review",
+    "sampleFps": 1.0,
+    "minMatchedFrames": 3,
+    "minQueryCoverage": 0.8,
+    "thresholds": {
+      "exact": 1.0,
+      "phash": 0.6825396825396827,
+      "dinov2": 0.7462902665138245
+    },
+    "dinov2Revision": "7764ea0f912e53c92e82eb78a2a1631e92725fc8",
+    "dinov2WeightsSha256": "b938bf1bc15cd2ec0feacfe3a1bb553fe8ea9ca46a7e1d8d00217f29aef60cd9",
+    "gallerySourceCount": 100
+  },
+  "buildArtifacts": {
+    "androidDebugApk": {
+      "path": "apps/mobile-flutter/build/app/outputs/flutter-apk/app-debug.apk",
+      "sha256": "32D3A05C256727EE0F92253A9FFDB2F0639E69EEFC74A5F117E250800BDF0992",
+      "dartDefines": {
+        "LOCAL_DEMO_MODE": true,
+        "COPYRIGHT_API_URL": "http://10.0.2.2:8010"
+      }
+    },
+    "adminWebBuild": {
+      "path": "apps/admin-web/dist/",
+      "viteVersion": "6.4.2",
+      "bundleJs": "dist/assets/index-BQxvTvic.js"
+    },
+    "galleryIndexReport": {
+      "path": "services/video-fingerprint/GALLERY_INDEX_REPORT.json",
+      "sha256": "74630E0B9E1CC486896F0F138A9EF062EB832ACE37075AF35833E2D04935DF36"
+    },
+    "cleanRuntimeBackupDb": {
+      "path": "services/video-fingerprint/runtime_clean_backup/coordinator.db",
+      "sha256": "DC4E6BDF0F06E2B3333DE18B767729BE798BFECD3507162F6EDC8B9F3E322491",
+      "gallerySources": 100,
+      "testUsers": 5
+    },
+    "backupDemoRecording": {
+      "path": "evidence/demo_rehearsal_backup.mp4",
+      "label": "PRE_RECORDED_WP5_REHEARSAL_BACKUP_NOT_LIVE_CLAIM",
+      "sizeBytes": 51881158,
+      "sha256": "DEBF92C1F4E10CFC23E6D215EE9FCF49D6023E2FEAB0E87370FE8F13C489DF79"
+    }
+  },
+  "demoLiveSet": {
+    "manifestPath": "DEMO_LIVE/DEMO_LIVE_MANIFEST.json",
+    "checksumsPath": "DEMO_LIVE/CHECKSUMS.sha256",
+    "files": {
+      "A_original.mp4": "bd498c193742b3d93cc71d3b8d14262c6864c17b6cb47c1d9ba1ee8d54ac3413",
+      "B_exact_copy.mp4": "bd498c193742b3d93cc71d3b8d14262c6864c17b6cb47c1d9ba1ee8d54ac3413",
+      "B_watermark.mp4": "11c62562c0e8b83c691747860d6906688e5f0e60e28965b2c2811c4995dedc88",
+      "B_reencode.mp4": "19919516bdc15801c2ffc28e2ec395d30a7efe42995aaa8a167b168abe4b3aec",
+      "B_mirror_crop.mp4": "292d923e4ed686a32664da97b31224577c4278737dea204d26f2b4ea067de19e",
+      "C_unrelated.mp4": "4438ed1fa01a68e0845a66c75af844c4db3fd638866bb420c8abaa1addd0aadc"
+    }
+  },
+  "qaSummary": {
+    "contractTests": { "passed": 9, "failed": 0, "skipped": 0 },
+    "e2eTests": { "passed": 17, "failed": 0, "skipped": 0 },
+    "wp4ResilienceAndSecurity": { "passed": 8, "failed": 0, "skipped": 0 },
+    "flutterAnalyze": { "errors": 0, "warnings": 1, "infos": 163 },
+    "flutterTests": { "passed": 82, "failed": 0, "skipped": 6, "skippedScope": "RecSys API live tests requiring --dart-define=RECSYS_API_URL" },
+    "adminWebLintAndBuild": "PASS",
+    "apkBuild": "PASS",
+    "wp5LiveRehearsal": "PASS",
+    "wp6OfflineReadiness": "PASS_WITH_EMULATOR_ROUTE_NOTE"
+  }
+}

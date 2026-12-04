@@ -1,0 +1,50 @@
+suite,case_id,status,duration_ms,scope,details,evidence_artifact
+Contract,test_01_idempotency_and_reconciliation,PASS,96241,Python Backend,All 9 unit/contract tests ran sequentially via python -m unittest tests/test_worker_contracts.py,services/video-fingerprint/tests/test_worker_contracts.py
+Contract,test_02_concurrent_claim_and_stale_worker_lease_lost,PASS,,Python Backend,Concurrent worker claim & stale lease fencing verified,services/video-fingerprint/tests/test_worker_contracts.py
+Contract,test_03_asset_version_and_analysis_generation_rejection,PASS,,Python Backend,Stale assetVersion / analysisGeneration commit rejected cleanly,services/video-fingerprint/tests/test_worker_contracts.py
+Contract,test_04_crash_before_and_after_commit_recovery,PASS,,Python Backend,Lease recovery & idempotent commit verified,services/video-fingerprint/tests/test_worker_contracts.py
+Contract,test_05_index_stale_self_match_and_duplicate_other_id,PASS,,Python Backend,Self-match excluded while duplicate under another videoId caught,services/video-fingerprint/tests/test_worker_contracts.py
+Contract,test_06_http_flow_pending_privacy_role_guards_and_no_autoblock,PASS,,Python Backend,Pending privacy & role isolation & candidate_only human moderation verified,services/video-fingerprint/tests/test_worker_contracts.py
+Contract,test_07_media_limit_corrupt_sha_mismatch_and_weights_tamper,PASS,,Python Backend,Over-limit / corrupt media / SHA tamper / DINOv2 weights tamper caught safely,services/video-fingerprint/tests/test_worker_contracts.py
+Contract,test_08_retry_backoff_and_dead_letter_exhaustion,PASS,,Python Backend,Retry backoff and dead_letter exhaustion verified,services/video-fingerprint/tests/test_worker_contracts.py
+Contract,test_09_wp3_dynamic_copyright_protection_and_revocation,PASS,,Python Backend,Dynamic copyright protection + revoke E2E contract verified,services/video-fingerprint/tests/test_worker_contracts.py
+E2E,E2E-01_WP3_CLEAN_ORIGINAL_PENDING,PASS,5915,HTTP Coordinator + Worker,conclusion=no_match_above_threshold; isPublic=False; cp=pending_approval,E2E_TEST_RESULTS.csv
+E2E,E2E-02_WP3_ADMIN_APPROVE_AND_PROTECT,PASS,76,HTTP Coordinator + Worker,isPublic=True; stream=200; cp=protected,E2E_TEST_RESULTS.csv
+E2E,E2E-03_WP3_CREATOR_B_EXACT_REUP_CAUGHT,PASS,6201,HTTP Coordinator + Worker,conclusion=similarity_candidates_found; dynCands=1; isPublic=False,E2E_TEST_RESULTS.csv
+E2E,E2E-04_WP3_CREATOR_B_VARIANT_CAUGHT,PASS,3449,HTTP Coordinator + Worker,conclusion=similarity_candidates_found; matchedBy=[dinov2 phash],E2E_TEST_RESULTS.csv
+E2E,E2E_DEMO_01_EXACT_COPY,PASS,13333,HTTP Coordinator + Worker,cands=[147697554]; isPublic=False,E2E_TEST_RESULTS.csv
+E2E,E2E_DEMO_02_REENCODE,PASS,2973,HTTP Coordinator + Worker,cands=[191943030]; isPublic=False,E2E_TEST_RESULTS.csv
+E2E,E2E_DEMO_03_WATERMARK,PASS,3335,HTTP Coordinator + Worker,cands=[147697554]; isPublic=False,E2E_TEST_RESULTS.csv
+E2E,E2E_DEMO_04_SPEED_CHANGE,PASS,2232,HTTP Coordinator + Worker,cands=[191943030]; isPublic=False,E2E_TEST_RESULTS.csv
+E2E,E2E_DEMO_05_MIRROR_CROP,PASS,2250,HTTP Coordinator + Worker,cands=[191943030]; isPublic=False,E2E_TEST_RESULTS.csv
+E2E,E2E_DEMO_06_HARD_NEGATIVE_COMBINE,PASS,1882,HTTP Coordinator + Worker,cands=[51833130 106640528 new_45479793]; candidate_only; isPublic=False,E2E_TEST_RESULTS.csv
+E2E,E2E_DEMO_07_SHORT_INSERT_MISSED,PASS,2556,HTTP Coordinator + Worker,Known limitation documented: cands=[77136104] only; missed 3s insert from 191943030; isPublic=False,E2E_TEST_RESULTS.csv
+E2E,E2E-12_WP3_REVOKE_PROTECTION,PASS,5507,HTTP Coordinator + Worker,status=revoked; nextConclusion=no_match_above_threshold,E2E_TEST_RESULTS.csv
+E2E,E2E-13_DUPLICATE_RETRY_IDEMPOTENCY,PASS,78,HTTP Coordinator + Worker,Same jobId returned on retry with createdNewJob=False,E2E_TEST_RESULTS.csv
+E2E,E2E-14_CONCURRENT_UPLOADS,PASS,13040,HTTP Coordinator + Worker,Parallel uploads from creator_a & creator_b completed cleanly,E2E_TEST_RESULTS.csv
+E2E,E2E-15_DURATION_OVER_60S_REJECTED,PASS,402,HTTP Coordinator + Worker,jobStatus=dead_letter MEDIA_LIMIT_EXCEEDED (>60s) no silent truncation,E2E_TEST_RESULTS.csv
+E2E,E2E-16_CORRUPTED_VIDEO_SAFE_FAIL,PASS,406,HTTP Coordinator + Worker,mediaState=invalid; jobStatus=dead_letter; isPublic=False,E2E_TEST_RESULTS.csv
+E2E,E2E-17_SECURITY_AUTH_ISOLATION,PASS,9,HTTP Coordinator + Worker,spoof=401; creator->admin=403; crossUser=403; pendingMedia=403,E2E_TEST_RESULTS.csv
+WP4_Resilience,QA-RES-01_WORKER_STOPPED_BEFORE_JOB_AND_POLICY_BLOCK,PASS,65,Resilience QA,jobStatus=queued; prematureApprove=400; stream=403,services/video-fingerprint/qa_wp4_resilience_results.json
+WP4_Resilience,QA-RES-02_WORKER_CATCHES_QUEUED_AFTER_START,PASS,9302,Resilience QA,Started worker claims & completes previously queued job,services/video-fingerprint/qa_wp4_resilience_results.json
+WP4_Resilience,QA-RES-03_WORKER_STOP_MID_PROCESSING_RECLAIM,PASS,4907,Resilience QA,Expired lease reclaimed cleanly at attempt=2 by restarted worker,services/video-fingerprint/qa_wp4_resilience_results.json
+WP4_Resilience,QA-RES-04_COORDINATOR_RESTART_PERSISTENCE,PASS,936,Resilience QA,SQLite WAL persists public_videos & dynamic_protected_sources across restart,services/video-fingerprint/qa_wp4_resilience_results.json
+WP4_Resilience,QA-RES-05_WORKER_RESTART_RELOADS_DYNAMIC_INDEX,PASS,4808,Resilience QA,Restarted worker reloads dynamic protected index and detects B_watermark,services/video-fingerprint/qa_wp4_resilience_results.json
+WP4_Security,QA-SEC-01_REVOKE_INVALIDATES_STALE_CANDIDATE_CACHE,PASS,5240,Security QA,revokeCode=200; post-revoke upload produces empty candidates,services/video-fingerprint/qa_wp4_resilience_results.json
+WP4_Resilience,QA-RES-06_MODEL_UNAVAILABLE_SAFE_FAIL_AND_BLOCKED_APPROVE,PASS,125,Resilience QA,errCode=MODEL_LOAD_FAILED; approveCode=400; isPublic=False,services/video-fingerprint/qa_wp4_resilience_results.json
+WP4_Security,QA-SEC-02_NO_MOCK_COPYRIGHT_OR_AUTO_APPROVE,PASS,1,Static Security Audit,No mock copyright analysis or auto-approve branches in active UI/backend,services/video-fingerprint/qa_wp4_resilience_results.json
+Flutter_Analyze,flutter_analyze_lib_test,PASS,4000,Flutter Client,0 errors (164 pre-existing Flutter 3.50 deprecation/style infos + 1 pre-existing warning in untouched firebase_core_operations_test.dart),apps/mobile-flutter/lib/features/video_feed/layouts/video_feed_screen.dart
+Flutter_Tests,flutter_test_unit_and_widget,PASS,11000,Flutter Client,82 passed / 0 failed (includes 2 WP4 Coordinator resilience/session tests + 1 VideoFeedScreen centering test); 6 RecSys integration tests skipped unless RECSYS_API_URL passed,apps/mobile-flutter/test/
+Flutter_Tests,recsys_api_integration_test_live,NOT_RUN,,Flutter Client,6 tests skipped by design because --dart-define=RECSYS_API_URL was not provided (out of Local Demo copyright scope),apps/mobile-flutter/test/recsys_api_integration_test.dart
+AdminWeb,npm_run_lint_and_build,PASS,22820,Admin Web,tsc --noEmit and vite build succeeded (dist/index-BQxvTvic.js 1198.56 kB),apps/admin-web/dist/
+Android_Build,flutter_build_apk_debug_local_demo,PASS,94000,Mobile APK Build,LOCAL_DEMO_MODE=true COPYRIGHT_API_URL=http://10.0.2.2:8010 APK SHA-256 32D3A05C256727EE0F92253A9FFDB2F0639E69EEFC74A5F117E250800BDF0992,apps/mobile-flutter/build/app/outputs/flutter-apk/app-debug.apk
+Startup_Lifecycle,start_demo_local_doctor_reset_start_stop,PASS,,Release Ops,PID+CreationDate+CommandLine safe stop; no Python needed for stop/status; unsafe bind guard verified; doctor/reset clean,scripts/start_demo_local.ps1
+WP5_Live,WP5_CREATOR_A_UPLOAD_PROTECT_ON,PASS,10288,Android Emulator + Local Stack,vid_1796411042960_7c41 job f9e50c4f... no_match_above_threshold; pending_review; pending_approval,evidence/wp5_02_a_outcome_dialog.png
+WP5_Live,WP5_ADMIN_APPROVE_DYNAMIC_PROTECT_AND_FEED,PASS,,Chrome Admin Web + Emulator,Approved A + activated in vf-protected-dynamic-v1; live stream verified on Home Feed,evidence/wp5_04_feed_playing_a.png
+WP5_Live,WP5_CREATOR_B_B_EXACT_COPY_CAUGHT_DYNAMIC_A,PASS,14186,Android Emulator + Local Stack,vid_1796411833592_2572 job ccdf13f9... matched vid_1796411042960_7c41 (dynamic_protected exact=1.0 phash=1.0 dinov2=1.0),evidence/wp5_06_b_exact_outcome.png
+WP5_Live,WP5_CREATOR_B_B_WATERMARK_CAUGHT_DYNAMIC_A,PASS,11762,Android Emulator + Local Stack,vid_1796411978648_7337 job fa5c4cda... matched vid_1796411042960_7c41 (dynamic_protected dinov2=0.9541 phash=0.9320),evidence/wp5_admin_4_side_by_side_compare.png
+WP5_Live,WP5_ADMIN_SIDE_BY_SIDE_COMPARE_AND_REJECT,PASS,,Chrome Admin Web + Emulator,Both videos played side-by-side 0:20; both Creator B copies rejected with reason visible in Flutter My Videos,evidence/wp5_11_creator_b_my_videos_all.png
+WP5_Live,WP5_C_UNRELATED_CLEAN_UPLOAD,PASS,3113,Android Emulator + Local Stack,vid_1796412094134_aefa job 39ad8236... conclusion=no_match_above_threshold (0 candidates),evidence/wp5_10_c_unrelated_outcome.png
+WP5_Live,WP5_ADMIN_REVOKE_DYNAMIC_PROTECTION,PASS,,Chrome Admin Web,Revoked protection on vid_1796411042960_7c41; Kho bao ve dong decremented to 0,evidence/wp5_admin_6_revoked_a.png
+WP6_Offline,WP6_OFFLINE_LOCAL_STACK_AND_EMULATOR_FEED,PASS,,No-Internet Verification,With ping 8.8.8.8 unreachable: Coordinator /health=ok AdminWeb=200 Emulator Home Feed rendered A_original; note emulator wifi/data disabled breaks 10.0.2.2 upload route unless 127.0.0.1+adb reverse used or host-only wifi disabled,evidence/wp6_offline_feed_playing.png
+WP6_Offline,WP6_OFFLINE_EMULATOR_UPLOAD_10_0_2_2_NIC_OFF,PASS_FAILSAFE,,No-Internet Edge Case,Disabling Android virtual Wi-Fi+Data dropped 10.0.2.2 route (SocketException errno=101); app cleanly blocked publish & kept retry Video ID safe,evidence/wp6_offline_upload_ok.png
