@@ -7,6 +7,7 @@ import '../../../core/constants/app_assets.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/local_demo_login_sheet.dart';
 
 /// Màn hình chọn phương thức đăng nhập/đăng ký ViFarm
 class AuthChoiceScreen extends ConsumerWidget {
@@ -143,6 +144,21 @@ class AuthChoiceScreen extends ConsumerWidget {
                     onTap: authState.isLoading
                         ? () {}
                         : () => context.push('/auth/login'),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  // Đăng nhập Local Demo Coordinator (VF-AI-004)
+                  _AuthChoiceButton(
+                    icon: const Icon(
+                      Icons.verified_user_outlined,
+                      color: AppTheme.primaryColor,
+                      size: 22,
+                    ),
+                    label: 'Local Demo Coordinator (VF-AI-004)',
+                    onTap: authState.isLoading
+                        ? () {}
+                        : () => showLocalDemoLoginSheet(context),
                   ),
 
                   const Spacer(flex: 3),

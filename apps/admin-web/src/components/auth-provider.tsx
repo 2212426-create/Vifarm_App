@@ -1,7 +1,25 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { auth, googleProvider, signInWithPopup, signOut, onAuthStateChanged, db, doc, getDoc, setDoc } from '../lib/firebase';
+import {
+  auth,
+  googleProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged,
+  db,
+  doc,
+  getDoc,
+  setDoc,
+  hasFirebaseConfig,
+} from '../lib/firebase';
 import type { FirebaseUser } from '../lib/firebase';
 import type { UserRole } from '../types';
+import {
+  fetchLocalMe,
+  LOCAL_ADMIN_TOKEN_KEY,
+  loginLocalDemo,
+} from '../lib/copyrightCoordinator';
+
+export type AuthMode = 'firebase' | 'local_demo';
 
 interface AuthUser {
   uid: string;
@@ -13,80 +31,158 @@ interface AuthUser {
 
 interface AuthContextType {
   user: AuthUser | null;
+  authMode: AuthMode | null;
+  localToken: string | null;
   loading: boolean;
   error: string | null;
+  hasFirebase: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInLocalDemo: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
+  authMode: null,
+  localToken: null,
   loading: true,
   error: null,
+  hasFirebase: hasFirebaseConfig,
   signInWithGoogle: async () => {},
+  signInLocalDemo: async () => {},
   logout: async () => {},
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [authMode, setAuthMode] = useState<AuthMode | null>(null);
+  const [localToken, setLocalToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: FirebaseUser | null) => {
-      if (firebaseUser) {
-        // Fetch role from Firestore users collection
+    let active = true;
+    const initAuth = async () => {
+      const savedToken = localStorage.getItem(LOCAL_ADMIN_TOKEN_KEY);
+      if (savedToken) {
         try {
-          const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
-          let role: UserRole = 'user';
-          
-          if (userDoc.exists()) {
-            role = userDoc.data().role || 'user';
-          }
-
-          // Check if user has admin, moderator, or viewer role
-          if (role !== 'admin' && role !== 'moderator' && role !== 'viewer') {
-            await signOut(auth);
-            setUser(null);
+          const me = await fetchLocalMe(savedToken);
+          if (me && (me.role === 'admin' || me.role === 'moderator' || me.role === 'viewer')) {
+            if (!active) return;
+            setLocalToken(savedToken);
+            setAuthMode('local_demo');
+            setUser({
+              uid: me.userId,
+              email: `${me.username}@local.vifarm.demo`,
+              displayName: me.displayName,
+              photoURL: null,
+              role: me.role,
+            });
+            setError(null);
             setLoading(false);
             return;
           }
-
-          setUser({
-            uid: firebaseUser.uid,
-            email: firebaseUser.email,
-            displayName: firebaseUser.displayName,
-            photoURL: firebaseUser.photoURL,
-            role,
-          });
-          setError(null);
-        } catch (err) {
-          console.error('Error fetching user role:', err);
-          setError('Không thể xác thực quyền truy cập. Vui lòng thử lại.');
-          await signOut(auth);
-          setUser(null);
+          localStorage.removeItem(LOCAL_ADMIN_TOKEN_KEY);
+        } catch {
+          localStorage.removeItem(LOCAL_ADMIN_TOKEN_KEY);
         }
-      } else {
-        setUser(null);
       }
-      setLoading(false);
+
+      if (!hasFirebaseConfig) {
+        if (active) setLoading(false);
+        return () => {};
+      }
+
+      const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: FirebaseUser | null) => {
+        if (!active) return;
+        if (firebaseUser) {
+          try {
+            const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
+            let role: UserRole = 'user';
+            if (userDoc.exists()) {
+              role = userDoc.data().role || 'user';
+            }
+            if (role !== 'admin' && role !== 'moderator' && role !== 'viewer') {
+              await signOut(auth);
+              setUser(null);
+              setAuthMode(null);
+              setLoading(false);
+              return;
+            }
+            setAuthMode('firebase');
+            setLocalToken(null);
+            setUser({
+              uid: firebaseUser.uid,
+              email: firebaseUser.email,
+              displayName: firebaseUser.displayName,
+              photoURL: firebaseUser.photoURL,
+              role,
+            });
+            setError(null);
+          } catch (err) {
+            console.error('Error fetching user role:', err);
+            setError('Không thể xác thực quyền truy cập. Vui lòng thử lại.');
+            await signOut(auth);
+            setUser(null);
+            setAuthMode(null);
+          }
+        } else {
+          setUser((prev) => (prev && authMode === 'local_demo' ? prev : null));
+        }
+        setLoading(false);
+      });
+      return unsubscribe;
+    };
+
+    let cleanup: (() => void) | void;
+    initAuth().then((fn) => {
+      cleanup = fn;
     });
 
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      if (cleanup) cleanup();
+    };
   }, []);
 
+  const signInLocalDemo = async (username: string, password: string) => {
+    try {
+      setError(null);
+      setLoading(true);
+      const res = await loginLocalDemo(username, password);
+      if (res.user.role !== 'admin' && res.user.role !== 'moderator' && res.user.role !== 'viewer') {
+        throw new Error('Tài khoản này không có quyền truy cập Admin Web (role=' + res.user.role + ').');
+      }
+      localStorage.setItem(LOCAL_ADMIN_TOKEN_KEY, res.token);
+      setLocalToken(res.token);
+      setAuthMode('local_demo');
+      setUser({
+        uid: res.user.userId,
+        email: `${res.user.username}@local.vifarm.demo`,
+        displayName: res.user.displayName,
+        photoURL: null,
+        role: res.user.role,
+      });
+    } catch (err: any) {
+      setError(err?.message || 'Đăng nhập Local Demo thất bại');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const signInWithGoogle = async () => {
+    if (!hasFirebaseConfig) {
+      setError('Chưa cấu hình Firebase (.env). Vui lòng dùng chế độ Local Demo.');
+      return;
+    }
     try {
       setError(null);
       setLoading(true);
       const result = await signInWithPopup(auth, googleProvider);
       const firebaseUser = result.user;
-
-      // Check if user exists in Firestore
       const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
-      
+
       if (!userDoc.exists()) {
-        // Create user document for first-time login
         await setDoc(doc(db, 'users', firebaseUser.uid), {
           userId: firebaseUser.uid,
           username: firebaseUser.displayName || 'Admin',
@@ -98,25 +194,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           followers: 0,
           following: 0,
           likes: 0,
-          role: 'user', // Default role, admin must upgrade manually
+          role: 'user',
           status: 'active',
           createdAt: Date.now(),
         });
       }
 
-      // Fetch role
       const updatedDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
       const role = updatedDoc.exists() ? (updatedDoc.data().role || 'user') : 'user';
 
-      // Check if user has admin, moderator, or viewer role
       if (role !== 'admin' && role !== 'moderator' && role !== 'viewer') {
         setError('Bạn không có quyền truy cập hệ thống quản trị. Vui lòng liên hệ Admin.');
         await signOut(auth);
         setUser(null);
+        setAuthMode(null);
         setLoading(false);
         return;
       }
 
+      setAuthMode('firebase');
+      setLocalToken(null);
       setUser({
         uid: firebaseUser.uid,
         email: firebaseUser.email,
@@ -127,7 +224,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (err: any) {
       console.error('Google sign-in error:', err);
       if (err.code === 'auth/popup-closed-by-user') {
-        setError(null); // User closed popup, not an error
+        setError(null);
       } else {
         setError('Đăng nhập thất bại: ' + (err.message || 'Lỗi không xác định'));
       }
@@ -137,16 +234,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
-    try {
-      await signOut(auth);
-      setUser(null);
-    } catch (err) {
-      console.error('Logout error:', err);
+    localStorage.removeItem(LOCAL_ADMIN_TOKEN_KEY);
+    setLocalToken(null);
+    setAuthMode(null);
+    if (hasFirebaseConfig) {
+      try {
+        await signOut(auth);
+      } catch (err) {
+        console.error('Logout error:', err);
+      }
     }
+    setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, error, signInWithGoogle, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        authMode,
+        localToken,
+        loading,
+        error,
+        hasFirebase: hasFirebaseConfig,
+        signInWithGoogle,
+        signInLocalDemo,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

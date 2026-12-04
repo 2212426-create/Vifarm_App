@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../shared/widgets/shimmer_loading.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../providers/video_provider.dart';
 import '../widgets/video_action_bar.dart';
 import '../widgets/video_overlay.dart';
@@ -34,6 +35,7 @@ class VideoFeedScreen extends ConsumerWidget {
           feedState.when(
             data: (items) {
               if (items.isEmpty) {
+                final isDemo = ref.watch(isLocalDemoModeProvider);
                 return Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -47,9 +49,34 @@ class VideoFeedScreen extends ConsumerWidget {
                       Text(
                         selectedTab == HomeTab.lamDong
                             ? 'Chưa có video nào về Lâm Đồng.'
-                            : 'Không có video nào được đăng.',
+                            : (isDemo
+                                  ? 'Chưa có video công khai đã được kiểm duyệt.'
+                                  : 'Không có video nào được đăng.'),
                         style: const TextStyle(color: Colors.white70, fontSize: 16),
+                        textAlign: TextAlign.center,
                       ),
+                      if (isDemo) ...[
+                        const SizedBox(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () => ref.invalidate(videoFeedProvider),
+                              icon: const Icon(Icons.refresh, color: Colors.white),
+                              label: const Text(
+                                'Làm mới feed',
+                                style: TextStyle(color: Colors.white),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            ElevatedButton.icon(
+                              onPressed: () => context.push('/my-videos'),
+                              icon: const Icon(Icons.verified_user_outlined),
+                              label: const Text('Video của tôi'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 );
@@ -197,9 +224,23 @@ class VideoFeedScreen extends ConsumerWidget {
                           IconButton(
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                            icon: const Icon(Icons.notifications_outlined, color: Colors.white, size: 22),
-                            tooltip: 'Thông báo',
-                            onPressed: () => context.push('/notifications'),
+                            icon: Icon(
+                              ref.watch(isLocalDemoModeProvider)
+                                  ? Icons.verified_user_outlined
+                                  : Icons.notifications_outlined,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                            tooltip: ref.watch(isLocalDemoModeProvider)
+                                ? 'Video của tôi & Bản quyền'
+                                : 'Thông báo',
+                            onPressed: () {
+                              if (ref.read(isLocalDemoModeProvider)) {
+                                context.push('/my-videos');
+                              } else {
+                                context.push('/notifications');
+                              }
+                            },
                           ),
                         ],
                       ),

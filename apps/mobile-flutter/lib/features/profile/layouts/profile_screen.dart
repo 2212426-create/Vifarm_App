@@ -9,6 +9,8 @@ import '../../../shared/widgets/share_button.dart';
 import '../../../shared/widgets/universal_share_bottom_sheet.dart';
 import '../../../shared/widgets/shimmer_loading.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../auth/providers/local_demo_auth_provider.dart';
+import '../../auth/widgets/local_demo_login_sheet.dart';
 import '../../farm_journal/repositories/journal_repository.dart';
 import '../../saved_techniques/repositories/saved_techniques_repository.dart';
 import '../../store/providers/app_mode_provider.dart';
@@ -94,9 +96,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
 
   @override
   Widget build(BuildContext context) {
+    final demoAuth = ref.watch(localDemoAuthProvider);
     final currentUser = ref.watch(currentUserProvider);
-    final profileId = widget.userId ?? currentUser?.uid ?? '';
-    final isMe = profileId == currentUser?.uid;
+    final profileId = widget.userId ??
+        (demoAuth.isLoggedIn ? demoAuth.user!.userId : (currentUser?.uid ?? ''));
+    final isMe = demoAuth.isLoggedIn
+        ? profileId == demoAuth.user!.userId
+        : profileId == currentUser?.uid;
 
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -105,6 +111,122 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
     final onSurface = cs.onSurface;
     final divColor = isDark ? const Color(0xFF333333) : const Color(0xFFE3E3E4);
     final btnBgColor = isDark ? const Color(0xFF242428) : const Color(0xFFF1F1F3);
+
+    if (demoAuth.isLoggedIn && isMe) {
+      final u = demoAuth.user!;
+      return Scaffold(
+        backgroundColor: bgColor,
+        appBar: AppBar(
+          backgroundColor: bgColor,
+          elevation: 0,
+          centerTitle: true,
+          title: Text(
+            'Hồ sơ Local Demo',
+            style: TextStyle(
+              color: onSurface,
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+            ),
+          ),
+          actions: [
+            IconButton(
+              icon: Icon(Icons.menu, color: onSurface),
+              onPressed: () => _showSettingsBottomSheet(context),
+            ),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            const SizedBox(height: 8),
+            Center(
+              child: CircleAvatar(
+                radius: 40,
+                backgroundColor: AppColors.primary.withValues(alpha: 0.2),
+                child: const Icon(
+                  Icons.person,
+                  size: 42,
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              u.displayName,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: onSurface,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '@${u.username} · Role: ${u.role}',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: onSurface.withValues(alpha: 0.65),
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Coordinator: ${demoAuth.baseUrl}',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: onSurface.withValues(alpha: 0.5),
+                fontSize: 12,
+              ),
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: () => context.push('/my-videos'),
+              icon: const Icon(Icons.verified_user_outlined),
+              label: const Text('Video của tôi & Trạng thái bản quyền'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => context.push('/camera'),
+              icon: const Icon(Icons.videocam_outlined),
+              label: const Text('Tải video mới để kiểm tra bản quyền'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: onSurface,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => showLocalDemoLoginSheet(context),
+              icon: const Icon(Icons.switch_account_outlined),
+              label: const Text('Đổi tài khoản Local Demo (Creator A / B)'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: onSurface,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: () async {
+                await ref.read(authNotifierProvider.notifier).signOut();
+                if (context.mounted) {
+                  context.go('/auth');
+                }
+              },
+              icon: const Icon(Icons.logout, color: Colors.redAccent),
+              label: const Text(
+                'Đăng xuất Local Demo',
+                style: TextStyle(color: Colors.redAccent),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     if (profileId.isEmpty) {
       return Scaffold(

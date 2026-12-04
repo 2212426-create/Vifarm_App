@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -62,7 +63,8 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
     if (_controller != null) return;
 
     var uriString = widget.video.videoUri;
-    if (uriString.contains('10.0.2.2')) {
+    if (uriString.contains('10.0.2.2') &&
+        (kIsWeb || defaultTargetPlatform != TargetPlatform.android)) {
       uriString = uriString.replaceAll('10.0.2.2', '127.0.0.1');
     }
 
@@ -96,6 +98,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
   void _trackWatch() {
     if (_hasLoggedWatch) return;
     _hasLoggedWatch = true;
+    if (ref.read(isLocalDemoModeProvider)) return;
 
     final repo = ref.read(videoRepositoryProvider);
 
@@ -114,6 +117,7 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
 
   void _checkWatchProgress() {
     if (_controller == null || !mounted || !_isVisible) return;
+    if (ref.read(isLocalDemoModeProvider)) return;
 
     final duration = _controller!.value.duration;
     final position = _controller!.value.position;

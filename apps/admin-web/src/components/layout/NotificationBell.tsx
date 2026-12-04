@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { Bell, X, Check, AlertTriangle, ShieldCheck, UserX, Video, Trash2 } from 'lucide-react';
-import { db, collection, onSnapshot, doc, updateDoc, query, orderBy, limit } from '../../lib/firebase';
+import { db, collection, onSnapshot, doc, updateDoc, query, orderBy, limit, hasFirebaseConfig } from '../../lib/firebase';
+import { fetchModerationQueue } from '../../lib/copyrightCoordinator';
+import { useAuth } from '../auth-provider';
 import { formatTimeAgo } from '../../lib/utils';
 import { clsx } from 'clsx';
 
@@ -14,12 +16,46 @@ interface Notification {
 }
 
 export function NotificationBell() {
+  const { authMode, localToken } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // Listen to reports collection for new pending reports as notifications
+  // Listen to reports collection or local coordinator moderation alerts
   useEffect(() => {
+    if (authMode === 'local_demo' && localToken) {
+      let active = true;
+      const poll = async () => {
+        try {
+          const pending = await fetchModerationQueue(localToken, 'pending');
+          if (!active) return;
+          const mapped: Notification[] = pending.slice(0, 10).map((it) => ({
+            id: 'local_mod_' + it.video_id,
+            type: it.conclusion === 'similarity_candidates_found' ? 'report' : 'moderation',
+            title:
+              it.conclusion === 'similarity_candidates_found'
+                ? `Cảnh báo tương đồng: ${it.title || it.video_id}`
+                : `Chờ duyệt: ${it.title || it.video_id}`,
+            message:
+              it.candidate_count > 0
+                ? `${it.candidate_count} ứng viên (${it.highest_method || 'visual'}) · ${it.author_display_name || it.author_id}`
+                : `Chưa thấy trùng trong kho · ${it.author_display_name || it.author_id}`,
+            read: false,
+            createdAt: Date.parse(it.updated_at) || Date.now(),
+          }));
+          setNotifications(mapped);
+        } catch {
+          // ignore transient poll error in local demo banner
+        }
+      };
+      void poll();
+      const timer = setInterval(poll, 8000);
+      return () => {
+        active = false;
+        clearInterval(timer);
+      };
+    }
+    if (!hasFirebaseConfig) return;
     const q = query(collection(db, 'reports'), orderBy('timestamp', 'desc'), limit(20));
     const unsubReports = onSnapshot(q, (snapshot) => {
       const notifs: Notification[] = [];
@@ -72,7 +108,7 @@ export function NotificationBell() {
     });
 
     return () => { unsubReports(); unsubLogs(); };
-  }, []);
+  }, [authMode, localToken]);
 
   // Close panel on outside click
   useEffect(() => {

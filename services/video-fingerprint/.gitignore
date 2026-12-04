@@ -1,0 +1,13 @@
+!*.py
+!tests/
+!tests/*.py
+__pycache__/
+*.py[cod]
+runtime/
+runtime_e2e_wp6/
+logs/
+datasets/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// Hằng số toàn cục cho ứng dụng ViFarm
 class AppConstants {
   AppConstants._();
@@ -59,4 +61,29 @@ class AppConstants {
     defaultValue: '',
   );
   static const String recSysStorageKey = 'recsys_colab_api_url';
+
+  // Local Demo Mode & Copyright Coordinator (VF-AI-004)
+  static const bool localDemoMode = bool.fromEnvironment(
+    'LOCAL_DEMO_MODE',
+    defaultValue: false,
+  );
+  static const String copyrightApiUrl = String.fromEnvironment(
+    'COPYRIGHT_API_URL',
+    defaultValue: '',
+  );
+  static const String copyrightApiUrlStorageKey = 'vf_copyright_api_url';
+  static const String localDemoTokenStorageKey = 'vf_local_demo_token';
+  static const String localDemoUserStorageKey = 'vf_local_demo_user';
+  static const String localDemoTrackedVideosKey = 'vf_local_demo_tracked_videos';
+
+  /// Địa chỉ Coordinator mặc định an toàn theo nền tảng (Android Emulator dùng 10.0.2.2)
+  static String get defaultLocalCopyrightApiUrl {
+    if (copyrightApiUrl.trim().isNotEmpty) {
+      return copyrightApiUrl.trim();
+    }
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return 'http://10.0.2.2:8010';
+    }
+    return 'http://127.0.0.1:8010';
+  }
 }

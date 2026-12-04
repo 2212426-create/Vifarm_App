@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:toptop_flutter/features/auth/providers/auth_provider.dart';
+import 'package:toptop_flutter/features/auth/providers/local_demo_auth_provider.dart';
+import 'package:toptop_flutter/features/video_upload/layouts/my_copyright_videos_screen.dart';
 import 'package:toptop_flutter/features/auth/layouts/auth_choice_screen.dart';
 import 'package:toptop_flutter/features/auth/layouts/login_screen.dart';
 import 'package:toptop_flutter/features/auth/layouts/signup_screen.dart';
@@ -61,6 +63,7 @@ class RouterNotifier extends ChangeNotifier {
 
   RouterNotifier(this._ref) {
     _ref.listen(authStateProvider, (_, __) => notifyListeners());
+    _ref.listen(localDemoAuthProvider, (_, __) => notifyListeners());
   }
 }
 
@@ -100,8 +103,8 @@ final routerProvider = Provider<GoRouter>((ref) {
 
     redirect: (context, state) {
       final authState = ref.read(authStateProvider);
-      final isLoggedIn = authState.valueOrNull != null;
-      final isLoading = authState.isLoading;
+      final isLoggedIn = ref.read(isAuthenticatedProvider);
+      final isLoading = authState.isLoading && !ref.read(isLocalDemoModeProvider);
       final currentPath = state.uri.path;
 
       if (currentPath == '/') return null; // Giữ nguyên '/' để SplashScreen thực thi animation
@@ -410,6 +413,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             videoId: videoId,
           );
         },
+      ),
+
+      GoRoute(
+        path: '/my-videos',
+        builder: (context, state) => const MyCopyrightVideosScreen(),
       ),
 
       GoRoute(

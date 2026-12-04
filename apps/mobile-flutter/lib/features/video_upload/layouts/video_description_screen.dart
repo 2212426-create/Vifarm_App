@@ -12,6 +12,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/media/platform_media.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../auth/providers/local_demo_auth_provider.dart';
 import '../../store/models/store_model.dart';
 import '../../store/repositories/store_repository.dart';
 import '../providers/upload_provider.dart';
@@ -297,15 +298,51 @@ class _VideoDescriptionScreenState
   Future<void> _handlePublish() async {
     if (widget.videoFile == null) return;
 
-    final user = ref.read(currentUserProvider);
-    final userProfile = ref.read(currentUserProfileProvider).valueOrNull;
+    final demoAuth = ref.read(localDemoAuthProvider);
+    final firebaseUser = ref.read(currentUserProvider);
+    final isLocalDemo = ref.read(isLocalDemoModeProvider);
 
-    if (user == null) {
+    if (isLocalDemo && !demoAuth.isLoggedIn) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Vui lòng đăng nhập tài khoản Local Demo trước khi đăng video.',
+          ),
+        ),
+      );
+      return;
+    }
+    if (!isLocalDemo && firebaseUser == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Vui lòng đăng nhập để đăng video!')),
       );
       return;
     }
+
+    final durationSec = _videoPlayerController?.value.isInitialized == true
+        ? _videoPlayerController!.value.duration.inSeconds
+        : null;
+
+    if (durationSec != null && durationSec > 60) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Video dài ${durationSec}s vượt quá giới hạn tối đa 60 giây của bản demo.',
+          ),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
+    final userProfile = ref.read(currentUserProfileProvider).valueOrNull;
+    final authorId =
+        demoAuth.isLoggedIn ? demoAuth.user!.userId : firebaseUser!.uid;
+    final myUsername = demoAuth.isLoggedIn
+        ? demoAuth.user!.username
+        : (userProfile?.username ??
+              firebaseUser!.email?.split('@')[0] ??
+              'user');
 
     final description = _descController.text.trim();
 
@@ -321,17 +358,17 @@ class _VideoDescriptionScreenState
     }
     final List<String> hashtagsList = hashtagsSet.toList();
 
-    final myUsername =
-        userProfile?.username ?? user.email?.split('@')[0] ?? 'user';
-
     final uploadNotifier = ref.read(uploadStateProvider.notifier);
 
     _showUploadProgressDialog();
 
     final success = await uploadNotifier.uploadAndSaveVideo(
       file: widget.videoFile!,
+      title: description.isNotEmpty
+          ? description.split('\n').first
+          : 'Video nông nghiệp mới',
       description: description,
-      authorId: user.uid,
+      authorId: authorId,
       username: myUsername,
       hashtags: hashtagsList,
       location:
@@ -359,31 +396,142 @@ class _VideoDescriptionScreenState
       taggedProductIds: _productIdController.text.trim().isNotEmpty
           ? [_productIdController.text.trim()]
           : const [],
+      durationSeconds: durationSec,
     );
 
     if (mounted) {
       Navigator.pop(context);
     }
 
-    if (success) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Đăng video thành công!')));
-        uploadNotifier.reset();
-        ref.invalidate(videoFeedProvider);
-        ref.invalidate(lamDongVideoFeedProvider);
-        ref.invalidate(followingVideoFeedProvider);
-        context.go('/home');
-      }
-    } else {
-      final err = ref.read(uploadStateProvider).errorMessage;
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Đăng video thất bại: $err')));
-      }
+    final finalState = ref.read(uploadStateProvider);
+    if (mounted) {
+      await _showUploadOutcomeDialog(finalState, success);
     }
+  }
+
+  Future<void> _showUploadOutcomeDialog(
+    UploadState uploadState,
+    bool success,
+  ) async {
+    String headline = 'Trạng thái tải lên';
+    Color badgeColor = AppTheme.primaryColor;
+    IconData iconData = Icons.hourglass_top_rounded;
+
+    if (!success || uploadState.status == UploadStatus.error) {
+      headline = 'Không thể hoàn tất tải lên';
+      badgeColor = Colors.redAccent;
+      iconData = Icons.error_outline;
+    } else if (uploadState.status == UploadStatus.matchedPendingReview) {
+      headline = 'Phát hiện nội dung tương đồng';
+      badgeColor = Colors.amber;
+      iconData = Icons.policy_outlined;
+    } else if (uploadState.status == UploadStatus.noMatchPendingReview) {
+      headline = 'Hoàn tất đối chiếu · Chờ kiểm duyệt';
+      badgeColor = Colors.lightBlueAccent;
+      iconData = Icons.verified_outlined;
+    } else if (uploadState.status == UploadStatus.approved) {
+      headline = 'Video đã được duyệt & công khai';
+      badgeColor = Colors.greenAccent;
+      iconData = Icons.check_circle_outline;
+    } else if (uploadState.status == UploadStatus.rejected) {
+      headline = 'Video bị từ chối công khai';
+      badgeColor = Colors.redAccent;
+      iconData = Icons.block;
+    } else {
+      headline = 'Đã gửi yêu cầu phân tích bản quyền';
+      badgeColor = AppTheme.primaryColor;
+      iconData = Icons.hourglass_bottom;
+    }
+
+    final defaultBody = !success
+        ? (uploadState.errorMessage ?? 'Đã xảy ra lỗi khi gửi video.')
+        : (uploadState.statusMessage ??
+              'Video đã được gửi tới hệ thống kiểm duyệt và chưa tự động công khai.');
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1D1D1F),
+        title: Row(
+          children: [
+            Icon(iconData, color: badgeColor),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                headline,
+                style: const TextStyle(color: Colors.white, fontSize: 16),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              defaultBody,
+              style: const TextStyle(color: Colors.white70, fontSize: 13.5, height: 1.4),
+            ),
+            if (_isCopyrightProtected && success) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.blueGrey.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Yêu cầu Bảo vệ bản quyền động (${uploadState.copyrightProtectionStatus ?? 'pending_approval'}): chỉ kích hoạt nếu kiểm duyệt viên phê duyệt và xác nhận cấp bảo vệ.',
+                  style: const TextStyle(color: Colors.lightBlueAccent, fontSize: 12),
+                ),
+              ),
+            ],
+            if (uploadState.videoId != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Video ID: ${uploadState.videoId}${uploadState.jobId != null ? '\nJob ID: ${uploadState.jobId}' : ''}',
+                style: const TextStyle(color: Colors.white38, fontSize: 11),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          if (!success)
+            TextButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _handlePublish();
+              },
+              child: const Text('Thử lại cùng Video ID'),
+            ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              ref.read(uploadStateProvider.notifier).reset();
+              ref.invalidate(videoFeedProvider);
+              ref.invalidate(lamDongVideoFeedProvider);
+              ref.invalidate(followingVideoFeedProvider);
+              context.go('/home');
+            },
+            child: const Text('Về bảng tin'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              ref.read(uploadStateProvider.notifier).reset();
+              ref.invalidate(videoFeedProvider);
+              context.go('/my-videos');
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryColor,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Theo dõi Video của tôi'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _showUploadProgressDialog() {
@@ -396,11 +544,15 @@ class _VideoDescriptionScreenState
             final uploadState = ref.watch(uploadStateProvider);
             final percent = (uploadState.progress * 100).toInt();
 
-            String statusText = 'Đang chuẩn bị...';
+            String statusText = uploadState.statusMessage ?? 'Đang chuẩn bị...';
             if (uploadState.status == UploadStatus.uploading) {
-              statusText = 'Đang tải video lên: $percent%';
+              statusText = 'Đang tải video thật lên máy chủ ($percent%)...';
+            } else if (uploadState.status == UploadStatus.queued) {
+              statusText = 'Đang chờ Copyright Worker xử lý...';
+            } else if (uploadState.status == UploadStatus.analyzing) {
+              statusText = 'Đang phân tích bản quyền (SHA-256 / pHash / DINOv2)...';
             } else if (uploadState.status == UploadStatus.saving) {
-              statusText = 'Đang lưu dữ liệu video...';
+              statusText = 'Đang lưu dữ liệu ở trạng thái chờ duyệt...';
             }
 
             return PopScope(
@@ -416,12 +568,17 @@ class _VideoDescriptionScreenState
                     const SizedBox(height: 20),
                     Text(
                       statusText,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white, fontSize: 13.5),
                     ),
                     const SizedBox(height: 10),
-                    if (uploadState.status == UploadStatus.uploading)
+                    if (uploadState.status == UploadStatus.uploading ||
+                        uploadState.status == UploadStatus.queued ||
+                        uploadState.status == UploadStatus.analyzing)
                       LinearProgressIndicator(
-                        value: uploadState.progress,
+                        value: uploadState.status == UploadStatus.uploading
+                            ? uploadState.progress
+                            : null,
                         color: AppTheme.primaryColor,
                         backgroundColor: Colors.white10,
                       ),
@@ -630,7 +787,8 @@ class _VideoDescriptionScreenState
                           const Divider(color: Colors.white10, height: 1),
                           _buildSwitchTile(
                             title: 'Bảo vệ bản quyền',
-                            subtitle: 'Đánh dấu video là nội dung gốc',
+                            subtitle:
+                                'Đăng ký đưa video vào kho bảo vệ bản quyền động (kích hoạt sau khi Admin duyệt)',
                             icon: Icons.copyright_rounded,
                             value: _isCopyrightProtected,
                             onChanged: (val) =>
