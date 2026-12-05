@@ -16,7 +16,6 @@
   "source": {
     "repository": "https://github.com/JcZhangzz/ConAlign",
     "commit": "f6171bb5871025be2a77a37c4c9ab151cbaaab6f",
-    "vendored": "third_party/conalign",
     "license": "none declared; academic study only",
     "ported": [
       "mymodel.py::DualTowerMF",

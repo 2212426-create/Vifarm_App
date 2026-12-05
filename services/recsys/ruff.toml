@@ -1,8 +1,7 @@
 # Lint cấu hình cho services/recsys. Chạy: ruff check src experiments tests
-# Mã tác giả chép nguyên trong third_party/ không lint để giữ đúng bản gốc.
 line-length = 120
 target-version = "py312"
-extend-exclude = ["third_party", "venv", "notebooks", "docs/archive"]
+extend-exclude = ["venv", "notebooks", "docs/archive"]
 
 [lint]
 # Pyflakes (import/biến thừa, tên chưa định nghĩa) và flake8-bugbear.

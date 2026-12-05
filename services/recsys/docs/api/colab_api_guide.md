@@ -10,6 +10,7 @@ Mã nguồn: [`src/api/`](../../src/api/). Kiểm thử: [`tests/test_api.py`](.
 
 | `model` | Cách tính điểm | Huấn luyện |
 | :-- | :-- | :-- |
+| `conalign` (mặc định) | sigmoid(⟨p_u, q_i⟩ + b_u + b_i) trên tháp unbiased của `DualTowerMF` (16 chiều) | 2 giai đoạn: BCEWithLogits trên tháp biased → chép và đóng băng tháp biased, tối ưu BCE có trọng số tần suất nghịch đảo (kẹp 0,05–1) + 0,1·alignment L1 trên tháp unbiased |
 | `mf` | sigmoid(⟨p_u, q_i⟩ + b_u + b_i), μ=0 | Adam + MSE trên score thô, decay mọi tham số, khởi tạo uniform như iDCF |
 | `cdr` | sigmoid(⟨p_u, q_i⟩), ReleasedCDR 4 chiều, variance filter 10, dropout .5 | Source DR-BIAS update/loss, LR .05, wd .0001; item-frequency propensity (kẹp 0,05–1), MC 10; sampler có hoàn lại |
 | `popularity` | log(1 + watchCount + 5·totalLikes) + log(1 + số lượt dương) | Không học; dùng cho user chưa có lịch sử |

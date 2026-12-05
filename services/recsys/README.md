@@ -1,16 +1,16 @@
 # RecSys: Hệ Thống Gợi Ý Video Ngắn Khử Thiên Lệch & Học Sâu NCF
 
-[Trạng thái hiện hành](docs/CURRENT_STATE.md) · [Mục lục tài liệu](docs/README.md) · [Catalog kết quả](results/CATALOG.md)
+[Trạng thái hiện hành](docs/CURRENT_STATE.md) · [Mục lục tài liệu](docs/README.md) · [Catalog kết quả](results/CATALOG.md) · [Kiến trúc thư mục](docs/architecture/directory_layout.md)
 
-Hệ thống gợi ý video ngắn của đồ án ViFarm được tổ chức thành **hai module kiến trúc độc lập**:
+Hệ thống gợi ý video ngắn của đồ án ViFarm được xây dựng hoàn toàn bằng **PyTorch thuần (100% Native Code)**, độc lập, không phụ thuộc mã ngoài, được tổ chức thành **hai module kiến trúc cốt lõi**:
 
 1. **Module 1: Lọc cộng tác & Khử thiên lệch nhân quả (CF & Causal Debiasing):**
-   Gồm 5 mô hình cốt lõi trên **Coat, Yahoo! R3, KuaiRand-Pure**:
+   Gồm các mô hình khử thiên lệch trên **Coat, Yahoo! R3, KuaiRand-Pure**:
    * **`MF`**: Baseline phân rã ma trận cổ điển (Matrix Factorization).
    * **`iDCF`**: Khử thiên lệch qua tách biến tiềm ẩn nhân quả (Causal Disentanglement).
    * **`LCDR`**: Học biểu diễn tiềm ẩn kết hợp khử thiên lệch (Latent Causal Debiased Rec).
    * **`DR-BIAS + CDR`**: Mô hình khử thiên lệch kép Doubly Robust.
-   * **`ConAlign`**: Học tương phản cân chỉnh phân phối (Contrastive Alignment).
+   * **`ConAlign`**: Học tương phản cân chỉnh phân phối hai tháp (Conditional Contrastive Alignment).
 
 2. **Module 2: Mạng nơ-ron học sâu (Neural Collaborative Filtering - NCF):**
    * **`GMF`**: Generalized Matrix Factorization (nhánh tuyến tính).
@@ -18,16 +18,18 @@ Hệ thống gợi ý video ngắn của đồ án ViFarm được tổ chức t
    * **`NeuMF`**: Ghép song song tháp đôi GMF + MLP.
    * **`NeuMF-pre`**: NeuMF khởi tạo trọng số tiền huấn luyện từ GMF và MLP.
 
-3. **Các mô hình hội thảo đỉnh cao mở rộng (2025):**
+3. **Mô hình hội thảo mở rộng (2025):**
    * **`MRDR-CAL`** (Hu et al., TKDE 2025).
    * **`CLEV-DR`** (Zhang et al., KDD 2025, "Ours-DR").
 
 ---
 
-## Cấu trúc mã nguồn
+## Cấu trúc mã nguồn & Tính độc lập
 
-Mỗi mô hình có package riêng trong `src/models/`: `mf/`, `idcf/`, `lcdr/`, `cdr/`, `conalign/`, `ncf/`, `mrdr_cal/`, `clev/`.
-Xem [cây thư mục, trách nhiệm và đường dẫn mã chuẩn](docs/architecture/directory_layout.md).
+Tất cả mô hình được module hóa thành các package nội bộ trong `src/models/`:
+* `src/models/mf/` · `src/models/idcf/` · `src/models/lcdr/` · `src/models/cdr/` · `src/models/conalign/` · `src/models/ncf/` · `src/models/mrdr_cal/` · `src/models/clev/`.
+* Hệ thống mã nguồn sạch, **không còn phụ thuộc bên thứ ba (`third_party`)**, đảm bảo tính tự chủ và khả năng bảo trì lâu dài.
+* Xem chi tiết tại [cây thư mục, trách nhiệm và đường dẫn mã chuẩn](docs/architecture/directory_layout.md).
 
 ---
 
@@ -35,17 +37,17 @@ Xem [cây thư mục, trách nhiệm và đường dẫn mã chuẩn](docs/archi
 
 Chạy từ thư mục `services/recsys`:
 ```powershell
-# Nếu cài mới:
+# Tạo môi trường ảo và cài đặt thư viện phụ thuộc:
 py -3.12 -m venv venv
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Cả 3 bộ dữ liệu đã được nạp sẵn tại `data/raw/`:
+Cả 3 bộ dữ liệu thực nghiệm đã được nạp sẵn tại `data/raw/`:
 * **Coat:** `data/raw/coat/` (`train.ascii`, `test.ascii`, `propensities.ascii`, `user_item_features/`).
 * **KuaiRand-Pure:** `data/raw/kuairand_pure/data/` (standard log, random log, `user_features_pure.csv`).
 * **Yahoo! R3:** `data/raw/yahoo/` (15.400 user, 1.000 item, 311.704 biased / 54.000 random ratings).
 
-Để tải lại Yahoo nếu chạy trên máy mới:
+Nếu cần tải lại tập dữ liệu Yahoo! R3 trên máy mới:
 ```powershell
 .\venv\Scripts\python.exe experiments\run.py download-yahoo
 ```
@@ -122,7 +124,7 @@ Cả 3 bộ dữ liệu đã được nạp sẵn tại `data/raw/`:
 
 ## Bảng kết quả và Chỉ số đánh giá
 
-Mỗi lượt chạy xuất báo cáo Markdown và JSON vào thư mục `results/`, checkpoint lưu trong `checkpoints/benchmark_runs/`.
+Mỗi lượt chạy xuất báo cáo Markdown và JSON vào thư mục `results/`, các trọng số lõi được lưu trong `checkpoints/`.
 
 * **`NDCG@5`**: Chỉ số xếp hạng top-5 quan trọng nhất.
 * **`Recall@5 bounded`**: `hits / min(5, tổng_positive)`.
@@ -130,31 +132,51 @@ Mỗi lượt chạy xuất báo cáo Markdown và JSON vào thư mục `results
 * **`HitRate@5`**: Xác suất có ít nhất 1 video phù hợp.
 * **`AUC`**: `macro-user` cho H30 hoặc `global` cho CDR-src.
 
+Chi tiết tổng hợp đa seed (Coat 10 seed; Yahoo & KuaiRand 5 seed) và kiểm định Wilcoxon được lưu tại [docs/CURRENT_STATE.md](docs/CURRENT_STATE.md) và [results/CATALOG.md](results/CATALOG.md).
+
 ---
 
-## Kiểm thử và API Serving cho Ứng dụng
+## Kiểm thử, Quản trị hệ thống & API Serving
 
-* **Chạy toàn bộ Suite kiểm thử (200 tests):**
+### 1. Kiểm thử tự động (Unit & Integration Tests)
+* **Kiểm thử toàn bộ hệ thống (~200 bài test):**
   ```powershell
   .\venv\Scripts\python.exe experiments\run.py test
   ```
-
-* **Lint (import/biến thừa, lỗi thường gặp) theo `ruff.toml`:**
+* **Kiểm thử riêng Serving API (FastAPI):**
   ```powershell
-  .\venv\Scripts\python.exe -m pip install ruff
+  .\venv\Scripts\python.exe -m pytest tests/test_api.py -v
+  ```
+* **Kiểm thử mô hình ConAlign độc lập:**
+  ```powershell
+  .\venv\Scripts\python.exe -m pytest tests/test_conalign.py -v
+  ```
+* **Kiểm tra tính toàn vẹn tài liệu & Checksum SHA-256:**
+  ```powershell
+  .\venv\Scripts\python.exe docs/check_docs.py
+  ```
+
+* **Linting mã nguồn theo `ruff.toml`:**
+  ```powershell
   .\venv\Scripts\python.exe -m ruff check src experiments tests
   ```
 
-* **Khởi chạy RecSys Serving API (FastAPI) phục vụ Mobile App:**
+---
+
+### 2. Khởi chạy RecSys Serving API cho Ứng dụng Di Động
+
+* **Khởi chạy Local API (FastAPI):**
   ```powershell
   .\venv\Scripts\python.exe -m uvicorn src.api.app:app --host 0.0.0.0 --port 8000 --reload
   ```
-  Truy cập Swagger docs: [http://localhost:8000/docs](http://localhost:8000/docs).
-  Kiểm tra trạng thái hệ thống: [http://localhost:8000/health](http://localhost:8000/health).
+  * Swagger UI: [http://localhost:8000/docs](http://localhost:8000/docs)
+  * Health check: [http://localhost:8000/health](http://localhost:8000/health)
 
-* **Chạy API kèm Cloudflare Tunnel ra Internet** (thay cho lệnh uvicorn ở trên, không chạy cùng lúc vì `tunnel` tự khởi động uvicorn trên cùng cổng; cần `cloudflared` trong PATH; URL công khai được ghi vào RTDB `server_config/recsys_url` để app tự kết nối):
+* **Khởi chạy API kèm Cloudflare Tunnel ra Internet:**
   ```powershell
   .\venv\Scripts\python.exe -m src.api.tunnel --port 8000
   ```
+  *(Tự động phát hành URL HTTPS công khai và lưu vào Firebase Realtime Database `server_config/recsys_url` để App Mobile tự kết nối).*
 
-* **Chạy trên Google Colab:** mở `notebooks/TopTop_RecSys_Colab_API.ipynb` và chọn Runtime → Run all. Notebook clone nhánh `master` của repo nhóm và chạy cùng lệnh `src.api.tunnel`; sửa notebook qua `notebooks/build_notebook.py`.
+* **Chạy trên Google Colab:**
+  Mở [notebooks/TopTop_RecSys_Colab_API.ipynb](notebooks/TopTop_RecSys_Colab_API.ipynb) và chọn **Runtime → Run all**. Để tạo lại notebook khi có cập nhật, chạy [notebooks/build_notebook.py](notebooks/build_notebook.py).

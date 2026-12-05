@@ -88,7 +88,5 @@ evidence/*.mp4
 evidence/*.png
 logs/
 services/video-fingerprint/runtime_clean_backup/
-*.py
-!scripts/
-!firebase/tests/*.py
+/*.py
 manifest.json

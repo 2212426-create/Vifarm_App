@@ -53,7 +53,7 @@ Vì các điểm trên, kết quả là **cài đặt lại theo paper**, không
 
 ## ConAlign: port từ source
 
-Source đúng byte ở [third_party/conalign](../../third_party/conalign/upstream_manifest.json).
+Source gốc từ bài báo tại [JcZhangzz/ConAlign (commit f6171bb)](https://github.com/JcZhangzz/ConAlign/tree/f6171bb5871025be2a77a37c4c9ab151cbaaab6f).
 Package `src/models/conalign/` giữ nguyên thuật toán, cấu hình `para()`, thứ tự tiêu thụ RNG và metric, với hai khác biệt:
 
 - Đọc `data/raw` thay cho thư mục `datasets/` của repo; các dòng dựng lại trùng từng byte với `user.txt`/`random.txt`

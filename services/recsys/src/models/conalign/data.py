@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Dữ liệu ConAlign dựng từ data/raw, theo third_party/conalign/utils (commit f6171bb):
+Dữ liệu ConAlign dựng từ data/raw, theo JcZhangzz/ConAlign (`utils/`, commit f6171bb):
   - Coat/Yahoo (load_dataset_new.load_dataset): biased = rating do user chọn, unbiased = random;
     nhãn rating >= 4; nén ID theo thứ tự xuất hiện; biased chia ngẫu nhiên 70/10/20,
     unbiased 50/10/40 (unif_ratio=0.5 như mymodel.py), cùng seed cho cả hai.
@@ -10,8 +10,8 @@ Dữ liệu ConAlign dựng từ data/raw, theo third_party/conalign/utils (comm
       'paper'  (mặc định): Sec. 4.1 của paper, chỉ dùng log 22/04–08/05, train 22/04–05/05.
       'source': đúng source, ngày train sinh bằng 20220408 + i (i < 28) nên chạy 20220408..20220430
                 rồi 20220431..20220435 (không phải ngày thật): 01–05/05 không vào train.
-Dòng (user, item, rating) dựng lại khớp từng byte với user.txt/random.txt của repo
-(SHA-256 ghi trong third_party/conalign/upstream_manifest.json).
+Dòng (user, item, rating) dựng lại khớp từng byte với user.txt/random.txt của repo tác giả
+(commit f6171bb, đối chiếu ở `src/models/conalign/source.json`).
 Project: ViFarm (services/recsys)
 """
 
