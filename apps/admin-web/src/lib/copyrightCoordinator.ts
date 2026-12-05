@@ -50,7 +50,7 @@ export interface CopyrightModerationItem {
   description?: string;
   topic?: string;
   media_state: string;
-  moderation_status: 'pending_review' | 'approved' | 'rejected' | string;
+  moderation_status: 'pending_review' | 'approved' | 'rejected' | 'copyright_restricted' | string;
   is_public: number | boolean;
   copyright_protection_requested: number | boolean;
   copyright_protection_status: string;
@@ -59,7 +59,7 @@ export interface CopyrightModerationItem {
   candidate_count: number;
   top_candidate_id: string | null;
   highest_method: string | null;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'rejected' | 'copyright_restricted';
   reviewed_by?: string | null;
   review_note?: string | null;
   reviewed_at?: string | null;
@@ -68,6 +68,23 @@ export interface CopyrightModerationItem {
   analyzedAt?: string;
   analysisStatus?: string;
   previewUrl: string;
+  source_video_uri?: string | null;
+  playback_url?: string | null;
+  thumbnail_url?: string | null;
+  sha256?: string | null;
+  decision_source?: string | null;
+  auto_decision_reason?: string | null;
+  restricted_at?: string | null;
+  restricted_at_ms?: number | null;
+  auto_matched_source_video_id?: string | null;
+  auto_matched_source_author_id?: string | null;
+  auto_matched_source_title?: string | null;
+  auto_matched_sha256?: string | null;
+  appeal_status?: 'none' | 'pending' | 'approved' | 'rejected' | string;
+  active_appeal_id?: string | null;
+  copyright_exemption_granted?: boolean;
+  copyright_exemption_sha256?: string | null;
+  copyright_exemption_note?: string | null;
   candidates: CopyrightCandidate[];
   limitations: string[];
   timingsMs?: Record<string, number>;
@@ -87,9 +104,11 @@ export interface DynamicProtectedSource {
   author_name: string;
   title: string;
   source_sha256: string;
+  video_uri?: string;
   duration_seconds: number;
   sampled_frame_count: number;
-  status: 'active' | 'revoked';
+  status: 'active' | 'revoked' | string;
+  rights_verified?: boolean;
   approved_by: string;
   created_at: string;
   updated_at: string;
@@ -167,7 +186,7 @@ export async function fetchCoordinatorHealth(): Promise<CoordinatorHealth | null
 
 export async function fetchModerationQueue(
   token: string,
-  status?: 'pending' | 'approved' | 'rejected',
+  status?: 'pending' | 'approved' | 'rejected' | 'copyright_restricted',
 ): Promise<CopyrightModerationItem[]> {
   const qs = status ? `?status=${encodeURIComponent(status)}` : '';
   const resp = await fetch(`${COORDINATOR_BASE_URL}/api/v1/admin/moderation/queue${qs}`, {

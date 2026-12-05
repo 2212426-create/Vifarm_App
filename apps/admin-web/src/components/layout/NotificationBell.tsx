@@ -89,7 +89,11 @@ export function NotificationBell() {
           'BAN_USER': 'User đã bị khóa',
           'UNBAN_USER': 'User đã được mở khóa',
           'APPROVE_VIDEO': 'Video đã được duyệt',
+          'APPROVE_AND_PROTECT_VIDEO': 'Video đã được duyệt & bảo vệ',
           'REJECT_VIDEO': 'Video đã bị gỡ',
+          'APPEAL_APPROVED': 'Khiếu nại bản quyền đã được chấp nhận',
+          'APPEAL_APPROVED_WITH_EXEMPTION': 'Khiếu nại được chấp nhận (có miễn trừ)',
+          'APPEAL_REJECTED': 'Khiếu nại bản quyền bị từ chối',
           'CHANGE_ROLE': 'Quyền truy cập đã thay đổi',
         };
         logNotifs.push({
@@ -107,12 +111,21 @@ export function NotificationBell() {
       });
     });
 
-    // Listen to copyright_moderation_queue for real-time copyright alerts
+    // Listen to copyright_moderation_queue for real-time copyright & auto-hold alerts
     const unsubCopyright = onSnapshot(collection(db, 'copyright_moderation_queue'), (snapshot) => {
       const copyrightNotifs: Notification[] = [];
       snapshot.forEach((docSnap) => {
         const d = docSnap.data();
-        if (d.status === 'pending') {
+        if (d.status === 'copyright_restricted' || d.moderationStatus === 'copyright_restricted') {
+          copyrightNotifs.push({
+            id: 'copyright_hold_' + docSnap.id,
+            type: 'report',
+            title: `Tạm khóa bản quyền: ${d.title || d.videoId || docSnap.id}`,
+            message: `${d.autoDecisionReason || 'Trùng khớp SHA-256 nguồn bảo vệ'} · ${d.authorUsername || d.authorId || ''}`,
+            read: false,
+            createdAt: Number(d.restrictedAtMs || d.updatedAtMs || Date.now()),
+          });
+        } else if (d.status === 'pending') {
           const candCount = Number(d.candidateCount || 0);
           copyrightNotifs.push({
             id: 'copyright_' + docSnap.id,
@@ -136,7 +149,29 @@ export function NotificationBell() {
       });
     });
 
-    return () => { unsubReports(); unsubLogs(); unsubCopyright(); };
+    // Listen to pending creator copyright appeals
+    const unsubAppeals = onSnapshot(collection(db, 'copyright_appeals'), (snapshot) => {
+      const appealNotifs: Notification[] = [];
+      snapshot.forEach((docSnap) => {
+        const d = docSnap.data();
+        if (d.status === 'pending') {
+          appealNotifs.push({
+            id: 'appeal_' + docSnap.id,
+            type: 'report',
+            title: `Khiếu nại bản quyền mới: ${d.videoId || docSnap.id}`,
+            message: `${d.authorUsername || d.authorId || 'Creator'} · ${String(d.reason || '').slice(0, 80)}`,
+            read: false,
+            createdAt: Number(d.createdAtMs || d.updatedAtMs || Date.now()),
+          });
+        }
+      });
+      setNotifications((prev) => {
+        const others = prev.filter((n) => !n.id.startsWith('appeal_'));
+        return [...appealNotifs, ...others].sort((a, b) => b.createdAt - a.createdAt);
+      });
+    });
+
+    return () => { unsubReports(); unsubLogs(); unsubCopyright(); unsubAppeals(); };
   }, [authMode, localToken]);
 
   // Close panel on outside click
