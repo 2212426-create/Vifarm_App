@@ -76,7 +76,7 @@ final videoControllerPoolProvider =
 
 /// Cache metadata công khai dùng chung + cơ chế thu hồi tức thì khi video bị khóa bản quyền
 final feedMetadataCacheProvider = Provider<FeedMetadataCache>((ref) {
-  final pool = ref.watch(videoControllerPoolProvider);
+  final pool = ref.read(videoControllerPoolProvider);
   final cache = FeedMetadataCache(
     onVideoRevoked: pool.evictVideo,
   );
