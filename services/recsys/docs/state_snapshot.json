@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "source_sha256": "97ca516a40dfbf2fdf854a444308ecd5bc773604788ff2bff0d126c5ef577e96",
-  "scope": "MRDR-CAL gains project NDCG@5/Recall@5/Recall@5_bounded and is rerun on Coat (exact match), Yahoo and KuaiRand (CPU float nondeterminism, within seed std). Builds on the 07/11 lint cleanup and IViDR/TopPop/ItemKNN-CF removal; five-model benchmark code and scores unchanged",
+  "source_sha256": "0ff656a3f358aa0dd82159817e1938e96a27f324d4dcac6d8f282769728179f5",
+  "scope": "Docstring cleanup in src/api/service.py and src/models/conalign/ after removing third_party/conalign; executable logic, configs and all benchmark scores unchanged",
   "default_models": [
     "MF",
     "iDCF",
@@ -161,13 +161,13 @@
     "conalign": "conalign_source_protocol (ConAlign-src): source para(), seeds 0-2, unbiased tower on unbiased test; KuaiRand window paper; NDCG column = source NDCG, AUC global"
   },
   "test_suite": {
-    "total": 200,
-    "passed": 199,
+    "total": 199,
+    "passed": 198,
     "skipped": 1,
     "skip_reason": "CUDA unavailable",
     "log": "docs/archive/2026-11-08/mrdr_topk/tests.log"
   },
-  "validation_artifact": "results/mrdr_topk_validation_20261108.json",
+  "validation_artifact": "results/docstring_cleanup_validation_20261205.json",
   "independent_cdr_validation": [
     {
       "seed": 2020,
@@ -198,7 +198,7 @@
     "kuairand": "released_source_protocol"
   },
   "displayed_recall": "Recall@5_bounded",
-  "reviewed_on": "2026-11-08",
+  "reviewed_on": "2026-12-05",
   "comparison_models": {
     "workflow": "cf-dl",
     "protocol": "H30",

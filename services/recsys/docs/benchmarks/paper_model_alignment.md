@@ -69,6 +69,8 @@ survey; dự án giữ 15.400 user nên dữ liệu train khác nhau. Xem
 | Mô hình | Bài báo viết | Mã công bố làm |
 | :-- | :-- | :-- |
 | CDR | Nhãn dương là điểm lớn hơn 3; log ngẫu nhiên chia 10% validation, 90% test; ngưỡng η dò trong {0,1 … 50} | Điểm ≥ 3; chấm trên toàn bộ log ngẫu nhiên, lấy 5% nhãn để hiệu chỉnh propensity, không có validation; ngưỡng 10 |
+| CDR, Recall@5 | Công thức (11) chia số lần trúng cho toàn bộ tập test của người dùng | `recall_func` (script Coat, Yahoo): chia cho min(5, số mục dương), người dùng không có mục dương nhận 1. `evaluate_func` (script KuaiRand): chia cho toàn bộ số mục dương, bỏ người dùng không có mục dương |
+| CDR, KuaiRand | 1.436.609 dòng thiên lệch; log ngẫu nhiên 10% validation, 90% test | Có `mf_cdr_bias_kuairand.py` nhưng không kèm `train.csv`, `val.csv`, `test.csv`; `partition_random.py` chia dòng ngẫu nhiên 25% / 75%. CDR-KR của đồ án dùng tiền xử lý H30, chia theo người dùng 30% / 70% |
 | ConAlign | Hai tháp học đồng thời trên hai luồng dữ liệu; đầu vào tháp unbiased ghép biểu diễn tầng áp chót của tháp biased (công thức 3); căn chỉnh ở tầng áp chót | Hai giai đoạn nối tiếp: huấn luyện tháp biased, sao chép trọng số, đóng băng, tinh chỉnh tháp unbiased; hai tháp MF độc lập; căn chỉnh L1 trên embedding và bias |
 | ConAlign, KuaiRand | 1.000 người dùng, 7.388 video; huấn luyện hai tuần đầu của 22/04–08/05 | Log Pure thật có 27.285 người dùng, 7.583 video; loader bỏ sót 01–05/05 |
 | CLEV-DR | Số mẫu Monte Carlo cho Coat dò trong 100–500; KuaiRec: ratio nhỏ hơn 2 là dương | `coat_test.py` dùng 50; ratio ≥ 2 là dương; siêu tham số do Optuna chọn trên test; thiếu `coat_test_dr.py` |

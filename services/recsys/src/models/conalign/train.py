@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Huấn luyện ConAlign hai giai đoạn, port từ third_party/conalign/mymodel.py::train_and_eval:
+Huấn luyện ConAlign hai giai đoạn, port từ JcZhangzz/ConAlign (`mymodel.py::train_and_eval`, commit f6171bb):
   1. Pretrain tháp biased trên dữ liệu biased: lặp block user × item (Block), BCE tổng +
      weight_decay_1 * L2 embedding của user/item trong block, SGD lr_1; early stop theo
      AUC validation biased (patience 60).

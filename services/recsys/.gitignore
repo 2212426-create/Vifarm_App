@@ -9,6 +9,7 @@
 **/results/*.log
 /data/raw/
 /data/processed/
+/data/api/
 /collaborative-filtering-als/data/
 /collaborative-filtering/data/
 # Firebase Private Keys and Database Exports
@@ -23,4 +24,4 @@ realtime_db_data.json
 auth_users_data.json
 # Keep source, documentation and compact JSON/Markdown reports reviewable.
 # Preserve this service's reading instructions across checkouts despite the root ignore.
-!AGENTS.md
+

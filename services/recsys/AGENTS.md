@@ -35,7 +35,7 @@ Phạm vi: toàn bộ `services/recsys/`.
    dòng: LCDR H30, ConAlign ConAlign-src; không paired-test chéo protocol. ConAlign KuaiRand mặc định cửa sổ
    paper vì loader source bỏ sót 01–05/05. LCDR không có mã tác giả: cài đặt lại từ paper trên pipeline
    iDCF, các lựa chọn địa phương ghi tại src/models/lcdr/source.json; không gọi là tái lập.
-   ConAlign port từ source khóa commit ở third_party/conalign,
+   ConAlign port từ source khóa commit f6171bb (JcZhangzz/ConAlign),
    protocol/metric riêng, không so điểm trực tiếp với H30 hoặc CDR source protocol.
    Đọc docs/benchmarks/lcdr_conalign_20261027.md trước khi sửa hai pipeline này.
 

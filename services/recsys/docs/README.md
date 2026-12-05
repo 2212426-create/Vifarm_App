@@ -27,7 +27,5 @@ Mỗi kết luận chỉ có một nơi chịu trách nhiệm; tài liệu khác
 
 ## Tài liệu tham khảo
 
-- [PDF nghiên cứu](papers/README.md) và [bản chép paper](paper_summaries/README.md).
-- [Đề cương](de_cuong/README.md): kế hoạch, không xác nhận kết quả.
-- [Slide](presentation/README.md): chưa có bộ slide được kiểm chứng trong thư mục này.
+- [PDF nghiên cứu](papers/) và [bản chép paper](paper_summaries/README.md).
 - [Script và log giữ lại](archive/README.md).

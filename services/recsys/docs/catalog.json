@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "reviewed_on": "2026-11-11",
+  "reviewed_on": "2026-12-05",
   "read_first": "docs/CURRENT_STATE.md",
   "files": [
     {
@@ -124,26 +124,6 @@
       "immutable": false
     },
     {
-      "path": "docs/baocao/BaoCao_DoAnChuyenNganh_HoanChinh.md",
-      "role": "planning_draft",
-      "immutable": false
-    },
-    {
-      "path": "docs/baocao/BaoCao_ToanVan_DoAnChuyenNganh.md",
-      "role": "planning_draft",
-      "immutable": false
-    },
-    {
-      "path": "docs/baocao/Cheatsheet_QA_HoiDong_BaoVeDoAn.md",
-      "role": "planning_draft",
-      "immutable": false
-    },
-    {
-      "path": "docs/baocao/Muc_BienLuanHocThuat_Va_TinhTaiLap.md",
-      "role": "planning_draft",
-      "immutable": false
-    },
-    {
       "path": "docs/benchmarks/evaluation_protocol.md",
       "role": "current_guide",
       "immutable": false
@@ -184,26 +164,6 @@
       "immutable": false
     },
     {
-      "path": "docs/de_cuong/DeCuong_NghienCuuUngDungHocMayDeXuatVideoNgan.md",
-      "role": "planning_draft",
-      "immutable": false
-    },
-    {
-      "path": "docs/de_cuong/DeCuong_Phan1_LocCongTac_CF.md",
-      "role": "planning_draft",
-      "immutable": false
-    },
-    {
-      "path": "docs/de_cuong/DeCuong_Phan2_HocSau_DeepLearning.md",
-      "role": "planning_draft",
-      "immutable": false
-    },
-    {
-      "path": "docs/de_cuong/README.md",
-      "role": "current_index",
-      "immutable": false
-    },
-    {
       "path": "docs/paper_summaries/CDR.md",
       "role": "paper_transcript",
       "immutable": true,
@@ -213,13 +173,13 @@
       "path": "docs/paper_summaries/ConAlign.md",
       "role": "source_reference",
       "immutable": true,
-      "sha256": "fe4edd0210d0938469c24124b6dff9146c8e6d145b2ca62e5b4f85f90de007f1"
+      "sha256": "00d94855d97f143a5fd62f0b309bb84f8d2cece13c57088e758ba07951cfc68b"
     },
     {
       "path": "docs/paper_summaries/LCDR.md",
       "role": "source_reference",
       "immutable": true,
-      "sha256": "176f9a3b06c72214ac7cdf89524b2c2a1954b45e6b49c760cce8f02fa77a182f"
+      "sha256": "af583b83f6821e5ac59d977abdb37f3a5d8211dbab9e4917faa36e030fc473c4"
     },
     {
       "path": "docs/paper_summaries/README.md",
@@ -269,21 +229,10 @@
       "sha256": "b54c53353a8df14d3c73469f2d0a36ba3a6e14af5e7ec9fa98d188249f2258fb"
     },
     {
-      "path": "docs/papers/LCDR_arxiv_v1_source.tex",
-      "role": "source_reference",
-      "immutable": true,
-      "sha256": "71cbb29d6b5848fdb20a728610d92672723eefc762296f1a4a473a6a607ff6e8"
-    },
-    {
       "path": "docs/papers/LatentExogenous_KDD2025.pdf",
       "role": "source_reference",
       "immutable": true,
       "sha256": "41188f06a336688bed0b78f1df55ae22318cfa93e69bf2f8bf199854b5a53e82"
-    },
-    {
-      "path": "docs/papers/README.md",
-      "role": "current_index",
-      "immutable": false
     },
     {
       "path": "docs/papers/ReCRec.pdf",
@@ -308,29 +257,6 @@
       "role": "source_reference",
       "immutable": true,
       "sha256": "65c3f3713fedfa262f92159165434d3fd8ab8df559236456a9bb171b78c3814d"
-    },
-    {
-      "path": "docs/papers/ividr_reference_sources_20261023.json",
-      "role": "source_reference",
-      "immutable": true,
-      "sha256": "03f2e94f878d106430acc619c40289394c754da24a0c6208e6b0f1aed6d707ca"
-    },
-    {
-      "path": "docs/papers/lcdr_conalign_downloads_20261027.json",
-      "role": "source_reference",
-      "immutable": true,
-      "sha256": "ba0d114fe3f154267f64f856b5c85a0abc357f268d96708819e5334827d429e8"
-    },
-    {
-      "path": "docs/papers/mrdr_cal_clev_downloads_20261104.json",
-      "role": "source_reference",
-      "immutable": true,
-      "sha256": "08a25614c7e8c62a4f324deddc7cb161912bf67402e0f709b0627ed7366125bc"
-    },
-    {
-      "path": "docs/presentation/README.md",
-      "role": "current_index",
-      "immutable": false
     },
     {
       "path": "docs/state_snapshot.json",
@@ -838,6 +764,126 @@
       "role": "benchmark_result",
       "immutable": true,
       "sha256": "0d4c13e4577368d7766c022aa8f5eb8791584a66744a5e4b339d8e406663f562"
+    },
+    {
+      "path": "results/cf_dl_yahoo_20261113_222357_73fdb67e.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "d20f6bb395972bfec8e094f68de0c94e9e8753a7d61354787346097e3b93b1e6"
+    },
+    {
+      "path": "results/cf_dl_yahoo_20261113_233152_58a9fdc1.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "432eb27f30768fb80f0f1bdc072eb346121c157383ce9d157a19a7900c80e8de"
+    },
+    {
+      "path": "results/cf_dl_yahoo_20261114_002338_3b49c622.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "cc568de5b71f9058018e4b25da285ecdc1023b0ed2260ccdcb805d3be5fed6b2"
+    },
+    {
+      "path": "results/cf_dl_yahoo_20261114_011618_8f386803.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "3ad81200db2d9254fe62b1eee9894df02b9528d68ed6b5ac49d2b2f1380904a5"
+    },
+    {
+      "path": "results/lcdr_yahoo_20261113_222355_0c56fd66.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "88e0d4c4479f0328518a5dbbdfed78ae8edc6d8db6c06265271fac4e23e6c68e"
+    },
+    {
+      "path": "results/lcdr_yahoo_20261113_233751_6da3c854.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "65223dcaaf6f46c985890b689ba451a48241b84b495658d93a4f1a13d1d73252"
+    },
+    {
+      "path": "results/lcdr_yahoo_20261114_003744_b1f41aed.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "592baedbb2b94ce8107f9f4a99ccb8545d9cc8c82d6b4d9a230563cc2f2d325b"
+    },
+    {
+      "path": "results/lcdr_yahoo_20261114_013717_7d3362fb.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "65e4516f41f3698ba0069890588392ce7e16623ecc1580322c37b02886a6d55c"
+    },
+    {
+      "path": "results/cf_dl_kuairand_20261113_222357_7dbb6b01.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "466f1a036087e7486b02551677d3c92cc4bfddaebb73d991692f5da3463f8fd7"
+    },
+    {
+      "path": "results/cf_dl_kuairand_20261114_033550_2a3cd52c.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "6433532725887ed3d936d4b56b4dcd66f96cb66c900515bd312d847b4abcc3d0"
+    },
+    {
+      "path": "results/cf_dl_kuairand_20261114_072631_ea890a54.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "2a84f623a2db138a1f9c5e1311825507bfaaee0dc4caccd1acaf170ff292236c"
+    },
+    {
+      "path": "results/cf_dl_kuairand_20261114_113411_78e534a6.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "d097c0641813013efaabc712cd1ac4969ada1e5cdc3869b46e40ef012f230225"
+    },
+    {
+      "path": "results/lcdr_kuairand_20261113_222355_dd6cc2aa.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "3802d38a897bfbf47479b8c92fc7b93fc8a70f9b327b7df419539bd7cab176ef"
+    },
+    {
+      "path": "results/lcdr_kuairand_20261114_041359_28e01bda.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "7b9e7109708fac4706b3a6330c6e18c073bfed4afda91f2d4cda46bfc736e002"
+    },
+    {
+      "path": "results/lcdr_kuairand_20261114_082221_cab4277f.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "72b6793e7e91a0dd5f36e4a66c070629f46ca5c290a7aa9ee4919d7c4aee0594"
+    },
+    {
+      "path": "results/lcdr_kuairand_20261114_141948_c828a710.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "360dcf1fd839a85f75b189f9e124cdb7163abb6f9780ecc0ffc46c8c7d30e0c7"
+    },
+    {
+      "path": "results/h30_five_seed_summary_20261114.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "2bf3566b592de4ee3376222e55c54e30da55133e9af60e65d4b61c2d88755bb0"
+    },
+    {
+      "path": "results/clev_coat_mc100_diagnostic_20261113.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "c904db94acf2f801a641bec7845d571c70663ef6d3026865075e13542e1c8aad"
+    },
+    {
+      "path": "results/mrdr_cal_coat_no_epoch_cap_diagnostic_20261113.json",
+      "role": "benchmark_result",
+      "immutable": true,
+      "sha256": "4762c5e7ec629b65cec8b75d1cb7ee22aac887aa8b814af1d01ceb85859229ce"
+    },
+    {
+      "path": "results/docstring_cleanup_validation_20261205.json",
+      "role": "validation_result",
+      "immutable": true,
+      "sha256": "8043c137f3442014a3abaaa610d05b03602863a29021f520143d6ef1bb3b16d8"
     }
   ]
 }

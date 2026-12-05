@@ -6,8 +6,8 @@ MF uses MSE. CDR uses the released DR-BIAS+CDR architecture and update rule.
 Serving has no random-exposure labels: item-frequency propensity and replacement
 catalog sampling are explicit adaptations in training_stats.cdr.
 Popularity serves new users.
-CLEV-DR và ConAlign được huấn luyện và đánh giá ở pha Offline Benchmark; phục vụ online
-trực tiếp sử dụng MF, CDR hoặc Popularity fallback với lý do rõ ràng.
+CLEV-DR được huấn luyện và đánh giá ở pha Offline Benchmark; phục vụ online
+trực tiếp sử dụng ConAlign (mặc định), CDR, MF hoặc Popularity fallback với lý do rõ ràng.
 
 Huấn luyện lại không giữ khóa phục vụ: mô hình mới được huấn luyện trên bản sao dữ liệu
 rồi hoán đổi nguyên khối, nên /recommend vẫn trả lời bằng mô hình cũ trong lúc train.

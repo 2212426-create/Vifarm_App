@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 ConAlign (Zhang et al., RecSys 2026): MF hai tháp, tháp biased và tháp unbiased.
-Port từ third_party/conalign/mymodel.py::DualTowerMF (commit f6171bb):
+Port từ JcZhangzz/ConAlign (`mymodel.py::DualTowerMF`, commit f6171bb):
   - Mỗi tháp có embedding user/item rộng `dim` và bias user/item, khởi tạo kaiming_normal.
   - Xác suất = sigmoid(<p_u, q_i> + b_u + b_i) cho từng tháp.
   - Alignment loss theo từng mẫu = (mean|p_u^ub - p_u^b| + mean|q_i^ub - q_i^b|

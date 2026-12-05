@@ -1,6 +1,6 @@
 # Catalog kết quả RecSys
 
-Cập nhật 11/11/2026. Mỗi file giữ nguyên byte; metadata trong JSON là nguồn cuối cùng để đọc seed, source và protocol.
+Cập nhật 14/11/2026. Mỗi file giữ nguyên byte; metadata trong JSON là nguồn cuối cùng để đọc seed, source và protocol.
 Bảng điểm tổng hợp: [CURRENT_STATE](../docs/CURRENT_STATE.md).
 
 ## Kết quả đầy đủ đang được trích dẫn
@@ -19,6 +19,11 @@ Bảng điểm tổng hợp: [CURRENT_STATE](../docs/CURRENT_STATE.md).
 | [lcdr_coat_20261104_001633_38fc69d6.json](lcdr_coat_20261104_001633_38fc69d6.json) | LCDR Coat 10 seed, protocol H30 | 42–51 | `56aea4e7592b` |
 | [coat_seeds_4b77ed83d03fd5b3_20261111_163912_80b99b32.json](coat_seeds_4b77ed83d03fd5b3_20261111_163912_80b99b32.json) | MF và iDCF Coat 10 seed (`coat-seeds`), Windows; kiểm định theo cặp seed. MF trùng từng seed với lượt `cf-dl`; iDCF ra lại .5699 ± .0107 của mốc 28/10 (file gốc đã xóa cùng IViDR ngày 07/11) | 42–51 | `97ca516a40df` |
 | [idcf_coat_10seeds_windows_20261111.json](idcf_coat_10seeds_windows_20261111.json) | iDCF Coat 10 seed, cùng seed và cùng máy với file trên, thêm Recall@5 bounded và AUC từng seed; NDCG@5 trùng tuyệt đối. Nguồn cho dòng iDCF Coat | 42–51 | `97ca516a40df` |
+| [h30_five_seed_summary_20261114.json](h30_five_seed_summary_20261114.json) | MF, NeuMF, iDCF, LCDR trên Yahoo!R3 và KuaiRand-Pure, 5 seed: số từng seed, trung bình, độ lệch chuẩn, số seed thắng; ghi file nguồn của từng seed | 42–46 | `97ca516a40df` (seed 43–46) |
+| `cf_dl_{yahoo,kuairand}_2026111{3,4}_*.json` | MF và NeuMF, mỗi file một seed; 8 file | 43–46 | `97ca516a40df` |
+| `lcdr_{yahoo,kuairand}_2026111{3,4}_*.json` | LCDR và iDCF cùng seed (`--compare-idcf`), mỗi file một seed; 8 file | 43–46 | `97ca516a40df` |
+| [clev_coat_mc100_diagnostic_20261113.json](clev_coat_mc100_diagnostic_20261113.json) | Chẩn đoán CLEV-DR Coat với 100 mẫu Monte Carlo (script dùng 50); không thay số chính | 0–4 | `97ca516a40df` |
+| [mrdr_cal_coat_no_epoch_cap_diagnostic_20261113.json](mrdr_cal_coat_no_epoch_cap_diagnostic_20261113.json) | Chẩn đoán MRDR-CAL Coat bỏ trần 200 epoch; trùng tuyệt đối lượt chính | 0–9 | `97ca516a40df` |
 | [idcf_coat_10seeds_20261108.json](idcf_coat_10seeds_20261108.json) | iDCF Coat 10 seed chạy trên Linux: .5651 ± .0209, lệch bản Windows ở 6 seed (seed 45: .5110 so với .5726). Chỉ để tham khảo; không so cặp seed với MF, NeuMF, LCDR vì các mô hình đó chạy trên Windows | 42–51 | ghi trong JSON |
 | [mrdr_cal_coat_20261104_013609_11a6bf42.json](mrdr_cal_coat_20261104_013609_11a6bf42.json) | MRDR-CAL Coat lượt 04/11; lượt 07/11 khớp tuyệt đối và thay thế | 0–9 | `fc12897bbcf8` |
 | [mrdr_cal_yahoo_20261104_013610_aa1da2a8.json](mrdr_cal_yahoo_20261104_013610_aa1da2a8.json) | MRDR-CAL Yahoo!R3 lượt 04/11, thay bằng lượt 07/11 (lệch trong phương sai seed) | 0–9 | `fc12897bbcf8` |
@@ -42,7 +47,8 @@ Bảng điểm tổng hợp: [CURRENT_STATE](../docs/CURRENT_STATE.md).
 | [mrdr_cal_clev_validation_20261104.json](mrdr_cal_clev_validation_20261104.json) | CDR validation ba seed của mốc MRDR-CAL, CLEV-DR (04/11), khớp chính xác mốc trước |
 | [model_removal_validation_20261107.json](model_removal_validation_20261107.json) | CDR validation ba seed của mốc xóa IViDR, TopPop/ItemKNN-CF (07/11), khớp chính xác mốc trước |
 | [lint_cleanup_validation_20261107.json](lint_cleanup_validation_20261107.json) | CDR validation ba seed của mốc dọn lint (07/11), khớp chính xác mốc trước |
-| [mrdr_topk_validation_20261108.json](mrdr_topk_validation_20261108.json) | CDR validation ba seed của mốc hiện hành (MRDR-CAL thêm chỉ số @5), khớp chính xác mốc trước; `check_docs.py` đối chiếu file này |
+| [mrdr_topk_validation_20261108.json](mrdr_topk_validation_20261108.json) | CDR validation ba seed của mốc 08/11 (MRDR-CAL thêm chỉ số @5), khớp chính xác mốc trước |
+| [docstring_cleanup_validation_20261205.json](docstring_cleanup_validation_20261205.json) | CDR validation ba seed của mốc hiện hành (chuẩn hóa docstring API & ConAlign sau khi gỡ `third_party/`), khớp chính xác mốc trước; `check_docs.py` đối chiếu file này |
 | [benchmark_all_f109d46fbe_20261104_222805_e21bb674_v4.json](benchmark_all_f109d46fbe_20261104_222805_e21bb674_v4.json) | Lượt chạy benchmark tổng hợp mốc 04/11 (iDCF Yahoo .6578, KuaiRand .4055 so với mốc lịch sử .6558 / .4053 do phương sai seed ngẫu nhiên trên CPU; không thay thế mốc chuẩn khi chưa có đối chiếu chính thức) |
 
 ## Báo cáo từng lượt của các nghiên cứu: `studies/`

@@ -108,7 +108,7 @@ ViFarm_App/
 │   └── share-page/              # Trang mở video từ link chia sẻ — repo riêng trên GitHub Pages
 │                                #   (HubertPhung/vifarm-share-page), không nằm trong repo này
 ├── services/
-│   ├── recsys/                  # Gợi ý video khử thiên lệch (MF, iDCF, LCDR, CDR, ConAlign) & NCF + REST API cho app
+│   ├── recsys/                  # Dịch vụ gợi ý video khử thiên lệch & NCF (100% PyTorch Native), phục vụ FastAPI + Cloudflare Tunnel cho app di động
 │   └── video-fingerprint/       # Worker tạo dấu vân tay video phục vụ kiểm tra bản quyền
 ├── firebase/firestore.rules     # Luật bảo mật Firestore
 ├── scripts/export_firebase_all.py  # Xuất Firestore / Realtime DB / Auth ra data/firebase_export
@@ -199,11 +199,23 @@ Hệ thống lưu trữ trên **Google Cloud Firestore** theo cấu trúc các D
 
 ---
 
-### 4. App Flutter (`apps/mobile-flutter`) và dịch vụ gợi ý (`services/recsys`)
+### 4. App Flutter (`apps/mobile-flutter`) và Dịch vụ Gợi ý Khử Thiên Lệch (`services/recsys`)
+
+#### Chạy App Mobile Flutter:
 ```bash
-cd apps/mobile-flutter && flutter pub get && flutter run
+cd apps/mobile-flutter
+flutter pub get
+flutter run
 ```
-Dịch vụ gợi ý video: xem [services/recsys/README.md](services/recsys/README.md).
+
+#### Khởi chạy Recommendation Serving API:
+```powershell
+cd services/recsys
+.\venv\Scripts\python.exe -m uvicorn src.api.app:app --host 0.0.0.0 --port 8000 --reload
+# Hoặc khởi chạy kèm Cloudflare Tunnel để kết nối trực tiếp với thiết bị di động:
+.\venv\Scripts\python.exe -m src.api.tunnel --port 8000
+```
+Chi tiết cấu hình thuật toán, benchmark và kiểm thử: xem [services/recsys/README.md](services/recsys/README.md).
 
 ---
 

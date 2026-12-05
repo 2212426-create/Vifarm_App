@@ -25,7 +25,6 @@ recsys/
 │   ├── run.py                  # CLI duy nhất cho người chạy
 │   └── workflows/              # Benchmark, tuning, tải dữ liệu, tổng hợp report
 ├── tests/                      # Kiểm thử thuật toán, pipeline, API, tương thích; fixtures/ là dữ liệu đối chứng
-├── third_party/                # Source tác giả đúng byte tại commit khóa + manifest (ConAlign)
 ├── data/
 │   ├── raw/                    # Dữ liệu gốc; không đưa vào Git
 │   └── processed/              # Cache theo preprocessing identity
