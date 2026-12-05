@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/text_utils.dart';
 import '../../../core/utils/time_utils.dart';
-import '../../profile/providers/profile_provider.dart';
 import '../models/video_model.dart';
 import '../providers/video_provider.dart';
 import '../../products/widgets/product_bottom_sheet.dart';
@@ -42,9 +41,11 @@ class _VideoOverlayState extends ConsumerState<VideoOverlay>
   @override
   Widget build(BuildContext context) {
     final authorProfile = ref
-        .watch(userProfileStreamProvider(widget.video.authorId))
+        .watch(videoAuthorProfileProvider(widget.video.authorId))
         .valueOrNull;
-    final username = authorProfile?.username ?? widget.video.username;
+    final username = (authorProfile?.username.isNotEmpty == true)
+        ? authorProfile!.username
+        : widget.video.username;
 
     return Positioned(
       left: 0,

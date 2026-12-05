@@ -27,9 +27,13 @@ class AdPlayerWidget extends ConsumerStatefulWidget {
   ConsumerState<AdPlayerWidget> createState() => _AdPlayerWidgetState();
 }
 
-class _AdPlayerWidgetState extends ConsumerState<AdPlayerWidget> {
+class _AdPlayerWidgetState extends ConsumerState<AdPlayerWidget>
+    with WidgetsBindingObserver {
   VideoPlayerController? _controller;
   bool _isVisible = false;
+  bool _isTickerActive = true;
+  bool _isAppResumed = true;
+  bool _disposed = false;
 
   Timer? _viewTimer;
   bool _hasLoggedImpression = false;
@@ -38,25 +42,58 @@ class _AdPlayerWidgetState extends ConsumerState<AdPlayerWidget> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tickerActive = TickerMode.valuesOf(context).enabled;
+    if (tickerActive != _isTickerActive) {
+      _isTickerActive = tickerActive;
+      _syncPlaybackState();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed != _isAppResumed) {
+      _isAppResumed = resumed;
+      _syncPlaybackState();
+    }
+  }
+
+  void _syncPlaybackState() {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    if (_isVisible && _isTickerActive && _isAppResumed) {
+      final isMuted = ref.read(videoMuteProvider);
+      controller.setVolume(isMuted ? 0 : 1);
+      if (!controller.value.isPlaying) {
+        controller.play();
+      }
+    } else {
+      controller.setVolume(0);
+      if (controller.value.isPlaying) {
+        controller.pause();
+      }
+    }
   }
 
   void _initController() {
-    if (_controller != null) return;
+    if (_controller != null || _disposed) return;
 
     _controller = VideoPlayerController.networkUrl(
       Uri.parse(widget.ad.videoUri),
     );
     _controller!.initialize().then((_) {
-      if (mounted) {
-        _controller!.setLooping(true);
-        final isMuted = ref.read(videoMuteProvider);
-        _controller!.setVolume(isMuted ? 0 : 1);
-        
-        if (_isVisible) {
-          _controller!.play();
-        }
-        setState(() {});
-      }
+      if (!mounted || _disposed || _controller == null) return;
+      _controller!.setLooping(true);
+      _syncPlaybackState();
+      setState(() {});
+    }).catchError((err) {
+      debugPrint('[AdPlayerWidget] init error for ${widget.ad.adId}: $err');
     });
   }
 
@@ -64,12 +101,16 @@ class _AdPlayerWidgetState extends ConsumerState<AdPlayerWidget> {
     if (_controller != null) {
       _controller!.dispose();
       _controller = null;
-      setState(() {});
+      if (mounted) {
+        setState(() {});
+      }
     }
   }
 
   @override
   void dispose() {
+    _disposed = true;
+    WidgetsBinding.instance.removeObserver(this);
     _viewTimer?.cancel();
     _controller?.dispose();
     super.dispose();
@@ -269,10 +310,14 @@ class _AdPlayerWidgetState extends ConsumerState<AdPlayerWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final isMuted = ref.watch(videoMuteProvider);
-    if (_controller != null && _controller!.value.isInitialized) {
-      _controller!.setVolume(isMuted ? 0 : 1);
-    }
+    ref.listen<bool>(videoMuteProvider, (_, isMuted) {
+      final controller = _controller;
+      if (controller != null && controller.value.isInitialized) {
+        controller.setVolume(
+          (_isVisible && _isTickerActive && _isAppResumed && !isMuted) ? 1 : 0,
+        );
+      }
+    });
 
     final hasController = _controller != null && _controller!.value.isInitialized;
 

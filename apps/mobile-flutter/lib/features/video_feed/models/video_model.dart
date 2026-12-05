@@ -32,6 +32,15 @@ class VideoModel {
   final double? longitude;
   final bool isPublic;
 
+  // ── WP7 Media Delivery & Copyright/Version Metadata ───────────────────────
+  final String? playbackUrl;
+  final String? thumbnailUrl;
+  final String? sourceVideoUri;
+  final int assetVersion;
+  final String? appealStatus;
+  final String? autoDecisionReason;
+  final int? restrictedAtMs;
+
   VideoModel({
     required this.videoId,
     required this.videoUri,
@@ -59,7 +68,17 @@ class VideoModel {
     this.latitude,
     this.longitude,
     this.isPublic = true,
+    this.playbackUrl,
+    this.thumbnailUrl,
+    this.sourceVideoUri,
+    this.assetVersion = 1,
+    this.appealStatus,
+    this.autoDecisionReason,
+    this.restrictedAtMs,
   });
+
+  bool get isPubliclyApproved =>
+      moderationStatus.trim().toLowerCase() == 'approved' && isPublic;
 
   /// Trả về nhãn tiếng Việt hiển thị thân thiện cho chủ đề video
   static String getTopicDisplayName(String? topic) {
@@ -127,7 +146,22 @@ class VideoModel {
       latitude: (map['latitude'] as num?)?.toDouble(),
       longitude: (map['longitude'] as num?)?.toDouble(),
       isPublic: map['isPublic'] as bool? ?? true,
+      playbackUrl: _nonEmptyString(map['playbackUrl']),
+      thumbnailUrl:
+          _nonEmptyString(map['thumbnailUrl']) ??
+          _nonEmptyString(map['thumbnailUri']),
+      sourceVideoUri: _nonEmptyString(map['sourceVideoUri']),
+      assetVersion: (map['assetVersion'] as num?)?.toInt() ?? 1,
+      appealStatus: _nonEmptyString(map['appealStatus']),
+      autoDecisionReason: _nonEmptyString(map['autoDecisionReason']),
+      restrictedAtMs: (map['restrictedAtMs'] as num?)?.toInt(),
     );
+  }
+
+  static String? _nonEmptyString(Object? raw) {
+    final s = raw?.toString().trim();
+    if (s == null || s.isEmpty) return null;
+    return s;
   }
 
   Map<String, dynamic> toMap() => {
@@ -157,6 +191,13 @@ class VideoModel {
     'latitude': latitude,
     'longitude': longitude,
     'isPublic': isPublic,
+    if (playbackUrl != null) 'playbackUrl': playbackUrl,
+    if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
+    if (sourceVideoUri != null) 'sourceVideoUri': sourceVideoUri,
+    if (assetVersion != 1) 'assetVersion': assetVersion,
+    if (appealStatus != null) 'appealStatus': appealStatus,
+    if (autoDecisionReason != null) 'autoDecisionReason': autoDecisionReason,
+    if (restrictedAtMs != null) 'restrictedAtMs': restrictedAtMs,
   };
 
   VideoModel copyWith({
@@ -175,6 +216,8 @@ class VideoModel {
     bool? allowDownload,
     bool? allowDuet,
     bool? isCopyrightProtected,
+    String? topic,
+    bool? isSponsored,
     String? crop,
     String? growthStage,
     String? region,
@@ -184,6 +227,13 @@ class VideoModel {
     double? latitude,
     double? longitude,
     bool? isPublic,
+    String? playbackUrl,
+    String? thumbnailUrl,
+    String? sourceVideoUri,
+    int? assetVersion,
+    String? appealStatus,
+    String? autoDecisionReason,
+    int? restrictedAtMs,
   }) {
     return VideoModel(
       videoId: videoId ?? this.videoId,
@@ -201,6 +251,8 @@ class VideoModel {
       allowDownload: allowDownload ?? this.allowDownload,
       allowDuet: allowDuet ?? this.allowDuet,
       isCopyrightProtected: isCopyrightProtected ?? this.isCopyrightProtected,
+      topic: topic ?? this.topic,
+      isSponsored: isSponsored ?? this.isSponsored,
       crop: crop ?? this.crop,
       growthStage: growthStage ?? this.growthStage,
       region: region ?? this.region,
@@ -210,6 +262,13 @@ class VideoModel {
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       isPublic: isPublic ?? this.isPublic,
+      playbackUrl: playbackUrl ?? this.playbackUrl,
+      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
+      sourceVideoUri: sourceVideoUri ?? this.sourceVideoUri,
+      assetVersion: assetVersion ?? this.assetVersion,
+      appealStatus: appealStatus ?? this.appealStatus,
+      autoDecisionReason: autoDecisionReason ?? this.autoDecisionReason,
+      restrictedAtMs: restrictedAtMs ?? this.restrictedAtMs,
     );
   }
 }

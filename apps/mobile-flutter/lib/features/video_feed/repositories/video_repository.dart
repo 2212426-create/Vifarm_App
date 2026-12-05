@@ -2,129 +2,301 @@
 
 import 'dart:math' as math;
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_database/firebase_database.dart';
+import 'package:firebase_database/firebase_database.dart' hide Query;
 import 'package:flutter/foundation.dart';
 
 import '../../../core/constants/app_constants.dart';
-import '../models/video_model.dart';
+import '../../auth/models/profile_model.dart';
+import '../constants/video_feed_constants.dart';
 import '../models/ad_model.dart';
+import '../models/video_model.dart';
+import '../services/feed_metadata_cache.dart';
 import '../services/recsys_service.dart';
+import '../utils/video_media_url.dart';
 
-/// Repository xử lý logic liên quan đến Video (feed, like, view count, sở thích)
+/// Kết quả một trang feed có phân trang theo con trỏ Firestore.
+class FeedPage {
+  final List<VideoModel> videos;
+  final DocumentSnapshot<Map<String, dynamic>>? lastDocument;
+  final bool hasMore;
+  final bool fromRecSys;
+
+  const FeedPage({
+    required this.videos,
+    this.lastDocument,
+    required this.hasMore,
+    this.fromRecSys = false,
+  });
+}
+
+/// Repository xử lý logic liên quan đến Video (feed phân trang, cache, like, view count, sở thích)
 /// Port từ VideoFragment.java, VideoAdapter.java, RecommendationHelper.java
 class VideoRepository {
   final FirebaseFirestore _firestore;
   final FirebaseDatabase _database;
   final RecSysService? _recsysService;
+  final FeedMetadataCache _metadataCache;
 
   VideoRepository({
     required FirebaseFirestore firestore,
     required FirebaseDatabase database,
     RecSysService? recsysService,
+    FeedMetadataCache? metadataCache,
   })  : _firestore = firestore,
         _database = database,
-        _recsysService = recsysService;
+        _recsysService = recsysService,
+        _metadataCache = metadataCache ?? FeedMetadataCache();
 
-  /// Lấy danh sách video được đề xuất (phân tích dựa trên tương tác, watch time và lịch sử tìm kiếm)
-  Future<List<VideoModel>> getRecommendedVideos(String? currentUid) async {
-    // Lịch sử xem dùng cho cả RecSys lẫn nhánh dự phòng: đọc một lần, song song với
-    // bước dò máy chủ RecSys (thay vì đọc tuần tự hai lần như trước).
+  FeedMetadataCache get metadataCache => _metadataCache;
+
+  /// Đọc thông tin tác giả có chống lặp truy vấn và cache TTL trong bộ nhớ.
+  Future<ProfileModel?> getAuthorProfile(String authorId) {
+    return _metadataCache.getOrFetchProfile(authorId, (uid) async {
+      final doc = await _firestore
+          .collection(AppConstants.profilesCollection)
+          .doc(uid)
+          .get();
+      if (!doc.exists || doc.data() == null) return null;
+      return ProfileModel.fromMap(doc.data()!);
+    });
+  }
+
+  /// Kiểm tra lại trạng thái công khai của một video; tự động thu hồi khỏi cache nếu bị khóa.
+  Future<VideoModel?> refreshPublicVideo(String videoId) async {
+    if (videoId.isEmpty) return null;
+    try {
+      final doc = await _firestore
+          .collection(AppConstants.videosCollection)
+          .doc(videoId)
+          .get();
+      if (!doc.exists || doc.data() == null) {
+        _metadataCache.evictVideo(videoId);
+        return null;
+      }
+      final parsed = VideoModel.fromMap(doc.data()!, doc.id);
+      if (!VideoMediaUrl.isPubliclyPlayable(parsed)) {
+        _metadataCache.evictVideo(videoId);
+        return null;
+      }
+      _metadataCache.cacheVideoIfPublic(parsed);
+      return parsed;
+    } catch (_) {
+      return _metadataCache.getPublicVideo(videoId);
+    }
+  }
+
+  /// Lấy một trang video đề xuất theo con trỏ Firestore (WP9 incremental batching).
+  Future<FeedPage> fetchRecommendedVideosPage({
+    String? currentUid,
+    DocumentSnapshot<Map<String, dynamic>>? startAfter,
+    int pageSize = VideoFeedConstants.initialFeedPageSize,
+    Set<String> excludeIds = const {},
+  }) async {
     final watchedIdsFuture = currentUid != null
         ? getWatchedVideoIds(currentUid)
         : Future.value(<String>[]);
 
-    // 0. ƯU TIÊN 1: Lấy danh sách video từ Colab AI RecSys Server (nếu đang hoạt động)
-    if (_recsysService != null) {
+    // 0. ƯU TIÊN 1 (chỉ ở trang đầu): lấy danh sách video từ RecSys với timeout chặt.
+    if (startAfter == null && _recsysService != null) {
+      final watchedList = await watchedIdsFuture;
+      final combinedExclude = <String>{...watchedList, ...excludeIds}.toList();
       final aiVideos = await _recsysService.getRecommendations(
         userId: currentUid,
-        limit: AppConstants.videoFeedLimit,
-        excludeVideoIds: await watchedIdsFuture,
+        limit: pageSize,
+        excludeVideoIds: combinedExclude,
       );
       if (aiVideos != null && aiVideos.isNotEmpty) {
-        return aiVideos;
+        final safeAi = _metadataCache
+            .filterAndCachePublicVideos(aiVideos)
+            .where((v) => !excludeIds.contains(v.videoId))
+            .toList();
+        if (safeAi.isNotEmpty) {
+          return FeedPage(
+            videos: safeAi,
+            lastDocument: null,
+            hasMore: true,
+            fromRecSys: true,
+          );
+        }
       }
     }
 
-    // 1. DỰ PHÒNG: Thuật toán Firestore truyền thống khi RecSys chưa bật hoặc lỗi mạng
+    // 1. DỰ PHÒNG / PHÂN TRANG TIẾP THEO: Truy vấn Firestore theo từng trang nhỏ (không limit(500))
     final topInterestsFuture = currentUid != null
         ? getTopInterests(currentUid, limit: 15)
         : Future.value(<String>[]);
-    final snapshot = await _firestore
-        .collection(AppConstants.videosCollection)
-        .where('moderationStatus', isEqualTo: 'approved')
-        .orderBy('timestamp', descending: true)
-        .limit(500)
-        .get();
 
-    final allVideos = snapshot.docs
-        .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
-        .where((v) =>
-            v.moderationStatus.trim().toLowerCase() == 'approved' && v.isPublic)
-        .toList();
+    var cursor = startAfter;
+    final collected = <VideoModel>[];
+    final seenIds = <String>{...excludeIds};
+    var hasMore = false;
+    var attempts = 0;
 
-    // 1. NGƯỜI DÙNG CHƯA ĐĂNG NHẬP: Trả về ngẫu nhiên để test và đa dạng
-    if (currentUid == null) {
-      allVideos.shuffle();
-      return allVideos.take(AppConstants.videoFeedLimit).toList();
-    }
-
-    // 2. NGƯỜI DÙNG ĐÃ ĐĂNG NHẬP
-    // 2.1. Lịch sử video đã xem (Set để tra cứu O(1) trên tối đa 500 video)
     final watchedIds = (await watchedIdsFuture).toSet();
-
-    // 2.2. Sở thích người dùng (top tags), đã tải song song với truy vấn video
     final topInterests = await topInterestsFuture;
 
-    // 2.3. Lọc bỏ video đã xem (chỉ áp dụng cho For You để luôn mới mẻ)
-    final unwatchedVideos = allVideos
-        .where((v) => !watchedIds.contains(v.videoId))
-        .toList();
+    // Đọc tối đa 2 batch nhỏ nếu batch đầu bị lọc hết do đã xem hoặc không công khai
+    while (collected.length < pageSize && attempts < 2) {
+      attempts++;
+      Query<Map<String, dynamic>> query = _firestore
+          .collection(AppConstants.videosCollection)
+          .where('moderationStatus', isEqualTo: 'approved')
+          .orderBy('timestamp', descending: true);
+      if (cursor != null) {
+        query = query.startAfterDocument(cursor);
+      }
+      final snapshot = await query.limit(pageSize).get();
+      if (snapshot.docs.isEmpty) {
+        hasMore = false;
+        break;
+      }
 
-    // TÀI KHOẢN MỚI (Chưa xem gì hoặc chưa có sở thích)
-    if (watchedIds.isEmpty || topInterests.isEmpty) {
-      allVideos.shuffle(); // Trộn ngẫu nhiên để đề xuất đa dạng ban đầu
-      return allVideos.take(AppConstants.videoFeedLimit).toList();
+      cursor = snapshot.docs.last;
+      hasMore = snapshot.docs.length == pageSize;
+
+      final publicBatch = _metadataCache.filterAndCachePublicVideos(
+        snapshot.docs.map((doc) => VideoModel.fromMap(doc.data(), doc.id)),
+      );
+
+      final freshUnwatched = publicBatch
+          .where(
+            (v) =>
+                !seenIds.contains(v.videoId) &&
+                (currentUid == null || !watchedIds.contains(v.videoId)),
+          )
+          .toList();
+
+      if (freshUnwatched.isNotEmpty) {
+        for (final v in freshUnwatched) {
+          if (seenIds.add(v.videoId)) {
+            collected.add(v);
+          }
+        }
+      } else if (collected.isEmpty && publicBatch.isNotEmpty && !hasMore) {
+        // Nếu người dùng đã xem hết mọi video cũ ở trang cuối, vẫn giữ video công khai để không rỗng
+        for (final v in publicBatch) {
+          if (seenIds.add(v.videoId)) {
+            collected.add(v);
+          }
+        }
+      }
+
+      if (!hasMore) break;
     }
 
-    // TÀI KHOẢN CÓ SỞ THÍCH: Rank theo thuật toán
-    // Nếu hết video chưa xem, trộn ngẫu nhiên tất cả video cũ để lặp lại vô tận
-    if (unwatchedVideos.isEmpty) {
-      allVideos.shuffle();
-      return allVideos.take(AppConstants.videoFeedLimit).toList();
+    if (collected.isEmpty) {
+      return FeedPage(
+        videos: const [],
+        lastDocument: cursor,
+        hasMore: hasMore,
+      );
     }
 
-    // 4. Tính toán điểm số và sắp xếp
-    return _rankVideos(unwatchedVideos, topInterests);
+    if (currentUid == null || watchedIds.isEmpty || topInterests.isEmpty) {
+      final result = List<VideoModel>.from(collected);
+      if (startAfter == null) {
+        result.shuffle();
+      }
+      return FeedPage(
+        videos: result,
+        lastDocument: cursor,
+        hasMore: hasMore,
+      );
+    }
+
+    return FeedPage(
+      videos: _rankVideos(collected, topInterests, limit: pageSize),
+      lastDocument: cursor,
+      hasMore: hasMore,
+    );
+  }
+
+  /// Lấy danh sách video được đề xuất (giữ tương thích với mọi caller hiện có).
+  Future<List<VideoModel>> getRecommendedVideos(String? currentUid) async {
+    final page = await fetchRecommendedVideosPage(
+      currentUid: currentUid,
+      pageSize: VideoFeedConstants.initialFeedPageSize,
+    );
+    return page.videos;
+  }
+
+  /// Lấy một trang video thuộc Lâm Đồng theo con trỏ (tránh quét limit(400) mỗi lần).
+  Future<FeedPage> fetchLamDongVideosPage({
+    String? currentUid,
+    DocumentSnapshot<Map<String, dynamic>>? startAfter,
+    int pageSize = VideoFeedConstants.initialFeedPageSize,
+    Set<String> excludeIds = const {},
+  }) async {
+    final topInterestsFuture = currentUid != null
+        ? getTopInterests(currentUid, limit: 10)
+        : Future.value(<String>[]);
+
+    var cursor = startAfter;
+    final lamDongMatches = <VideoModel>[];
+    final seenIds = <String>{...excludeIds};
+    var hasMore = false;
+    var batches = 0;
+
+    while (lamDongMatches.length < pageSize &&
+        batches < VideoFeedConstants.lamDongMaxScanBatches) {
+      batches++;
+      Query<Map<String, dynamic>> query = _firestore
+          .collection(AppConstants.videosCollection)
+          .where('moderationStatus', isEqualTo: 'approved')
+          .orderBy('timestamp', descending: true);
+      if (cursor != null) {
+        query = query.startAfterDocument(cursor);
+      }
+
+      final snapshot = await query
+          .limit(VideoFeedConstants.lamDongScanBatchSize)
+          .get();
+      if (snapshot.docs.isEmpty) {
+        hasMore = false;
+        break;
+      }
+
+      cursor = snapshot.docs.last;
+      hasMore = snapshot.docs.length == VideoFeedConstants.lamDongScanBatchSize;
+
+      final publicVideos = _metadataCache.filterAndCachePublicVideos(
+        snapshot.docs.map((doc) => VideoModel.fromMap(doc.data(), doc.id)),
+      );
+
+      for (final video in publicVideos) {
+        if (seenIds.contains(video.videoId)) continue;
+        if (_calculateLamDongScore(video) >= 30 && seenIds.add(video.videoId)) {
+          lamDongMatches.add(video);
+        }
+      }
+
+      if (!hasMore) break;
+    }
+
+    if (currentUid == null) {
+      return FeedPage(
+        videos: _sortVideos(lamDongMatches),
+        lastDocument: cursor,
+        hasMore: hasMore,
+      );
+    }
+
+    final topInterests = await topInterestsFuture;
+    return FeedPage(
+      videos: _rankVideos(lamDongMatches, topInterests, limit: pageSize),
+      lastDocument: cursor,
+      hasMore: hasMore,
+    );
   }
 
   /// Lấy danh sách video thuộc Lâm Đồng bằng heuristic từ khóa trên caption, hashtag và
   /// trường location (không chạy OCR/ASR/nhận dạng ảnh; xem _calculateLamDongScore).
   Future<List<VideoModel>> getLamDongVideos(String? currentUid) async {
-    final snapshot = await _firestore
-        .collection(AppConstants.videosCollection)
-        .where('moderationStatus', isEqualTo: 'approved')
-        .orderBy('timestamp', descending: true)
-        .limit(400)
-        .get();
-
-    final allVideos = snapshot.docs
-        .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
-        .where((v) =>
-            v.moderationStatus.trim().toLowerCase() == 'approved' && v.isPublic)
-        .toList();
-
-    // Chấm điểm từng video theo thuật toán 5 bước
-    final lamDongVideos = allVideos.where((video) {
-      return _calculateLamDongScore(video) >= 30; // Hạ thấp ngưỡng để dễ tìm thấy video hơn
-    }).toList();
-
-    // KHÔNG lọc bỏ video đã xem ở mục Lâm Đồng theo yêu cầu
-    if (currentUid == null) {
-      return _sortVideos(lamDongVideos);
-    }
-
-    final topInterests = await getTopInterests(currentUid, limit: 10);
-    return _rankVideos(lamDongVideos, topInterests);
+    final page = await fetchLamDongVideosPage(
+      currentUid: currentUid,
+      pageSize: VideoFeedConstants.initialFeedPageSize,
+    );
+    return page.videos;
   }
 
   /// Chấm điểm video về Lâm Đồng bằng luật cộng điểm theo từ khóa (heuristic).
@@ -135,16 +307,19 @@ class VideoRepository {
 
     // Gom văn bản có sẵn của video (caption, hashtag, location).
     final String caption = video.description.toLowerCase();
-    final List<String> hashtags = video.hashtags.map((h) => h.toLowerCase()).toList();
+    final List<String> hashtags =
+        video.hashtags.map((h) => h.toLowerCase()).toList();
 
-    final String combinedText = '$caption ${hashtags.join(' ')} ${video.location ?? ''}'.toLowerCase();
+    final String combinedText =
+        '$caption ${hashtags.join(' ')} ${video.location ?? ''}'.toLowerCase();
 
     // Tra từ điển địa danh trong văn bản (so khớp chuỗi con, không phải NER).
     const lamDongPlaces = [
       // Tỉnh & Thành phố
       'lâm đồng', 'lamdong', 'đà lạt', 'dalat', 'bảo lộc', 'baoloc',
       // Phường tại Đà Lạt
-      'Xuân Hương','xuanhuong','Cam Ly','camly','Lâm Viên','lamvien','Xuân Trường','xuantruong','lang biang', 'langbiang',
+      'xuan huong', 'xuanhuong', 'cam ly', 'camly', 'lam vien', 'lamvien',
+      'xuan truong', 'xuantruong', 'lang biang', 'langbiang',
       // Huyện & Xã (Đức Trọng)
       'đức trọng', 'ductrong', 'liên nghĩa', 'liennghia', 'hiệp an', 'hiepan',
       'hiệp thạnh', 'hiepthanh', 'liên hiệp', 'lienhiep', 'phú hội', 'phuhoi',
@@ -164,8 +339,8 @@ class VideoRepository {
       // Đam Rông & các huyện khác
       'đam rông', 'damrong', 'đạ huoai', 'dahuoai', 'đạ tẻh', 'dateh', 'cát tiên', 'cattien', 'bảo lâm', 'baolam',
       // Địa danh nổi tiếng
-      'hồ xuân hương','hoxuanhuong', 'prenn', 'mimosa', 'trại mát','traimat', 'cầu đất','caudat',
-      'vạn thành','vanthanh', 'tà nung','tanung', 'phi nôm','phinom', 'ka đô','kado'
+      'hồ xuân hương', 'hoxuanhuong', 'prenn', 'mimosa', 'trại mát', 'traimat', 'cầu đất', 'caudat',
+      'vạn thành', 'vanthanh', 'tà nung', 'tanung', 'phi nôm', 'phinom',
     ];
 
     bool hasPlaceMatch = false;
@@ -180,7 +355,7 @@ class VideoRepository {
     // Các hashtag huyện lỵ đặc trưng (+40 điểm)
     final districtTags = [
       'ductrong', 'lienneghia', 'dalat', 'lamdong', 'dilinh', 'baoloc',
-      'donduong', 'lacduong', 'damrong', 'cattien', 'baolam'
+      'donduong', 'lacduong', 'damrong', 'cattien', 'baolam',
     ];
     if (hashtags.any((h) {
       final cleanH = h.replaceAll('#', '').toLowerCase();
@@ -189,26 +364,35 @@ class VideoRepository {
       score += 40;
     }
 
-    // Cộng điểm theo từng luật từ khóa
-
     // 1. Caption có "Đà Lạt" hoặc "Đức Trọng" (+40)
-    if (caption.contains('đà lạt') || caption.contains('đức trọng') || caption.contains('liên nghĩa')) {
+    if (caption.contains('đà lạt') ||
+        caption.contains('đức trọng') ||
+        caption.contains('liên nghĩa')) {
       score += 40;
     }
 
     // 2. Hashtag #lamdong (+30)
-    if (hashtags.any((h) => h.contains('lamdong') || h.contains('lam-dong'))) score += 30;
+    if (hashtags.any((h) => h.contains('lamdong') || h.contains('lam-dong'))) {
+      score += 30;
+    }
 
     // 2b. Hashtag #langbiang (+50)
-    if (hashtags.any((h) => h.contains('langbiang') || h.contains('lang-biang'))) score += 50;
+    if (hashtags.any((h) => h.contains('langbiang') || h.contains('lang-biang'))) {
+      score += 50;
+    }
 
     // 3. Nhắc đến địa danh không dấu trong text (+35)
-    if (combinedText.contains('duc trong') || combinedText.contains('lien nghia') || combinedText.contains('bao loc')) {
+    if (combinedText.contains('duc trong') ||
+        combinedText.contains('lien nghia') ||
+        combinedText.contains('bao loc')) {
       score += 35;
     }
 
     // 4. Văn bản nhắc "da lat" không dấu (+40)
-    if (combinedText.contains('welcome to da lat') || combinedText.contains('da lat')) score += 40;
+    if (combinedText.contains('welcome to da lat') ||
+        combinedText.contains('da lat')) {
+      score += 40;
+    }
 
     // 5. Văn bản nhắc địa danh nổi tiếng (+50)
     if (combinedText.contains('quảng trường lâm viên') ||
@@ -248,28 +432,25 @@ class VideoRepository {
         debugPrint('DEBUG: No following IDs found for user $currentUid');
         return [];
       }
-      debugPrint('DEBUG: Found following IDs: $followingIds');
 
       // 2. Lấy video từ những người này (Firestore whereIn giới hạn 30 items)
-      // BỎ orderBy ĐỂ TRÁNH YÊU CẦU INDEX PHỨC TẠP
       final snapshot = await _firestore
           .collection(AppConstants.videosCollection)
           .where('moderationStatus', isEqualTo: 'approved')
-          .where('authorId', whereIn: followingIds.take(30).toList())
-          .limit(100)
+          .where(
+            'authorId',
+            whereIn: followingIds
+                .take(VideoFeedConstants.followingChunkSize)
+                .toList(),
+          )
+          .limit(VideoFeedConstants.followingPageSize)
           .get();
 
-      debugPrint('DEBUG: Found ${snapshot.docs.length} videos from following');
+      final videos = _metadataCache.filterAndCachePublicVideos(
+        snapshot.docs.map((doc) => VideoModel.fromMap(doc.data(), doc.id)),
+      );
 
-      final videos = snapshot.docs
-          .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
-          .where((v) =>
-              v.moderationStatus.trim().toLowerCase() == 'approved' && v.isPublic)
-          .toList();
-
-      // Sắp xếp thủ công in-memory theo thời gian giảm dần (mới nhất lên đầu)
       videos.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-
       return videos;
     } catch (e) {
       debugPrint('DEBUG: Error in getFollowingVideos: $e');
@@ -294,13 +475,16 @@ class VideoRepository {
     return sorted;
   }
 
-  List<VideoModel> _rankVideos(List<VideoModel> videos, List<String> topInterests) {
-    // Tính điểm một lần cho mỗi video (trước đây tính lại trong mỗi phép so sánh của sort)
+  List<VideoModel> _rankVideos(
+    List<VideoModel> videos,
+    List<String> topInterests, {
+    int limit = AppConstants.videoFeedLimit,
+  }) {
     final interests = topInterests.toSet();
     final scores = {for (final v in videos) v: _calculateVideoScore(v, interests)};
     final ranked = List<VideoModel>.from(videos)
       ..sort((a, b) => scores[b]!.compareTo(scores[a]!));
-    return ranked.take(AppConstants.videoFeedLimit).toList();
+    return ranked.take(limit).toList();
   }
 
   double _calculateVideoScore(VideoModel video, Set<String> topInterests) {
@@ -314,9 +498,9 @@ class VideoRepository {
     }
 
     // 2. Recency (Độ mới) - Giảm dần theo thời gian (Max 5 điểm)
-    final ageHours = DateTime.now().difference(
-      DateTime.fromMillisecondsSinceEpoch(video.timestamp)
-    ).inHours;
+    final ageHours = DateTime.now()
+        .difference(DateTime.fromMillisecondsSinceEpoch(video.timestamp))
+        .inHours;
     score += math.max(0, 5.0 - (ageHours / 24.0));
 
     // 3. Popularity (Độ hot)
@@ -348,12 +532,10 @@ class VideoRepository {
         _firestore.collection(AppConstants.profilesCollection).doc(authorId);
 
     if (isLiked) {
-      // 1. Cập nhật Firestore likes/{videoId}
       await likeRef.set({
         currentUid: true,
       }, SetOptions(merge: true));
 
-      // 2. Tăng số like của video và profile tác giả
       await videoRef.update({
         'totalLikes': FieldValue.increment(1),
       });
@@ -361,10 +543,11 @@ class VideoRepository {
         'likes': FieldValue.increment(1),
       });
 
-      // 3. Ghi nhận sở thích (Like weight: 5)
       final videoDoc = await videoRef.get();
       if (videoDoc.exists) {
-        final hashtags = (videoDoc.data()?['hashtags'] as List<dynamic>?)?.map((e) => e.toString()).toList();
+        final hashtags = (videoDoc.data()?['hashtags'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList();
         await recordInterest(
           tags: hashtags,
           currentUid: currentUid,
@@ -372,7 +555,6 @@ class VideoRepository {
         );
       }
 
-      // 4. Gửi thông báo Like qua RTDB
       final notifRef = _database
           .ref(AppConstants.notificationsPath)
           .child(authorId)
@@ -384,12 +566,10 @@ class VideoRepository {
         'videoId': videoId,
       });
     } else {
-      // 1. Xóa user khỏi Firestore likes/{videoId}
       await likeRef.update({
         currentUid: FieldValue.delete(),
       });
 
-      // 2. Giảm số like của video và profile tác giả
       await videoRef.update({
         'totalLikes': FieldValue.increment(-1),
       });
@@ -399,37 +579,30 @@ class VideoRepository {
     }
   }
 
-  /// Tăng lượt xem cho video (Watch Count)
-  /// Port từ VideoAdapter.updateWatchCount()
+  /// Tăng lượt xem cho video song song trên 3 collection.
   Future<void> incrementWatchCount({
     required String videoId,
     required String authorId,
   }) async {
-    // 1. Tăng trong videos/{videoId} (chỉ có hiệu lực với video đã approved)
-    try {
-      await _firestore
+    await Future.wait([
+      _firestore
           .collection(AppConstants.videosCollection)
           .doc(videoId)
-          .update({'watchCount': FieldValue.increment(1)});
-    } catch (_) {}
-
-    // 2. Tăng trong video_summaries/{videoId} (update chỉ thành công khi bản ghi đã được Admin tạo lúc duyệt)
-    try {
-      await _firestore
+          .update({'watchCount': FieldValue.increment(1)})
+          .catchError((_) {}),
+      _firestore
           .collection('video_summaries')
           .doc(videoId)
-          .update({'watchCount': FieldValue.increment(1)});
-    } catch (_) {}
-
-    // 3. Tăng trong profiles/{authorId}/public_videos/{videoId}
-    try {
-      await _firestore
+          .update({'watchCount': FieldValue.increment(1)})
+          .catchError((_) {}),
+      _firestore
           .collection(AppConstants.profilesCollection)
           .doc(authorId)
           .collection('public_videos')
           .doc(videoId)
-          .update({'watchCount': FieldValue.increment(1)});
-    } catch (_) {}
+          .update({'watchCount': FieldValue.increment(1)})
+          .catchError((_) {}),
+    ]);
   }
 
   /// Ghi nhận sở thích xem video thông qua phân tách hashtag hoặc tags trực tiếp
@@ -475,24 +648,32 @@ class VideoRepository {
     await batch.commit();
   }
 
-  /// Lấy danh sách tags người dùng quan tâm nhất
+  /// Lấy danh sách tags người dùng quan tâm nhất (có cache TTL)
   Future<List<String>> getTopInterests(String currentUid, {int limit = 3}) async {
     if (currentUid.isEmpty) return [];
+
+    final cached = _metadataCache.getCachedTopInterests(currentUid);
+    if (cached != null) {
+      return cached.take(limit).toList();
+    }
 
     final snapshot = await _firestore
         .collection(AppConstants.userInterestsCollection)
         .doc(currentUid)
         .collection('tags')
         .orderBy('count', descending: true)
-        .limit(limit)
+        .limit(math.max(limit, 15))
         .get();
 
-    return snapshot.docs.map((doc) => doc.id).toList();
+    final tags = snapshot.docs.map((doc) => doc.id).toList();
+    _metadataCache.cacheTopInterests(currentUid, tags);
+    return tags.take(limit).toList();
   }
 
-  /// Đánh dấu video đã xem
+  /// Đánh dấu video đã xem (cập nhật cả cache trong bộ nhớ)
   Future<void> markVideoAsWatched(String userId, String videoId) async {
     if (userId.isEmpty || videoId.isEmpty) return;
+    _metadataCache.appendWatchedId(userId, videoId);
 
     await _firestore
         .collection(AppConstants.profilesCollection)
@@ -504,18 +685,23 @@ class VideoRepository {
     });
   }
 
-  /// Lấy danh sách ID video đã xem
+  /// Lấy danh sách ID video đã xem (có giới hạn & cache TTL)
   Future<List<String>> getWatchedVideoIds(String userId) async {
     if (userId.isEmpty) return [];
+
+    final cached = _metadataCache.getCachedWatchedIds(userId);
+    if (cached != null) return cached;
 
     final snapshot = await _firestore
         .collection(AppConstants.profilesCollection)
         .doc(userId)
         .collection('watched_videos')
-        .limit(500)
+        .limit(VideoFeedConstants.watchedIdsLimit)
         .get();
 
-    return snapshot.docs.map((doc) => doc.id).toList();
+    final ids = snapshot.docs.map((doc) => doc.id).toList();
+    _metadataCache.cacheWatchedIds(userId, ids);
+    return ids;
   }
 
   /// Stream số lượng like và trạng thái like của người dùng hiện tại
@@ -540,9 +726,9 @@ class VideoRepository {
     required String videoId,
     required String authorId,
   }) async {
+    _metadataCache.evictVideo(videoId);
     final batch = _firestore.batch();
 
-    // 1. Tìm và xóa các hashtag liên quan đến videoId này
     final hashtagsQuery = await _firestore
         .collection('hashtags')
         .where('videoId', isEqualTo: videoId)
@@ -551,7 +737,6 @@ class VideoRepository {
       batch.delete(doc.reference);
     }
 
-    // 2. Xóa các tài liệu chính của video
     batch.delete(_firestore.collection(AppConstants.videosCollection).doc(videoId));
     batch.delete(_firestore.collection('video_summaries').doc(videoId));
     batch.delete(_firestore
@@ -560,9 +745,7 @@ class VideoRepository {
         .collection('public_videos')
         .doc(videoId));
 
-    // 3. Xóa likes và comments liên kết
     batch.delete(_firestore.collection('likes').doc(videoId));
-    // NOTE: Comments được lưu theo videoId field nên phải query trước
     final commentsQuery = await _firestore
         .collection('comments')
         .where('videoId', isEqualTo: videoId)
@@ -571,7 +754,6 @@ class VideoRepository {
       batch.delete(doc.reference);
     }
 
-    // Thực hiện batch write
     await batch.commit();
   }
 
