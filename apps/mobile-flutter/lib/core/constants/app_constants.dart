@@ -33,9 +33,21 @@ class AppConstants {
   static const String usersCollection = 'users';
   static const String profilesCollection = 'profiles';
   static const String videosCollection = 'videos';
+  static const String videoSummariesCollection = 'video_summaries';
+  static const String analysisRequestsCollection = 'analysis_requests';
+  static const String analysisJobsCollection = 'analysis_jobs';
+  static const String analysisResultsCollection = 'analysis_results';
+  static const String protectedSourcesCollection = 'protected_sources';
   static const String commentsCollection = 'comments';
   static const String reportsCollection = 'reports';
   static const String userInterestsCollection = 'user_interests';
+
+  // Production Media Storage toggle (Firebase Storage requires Blaze bucket;
+  // Spark project mytiktokclone-f9789 uses Cloudinary media host while Firestore enforces pending isolation).
+  static const bool useFirebaseStorage = bool.fromEnvironment(
+    'USE_FIREBASE_STORAGE',
+    defaultValue: false,
+  );
 
   // Realtime Database Paths
   static const String chatPath = 'chats';

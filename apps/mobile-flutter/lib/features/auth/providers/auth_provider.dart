@@ -26,7 +26,8 @@ final currentUserProvider = Provider<User?>((ref) {
   return ref.watch(authStateProvider).valueOrNull;
 });
 
-/// Provider xác định app đang chạy ở Local Demo Mode (cô lập khỏi Firebase production)
+/// Provider xác định app đang chạy ở Local Demo Mode (cô lập khỏi Firebase production).
+/// Chỉ bật khi build với `--dart-define=LOCAL_DEMO_MODE=true` hoặc trong test chủ động signInDemo.
 final isLocalDemoModeProvider = Provider<bool>((ref) {
   final demoSession = ref.watch(localDemoAuthProvider);
   return AppConstants.localDemoMode || demoSession.isLoggedIn;
@@ -40,7 +41,7 @@ final isAuthenticatedProvider = Provider<bool>((ref) {
   return ref.watch(currentUserProvider) != null;
 });
 
-/// ID người dùng hiệu lực (Local Demo ưu tiên khi đã đăng nhập Local Demo)
+/// ID người dùng hiệu lực (Local Demo ưu tiên khi bật LOCAL_DEMO_MODE=true)
 final effectiveUserIdProvider = Provider<String?>((ref) {
   final demoAuth = ref.watch(localDemoAuthProvider);
   if (demoAuth.isLoggedIn) return demoAuth.user!.userId;

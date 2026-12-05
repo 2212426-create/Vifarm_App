@@ -59,12 +59,20 @@ final coordinatorServiceFactoryProvider =
   return (baseUrl) => CopyrightCoordinatorService(baseUrl: baseUrl);
 });
 
+final allowDemoSessionRestoreProvider = Provider<bool>((ref) {
+  return AppConstants.localDemoMode;
+});
+
 class LocalDemoAuthNotifier extends StateNotifier<LocalDemoAuthState> {
   final CoordinatorServiceFactory _serviceFactory;
+  final bool _allowSessionRestore;
   int _sessionEpoch = 0;
 
-  LocalDemoAuthNotifier(this._serviceFactory)
-      : super(
+  LocalDemoAuthNotifier(
+    this._serviceFactory, {
+    bool allowSessionRestore = AppConstants.localDemoMode,
+  })  : _allowSessionRestore = allowSessionRestore,
+        super(
           LocalDemoAuthState(
             baseUrl: AppConstants.defaultLocalCopyrightApiUrl,
           ),
@@ -73,6 +81,12 @@ class LocalDemoAuthNotifier extends StateNotifier<LocalDemoAuthState> {
   }
 
   Future<void> _restoreSession() async {
+    if (!_allowSessionRestore) {
+      if (mounted) {
+        state = state.copyWith(isInitialized: true);
+      }
+      return;
+    }
     final startEpoch = _sessionEpoch;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -228,7 +242,10 @@ class LocalDemoAuthNotifier extends StateNotifier<LocalDemoAuthState> {
 
 final localDemoAuthProvider =
     StateNotifierProvider<LocalDemoAuthNotifier, LocalDemoAuthState>((ref) {
-  return LocalDemoAuthNotifier(ref.watch(coordinatorServiceFactoryProvider));
+  return LocalDemoAuthNotifier(
+    ref.watch(coordinatorServiceFactoryProvider),
+    allowSessionRestore: ref.watch(allowDemoSessionRestoreProvider),
+  );
 });
 
 final copyrightCoordinatorProvider =

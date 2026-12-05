@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import '../../auth/providers/local_demo_auth_provider.dart';
 import '../repositories/legacy_hashtag_fixer.dart';
 import '../repositories/upload_repository.dart';
 import '../services/copyright_coordinator_service.dart';
+import '../services/firebase_copyright_service.dart';
 import '../services/gemini_service.dart';
 
 /// Các trạng thái thực tế của quy trình tải lên & kiểm duyệt bản quyền (WP2)
@@ -153,6 +155,16 @@ final uploadRepositoryProvider = Provider<UploadRepository>((ref) {
   return UploadRepository(firestore: ref.watch(firestoreProvider));
 });
 
+/// Provider của FirebaseCopyrightService (luồng chính thức qua Firebase)
+final firebaseCopyrightServiceProvider =
+    Provider<FirebaseCopyrightService>((ref) {
+  return FirebaseCopyrightService(
+    firestore: ref.watch(firestoreProvider),
+    storage: ref.watch(firebaseStorageProvider),
+    uploadRepository: ref.watch(uploadRepositoryProvider),
+  );
+});
+
 /// Provider của LegacyHashtagFixer
 final legacyHashtagFixerProvider = Provider<LegacyHashtagFixer>((ref) {
   return LegacyHashtagFixer(
@@ -164,6 +176,7 @@ final legacyHashtagFixerProvider = Provider<LegacyHashtagFixer>((ref) {
 /// Bộ quản lý trạng thái tải lên video (UploadNotifier)
 class UploadNotifier extends StateNotifier<UploadState> {
   final UploadRepository _repository;
+  final FirebaseCopyrightService? _firebaseCopyright;
   final CopyrightCoordinatorService? _coordinator;
   final String? _coordinatorToken;
   final bool _isLocalDemoMode;
@@ -174,12 +187,14 @@ class UploadNotifier extends StateNotifier<UploadState> {
 
   UploadNotifier(
     this._repository, {
+    FirebaseCopyrightService? firebaseCopyright,
     CopyrightCoordinatorService? coordinator,
     String? coordinatorToken,
     bool isLocalDemoMode = false,
     Duration pollInterval = const Duration(milliseconds: 1200),
     Duration maxPollDuration = const Duration(seconds: 75),
-  })  : _coordinator = coordinator,
+  })  : _firebaseCopyright = firebaseCopyright,
+        _coordinator = coordinator,
         _coordinatorToken = coordinatorToken,
         _isLocalDemoMode = isLocalDemoMode,
         _pollInterval = pollInterval,
@@ -249,38 +264,45 @@ class UploadNotifier extends StateNotifier<UploadState> {
       );
     }
 
-    // Nhánh legacy Firebase/Cloudinary (không dùng 2048-byte fake hash hay mock auto-approve)
-    state = const UploadState(
+    // Luồng chính thức Firebase (Storage/Media + Firestore + Python Worker qua Firebase Admin SDK)
+    final fbService = _firebaseCopyright;
+    if (fbService == null) {
+      state = const UploadState(
+        status: UploadStatus.error,
+        safeErrorCode: 'FIREBASE_SERVICE_MISSING',
+        errorMessage: 'Dịch vụ bản quyền Firebase chưa sẵn sàng.',
+      );
+      return false;
+    }
+
+    final videoId = _generateDeterministicVideoId(idempotentVideoId);
+    final derivedTitle = (title != null && title.trim().isNotEmpty)
+        ? title.trim()
+        : (description.trim().isNotEmpty
+            ? description.trim().split('\n').first
+            : 'Video nông nghiệp ${videoId.substring(0, min(8, videoId.length))}');
+
+    state = UploadState(
       status: UploadStatus.uploading,
-      progress: 0.0,
-      statusMessage: 'Đang tải video lên kho lưu trữ...',
+      progress: 0.05,
+      videoId: videoId,
+      statusMessage: 'Đang tải video lên hệ thống ViFarm Firebase...',
     );
 
+    StreamSubscription<CoordinatorVideoStatus>? sub;
     try {
-      final videoId = _generateDeterministicVideoId(idempotentVideoId);
-      final videoUrl = await _repository.uploadVideoToCloudinary(
+      final submitRes = await fbService.submitVideoForCopyrightAnalysis(
         file: file,
-        onProgress: (p) {
-          state = state.copyWith(status: UploadStatus.uploading, progress: p);
-        },
-      );
-
-      state = state.copyWith(
-        status: UploadStatus.saving,
-        statusMessage: 'Đang lưu thông tin ở trạng thái chờ kiểm duyệt...',
-      );
-
-      await _repository.saveVideoToFirestore(
         videoId: videoId,
-        videoUrl: videoUrl,
-        description: description,
         authorId: authorId,
         username: username,
+        title: derivedTitle,
+        description: description,
         hashtags: hashtags.toSet().toList(),
+        isCopyrightProtected: isCopyrightProtected,
         location: location,
         allowDownload: allowDownload,
         allowDuet: allowDuet,
-        isCopyrightProtected: isCopyrightProtected,
         topic: topic,
         isSponsored: isSponsored,
         crop: crop,
@@ -288,26 +310,58 @@ class UploadNotifier extends StateNotifier<UploadState> {
         region: region,
         relatedJournalId: relatedJournalId,
         taggedProductIds: taggedProductIds,
-        keyframesPhash: const [],
-        moderationStatus: 'pending_review',
-        copyrightMatch: null,
+        durationSeconds: durationSeconds,
+        onProgress: (p) {
+          state = state.copyWith(status: UploadStatus.uploading, progress: p);
+        },
       );
 
-      _inFlightVideoId = null;
-      state = state.copyWith(
-        status: UploadStatus.waitingReview,
-        videoId: videoId,
-        videoUrl: videoUrl,
+      state = UploadState(
+        status: UploadStatus.queued,
+        progress: 1.0,
+        videoId: submitRes.videoId,
+        copyrightProtectionStatus: submitRes.copyrightProtectionStatus,
         statusMessage:
-            'Video đã được tải lên và đang chờ kiểm duyệt viên xử lý trước khi công khai.',
+            'Video đã được lưu ở trạng thái chờ phân tích bản quyền. Đang chờ Copyright Worker xử lý...',
       );
-      return true;
+
+      final completer = Completer<bool>();
+      sub = fbService.watchVideoStatus(videoId).listen(
+        (current) {
+          final mapped = UploadState.fromCoordinatorStatus(current);
+          state = mapped;
+          if (current.isTerminal && !completer.isCompleted) {
+            if (!current.isWorkerError) {
+              _inFlightVideoId = null;
+            }
+            completer.complete(!current.isWorkerError);
+          }
+        },
+        onError: (_) {},
+      );
+
+      final completed = await completer.future.timeout(
+        _maxPollDuration,
+        onTimeout: () {
+          state = state.copyWith(
+            status: UploadStatus.queued,
+            statusMessage:
+                'Video đã vào hàng đợi Firebase và đang chờ Copyright Worker xử lý. Theo dõi trong "Video của tôi".',
+          );
+          _inFlightVideoId = null;
+          return true;
+        },
+      );
+      return completed;
     } catch (e) {
       state = state.copyWith(
         status: UploadStatus.error,
-        errorMessage: e.toString(),
+        videoId: videoId,
+        errorMessage: 'Không thể gửi video lên Firebase: $e',
       );
       return false;
+    } finally {
+      await sub?.cancel();
     }
   }
 
@@ -479,8 +533,10 @@ final uploadStateProvider = StateNotifierProvider<UploadNotifier, UploadState>((
   final demoSession = ref.watch(localDemoAuthProvider);
   final isLocalDemo = ref.watch(isLocalDemoModeProvider);
   final coordinator = ref.watch(copyrightCoordinatorProvider);
+  final firebaseCopyright = ref.watch(firebaseCopyrightServiceProvider);
   return UploadNotifier(
     ref.watch(uploadRepositoryProvider),
+    firebaseCopyright: firebaseCopyright,
     coordinator: coordinator,
     coordinatorToken: demoSession.token,
     isLocalDemoMode: isLocalDemo,

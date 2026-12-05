@@ -7,6 +7,9 @@ export function LoginPage() {
   const { signInWithGoogle, signInLocalDemo, hasFirebase, loading, error } = useAuth();
   const [username, setUsername] = useState('admin_demo');
   const [password, setPassword] = useState('vf_admin_pass_1');
+  const showLocalDemo =
+    !hasFirebase ||
+    (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1');
 
   const handleLocalSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,7 +52,18 @@ export function LoginPage() {
               </div>
             )}
 
-            <form onSubmit={handleLocalSubmit} className="space-y-3 p-4 rounded-xl bg-surface border border-outline-variant/20">
+            {hasFirebase && (
+              <button
+                onClick={signInWithGoogle}
+                disabled={loading}
+                className="w-full flex items-center justify-center gap-3 px-6 py-3 bg-primary text-on-primary rounded-xl font-label text-sm font-bold hover:opacity-90 transition-all disabled:opacity-50"
+              >
+                <span>Đăng nhập bằng Google (Firebase Admin)</span>
+              </button>
+            )}
+
+            {showLocalDemo && (
+              <form onSubmit={handleLocalSubmit} className="space-y-3 p-4 rounded-xl bg-surface border border-outline-variant/20">
               <div className="flex items-center gap-2 text-xs font-label font-bold text-primary mb-1">
                 <Server className="w-4 h-4" />
                 <span>Đăng nhập Local Demo Coordinator</span>
@@ -106,15 +120,6 @@ export function LoginPage() {
                 </button>
               </div>
             </form>
-
-            {hasFirebase && (
-              <button
-                onClick={signInWithGoogle}
-                disabled={loading}
-                className="w-full flex items-center justify-center gap-3 px-6 py-3 bg-surface border border-outline-variant/30 rounded-xl font-label text-sm font-medium text-on-surface hover:bg-surface-high transition-all disabled:opacity-50"
-              >
-                <span>Đăng nhập bằng Google (Firebase)</span>
-              </button>
             )}
           </div>
         </div>

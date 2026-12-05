@@ -66,6 +66,7 @@ export interface CopyrightModerationItem {
   created_at: string;
   updated_at: string;
   analyzedAt?: string;
+  analysisStatus?: string;
   previewUrl: string;
   candidates: CopyrightCandidate[];
   limitations: string[];

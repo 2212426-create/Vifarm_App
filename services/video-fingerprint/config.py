@@ -64,3 +64,14 @@ DEFAULT_MAX_ATTEMPTS = 3
 RETRY_BACKOFF_SECONDS = [5, 20, 60]
 
 POLICY_VERSION = "vf-copyright-policy-v1-candidate-only"
+
+# Firebase Production Configuration (VF-AI-006)
+DEFAULT_FIREBASE_PROJECT_ID = os.environ.get("VF_FIREBASE_PROJECT_ID", "mytiktokclone-f9789")
+DEFAULT_FIREBASE_STORAGE_BUCKET = os.environ.get(
+    "VF_FIREBASE_STORAGE_BUCKET",
+    "mytiktokclone-f9789.firebasestorage.app",
+)
+DEFAULT_GALLERY_INDEX_VERSION = os.environ.get(
+    "VF_GALLERY_INDEX_VERSION",
+    "vf-gallery-v1.0-521bfa20896f",
+)

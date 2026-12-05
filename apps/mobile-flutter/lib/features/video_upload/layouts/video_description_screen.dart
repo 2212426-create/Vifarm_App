@@ -262,16 +262,20 @@ class _VideoDescriptionScreenState
       };
 
       await firestore.collection('videos').doc(widget.videoId).update(updates);
-      await firestore
-          .collection('video_summaries')
-          .doc(widget.videoId)
-          .update(updates);
-      await firestore
-          .collection('profiles')
-          .doc(user.uid)
-          .collection('public_videos')
-          .doc(widget.videoId)
-          .update(updates);
+      try {
+        await firestore
+            .collection('video_summaries')
+            .doc(widget.videoId)
+            .update(updates);
+        await firestore
+            .collection('profiles')
+            .doc(user.uid)
+            .collection('public_videos')
+            .doc(widget.videoId)
+            .update(updates);
+      } catch (_) {
+        // Video chưa được duyệt công khai nên chưa có trong public_videos/video_summaries
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -327,7 +331,7 @@ class _VideoDescriptionScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Video dài ${durationSec}s vượt quá giới hạn tối đa 60 giây của bản demo.',
+            'Video dài ${durationSec}s vượt quá giới hạn tối đa 60 giây.',
           ),
           backgroundColor: Colors.redAccent,
         ),

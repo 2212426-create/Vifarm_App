@@ -131,12 +131,21 @@ class ProfileRepository {
         .update({'birthdate': birthdate});
   }
 
-  Stream<List<VideoSummaryModel>> watchUserVideos(String uid) {
-    return _firestore
-        .collection(AppConstants.videosCollection)
-        .where('authorId', isEqualTo: uid)
-        .snapshots()
-        .map((snapshot) {
+  Stream<List<VideoSummaryModel>> watchUserVideos(
+    String uid, {
+    String? viewerUid,
+  }) {
+    final isOwnProfile = viewerUid != null && viewerUid == uid;
+    final query = isOwnProfile
+        ? _firestore
+            .collection(AppConstants.videosCollection)
+            .where('authorId', isEqualTo: uid)
+        : _firestore
+            .collection(AppConstants.videosCollection)
+            .where('authorId', isEqualTo: uid)
+            .where('moderationStatus', isEqualTo: 'approved');
+
+    return query.snapshots().map((snapshot) {
           final docs = snapshot.docs.toList();
           docs.sort((a, b) {
             final aTime = (a.data()['timestamp'] as num?)?.toInt() ?? 0;

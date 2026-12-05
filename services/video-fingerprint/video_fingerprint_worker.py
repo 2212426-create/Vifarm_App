@@ -9,7 +9,15 @@ from typing import Any
 import cv2
 import numpy as np
 
-from config import DEFAULT_DATASET_DIR, DEFAULT_MODEL_DIR, DEFAULT_RUNTIME_DIR
+from config import (
+    DEFAULT_DATASET_DIR,
+    DEFAULT_FIREBASE_PROJECT_ID,
+    DEFAULT_FIREBASE_STORAGE_BUCKET,
+    DEFAULT_MODEL_DIR,
+    DEFAULT_RUNTIME_DIR,
+)
+from firebase_adapter import FirebaseCopyrightAdapter
+from firebase_worker import FirebaseCopyrightWorker
 from gallery_indexer import build_gallery_index
 from pipeline import LockedDinov2Loader, extract_features, sha256_file
 from server import run_server
@@ -103,6 +111,21 @@ def main() -> None:
 
     sub.add_parser("reset-demo", help="Reset demo tables/storage while preserving 100 Gallery sources and test users")
 
+    p_fb_doc = sub.add_parser("firebase-doctor", help="Verify Firebase project, ADC/credentials, weights & gallery readiness")
+    p_fb_doc.add_argument("--project-id", default=DEFAULT_FIREBASE_PROJECT_ID)
+    p_fb_doc.add_argument("--storage-bucket", default=DEFAULT_FIREBASE_STORAGE_BUCKET)
+    p_fb_doc.add_argument("--credentials", default=None)
+    p_fb_doc.add_argument("--model-dir", default=str(DEFAULT_MODEL_DIR))
+
+    p_fb_wrk = sub.add_parser("firebase-worker", help="Run real CPU copyright worker connected to Firebase")
+    p_fb_wrk.add_argument("--once", action="store_true", help="Reconcile and process available Firebase jobs once and exit")
+    p_fb_wrk.add_argument("--project-id", default=DEFAULT_FIREBASE_PROJECT_ID)
+    p_fb_wrk.add_argument("--storage-bucket", default=DEFAULT_FIREBASE_STORAGE_BUCKET)
+    p_fb_wrk.add_argument("--credentials", default=None)
+    p_fb_wrk.add_argument("--model-dir", default=str(DEFAULT_MODEL_DIR))
+    p_fb_wrk.add_argument("--worker-id", default=None)
+    p_fb_wrk.add_argument("--poll-interval", type=float, default=2.0)
+
     args = parser.parse_args()
     if args.cmd == "index-gallery":
         rep = build_gallery_index(
@@ -133,6 +156,44 @@ def main() -> None:
     elif args.cmd == "reset-demo":
         store = CoordinatorStore(args.runtime_dir)
         print(json.dumps(store.reset_demo_state(), ensure_ascii=False, indent=2))
+    elif args.cmd == "firebase-doctor":
+        adapter = FirebaseCopyrightAdapter(
+            project_id=args.project_id,
+            storage_bucket=args.storage_bucket,
+            credentials_path=args.credentials,
+            runtime_dir=args.runtime_dir,
+        )
+        worker = FirebaseCopyrightWorker(adapter, model_dir=args.model_dir)
+        health = worker.preload_all()
+        worker.write_status("ready", health=health)
+        print(json.dumps(health, ensure_ascii=False, indent=2))
+    elif args.cmd == "firebase-worker":
+        adapter = FirebaseCopyrightAdapter(
+            project_id=args.project_id,
+            storage_bucket=args.storage_bucket,
+            credentials_path=args.credentials,
+            runtime_dir=args.runtime_dir,
+        )
+        worker = FirebaseCopyrightWorker(
+            adapter,
+            worker_id=args.worker_id,
+            model_dir=args.model_dir,
+        )
+        if args.once:
+            health = worker.preload_all()
+            worker.write_status("ready", health=health)
+            adapter.reconcile_missing_jobs()
+            count = 0
+            while True:
+                out = worker.process_one()
+                if out is None:
+                    break
+                count += 1
+                print(json.dumps({"jobId": out["jobId"], "videoId": out.get("videoId"), "status": out.get("conclusion", "failed")}, ensure_ascii=False))
+            worker.write_status("stopped", health=health)
+            print(f"Processed {count} Firebase job(s).")
+        else:
+            worker.run_daemon(poll_interval=args.poll_interval)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,10 @@
+{
+  "releases": [
+    {
+      "name": "projects/mytiktokclone-f9789/releases/cloud.firestore",
+      "rulesetName": "projects/mytiktokclone-f9789/rulesets/462b3df0-e1fb-4790-b4e8-a674a9ed6b90",
+      "createTime": "2026-04-13T06:21:59.799076Z",
+      "updateTime": "2026-04-13T06:24:28.090829Z"
+    }
+  ]
+}

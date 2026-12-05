@@ -14,11 +14,12 @@ final hashtagVideosProvider = StreamProvider.family<List<VideoModel>, ({String t
   return FirebaseFirestore.instance
       .collection('videos')
       .where('hashtags', arrayContains: cleanTag)
+      .where('moderationStatus', isEqualTo: 'approved')
       .snapshots()
       .map((snapshot) {
     var list = snapshot.docs
         .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
-        .where((v) => v.moderationStatus == 'approved' || v.isPublic)
+        .where((v) => v.moderationStatus == 'approved' && v.isPublic)
         .toList();
 
     if (arg.sort == 'Mới nhất') {

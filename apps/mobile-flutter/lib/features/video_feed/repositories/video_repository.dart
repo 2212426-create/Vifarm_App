@@ -51,15 +51,15 @@ class VideoRepository {
         : Future.value(<String>[]);
     final snapshot = await _firestore
         .collection(AppConstants.videosCollection)
+        .where('moderationStatus', isEqualTo: 'approved')
         .orderBy('timestamp', descending: true)
-        .limit(500) // Tăng limit để đảm bảo có đủ video
+        .limit(500)
         .get();
 
     final allVideos = snapshot.docs
         .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
         .where((v) =>
-            v.moderationStatus.trim().toLowerCase() == 'approved' ||
-            (currentUid != null && v.authorId == currentUid))
+            v.moderationStatus.trim().toLowerCase() == 'approved' && v.isPublic)
         .toList();
 
     // 1. NGƯỜI DÙNG CHƯA ĐĂNG NHẬP: Trả về ngẫu nhiên để test và đa dạng
@@ -102,15 +102,15 @@ class VideoRepository {
   Future<List<VideoModel>> getLamDongVideos(String? currentUid) async {
     final snapshot = await _firestore
         .collection(AppConstants.videosCollection)
+        .where('moderationStatus', isEqualTo: 'approved')
         .orderBy('timestamp', descending: true)
-        .limit(400) // Tăng limit cho mục Lâm Đồng
+        .limit(400)
         .get();
 
     final allVideos = snapshot.docs
         .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
         .where((v) =>
-            v.moderationStatus.trim().toLowerCase() == 'approved' ||
-            (currentUid != null && v.authorId == currentUid))
+            v.moderationStatus.trim().toLowerCase() == 'approved' && v.isPublic)
         .toList();
 
     // Chấm điểm từng video theo thuật toán 5 bước
@@ -254,6 +254,7 @@ class VideoRepository {
       // BỎ orderBy ĐỂ TRÁNH YÊU CẦU INDEX PHỨC TẠP
       final snapshot = await _firestore
           .collection(AppConstants.videosCollection)
+          .where('moderationStatus', isEqualTo: 'approved')
           .where('authorId', whereIn: followingIds.take(30).toList())
           .limit(100)
           .get();
@@ -262,7 +263,8 @@ class VideoRepository {
 
       final videos = snapshot.docs
           .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
-          .where((v) => v.moderationStatus.trim().toLowerCase() == 'approved')
+          .where((v) =>
+              v.moderationStatus.trim().toLowerCase() == 'approved' && v.isPublic)
           .toList();
 
       // Sắp xếp thủ công in-memory theo thời gian giảm dần (mới nhất lên đầu)
@@ -403,25 +405,31 @@ class VideoRepository {
     required String videoId,
     required String authorId,
   }) async {
-    // 1. Tăng trong videos/{videoId}
-    await _firestore
-        .collection(AppConstants.videosCollection)
-        .doc(videoId)
-        .set({'watchCount': FieldValue.increment(1)}, SetOptions(merge: true));
+    // 1. Tăng trong videos/{videoId} (chỉ có hiệu lực với video đã approved)
+    try {
+      await _firestore
+          .collection(AppConstants.videosCollection)
+          .doc(videoId)
+          .update({'watchCount': FieldValue.increment(1)});
+    } catch (_) {}
 
-    // 2. Tăng trong video_summaries/{videoId} (an toàn với set+merge để không crash nếu chưa tồn tại)
-    await _firestore
-        .collection('video_summaries')
-        .doc(videoId)
-        .set({'watchCount': FieldValue.increment(1)}, SetOptions(merge: true));
+    // 2. Tăng trong video_summaries/{videoId} (update chỉ thành công khi bản ghi đã được Admin tạo lúc duyệt)
+    try {
+      await _firestore
+          .collection('video_summaries')
+          .doc(videoId)
+          .update({'watchCount': FieldValue.increment(1)});
+    } catch (_) {}
 
     // 3. Tăng trong profiles/{authorId}/public_videos/{videoId}
-    await _firestore
-        .collection(AppConstants.profilesCollection)
-        .doc(authorId)
-        .collection('public_videos')
-        .doc(videoId)
-        .set({'watchCount': FieldValue.increment(1)}, SetOptions(merge: true));
+    try {
+      await _firestore
+          .collection(AppConstants.profilesCollection)
+          .doc(authorId)
+          .collection('public_videos')
+          .doc(videoId)
+          .update({'watchCount': FieldValue.increment(1)});
+    } catch (_) {}
   }
 
   /// Ghi nhận sở thích xem video thông qua phân tách hashtag hoặc tags trực tiếp

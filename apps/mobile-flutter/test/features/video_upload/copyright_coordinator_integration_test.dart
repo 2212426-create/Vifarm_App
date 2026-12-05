@@ -405,6 +405,7 @@ void main() {
 
       final container = ProviderContainer(
         overrides: [
+          allowDemoSessionRestoreProvider.overrideWithValue(true),
           coordinatorServiceFactoryProvider.overrideWithValue((_) => service),
         ],
       );
@@ -566,6 +567,7 @@ void main() {
       );
       final container = ProviderContainer(
         overrides: [
+          allowDemoSessionRestoreProvider.overrideWithValue(true),
           coordinatorServiceFactoryProvider.overrideWithValue((_) => service),
         ],
       );

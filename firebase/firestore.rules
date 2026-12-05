@@ -1,4 +1,4 @@
-﻿rules_version = '2';
+rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -94,11 +94,52 @@ service cloud.firestore {
       allow delete: if isAdminOrModerator();
     }
 
-    // 3. Videos collection
+    // 3. Videos collection — strict moderation & copyright isolation
     match /videos/{videoId} {
-      allow read: if true;
-      allow create: if isSignedIn();
-      allow update, delete: if (isSignedIn() && resource.data.get('authorId', '') == request.auth.uid) || isAdminOrModerator();
+      allow read: if
+        (resource.data.moderationStatus == 'approved' && resource.data.get('isPublic', true) == true) ||
+        isOwner(resource.data.authorId) ||
+        isAdminOrModerator();
+
+      allow create: if isSignedIn() &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.videoId == videoId &&
+        request.resource.data.moderationStatus in ['pending', 'pending_review'] &&
+        request.resource.data.isPublic == false &&
+        request.resource.data.get('mediaState', 'pending_analysis') in ['uploaded', 'pending_analysis'] &&
+        request.resource.data.get('analysisStatus', 'queued') == 'queued' &&
+        request.resource.data.get('copyrightProtectionStatus', 'none') in ['none', 'pending_approval'] &&
+        !request.resource.data.keys().hasAny([
+          'activeJobId', 'analysisSummary', 'reviewedBy', 'reviewedByUid',
+          'reviewedAt', 'rejectedReason', 'reviewNote', 'sha256',
+          'aiFlagged', 'aiConfidence', 'aiReviewed'
+        ]);
+
+      allow update: if
+        isAdminOrModerator() ||
+        (isOwner(resource.data.authorId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'description', 'hashtags', 'title', 'topic', 'isSponsored',
+            'crop', 'growthStage', 'region', 'relatedJournalId',
+            'allowDownload', 'allowDuet', 'journalId', 'location',
+            'taggedProductIds', 'updatedAtMs'
+          ]) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'moderationStatus', 'isPublic', 'copyrightProtectionStatus',
+            'copyrightProtectionRequested', 'isCopyrightProtected',
+            'activeJobId', 'analysisSummary', 'aiFlagged', 'aiConfidence',
+            'aiReviewed', 'reviewedBy', 'reviewedByUid', 'reviewedAt',
+            'rejectedReason', 'reviewNote', 'sha256', 'mediaState',
+            'analysisStatus', 'authorId', 'videoId'
+          ])) ||
+        (isSignedIn() &&
+          resource.data.moderationStatus == 'approved' &&
+          resource.data.get('isPublic', true) == true &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'totalLikes', 'totalComments', 'watchCount'
+          ]));
+
+      allow delete: if isOwner(resource.data.authorId) || isAdminOrModerator();
     }
 
     match /public_profiles/{userId} {
@@ -124,7 +165,16 @@ service cloud.firestore {
 
       match /public_videos/{videoId} {
         allow read: if true;
-        allow write: if isOwner(userId) || isAdminOrModerator();
+        allow create: if isAdminOrModerator();
+        allow update: if isAdminOrModerator() ||
+          (isSignedIn() &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['watchCount'])) ||
+          (isOwner(userId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'description', 'hashtags', 'topic', 'isSponsored',
+              'crop', 'growthStage', 'region', 'relatedJournalId'
+            ]));
+        allow delete: if isAdminOrModerator() || isOwner(userId);
       }
     }
 
@@ -302,14 +352,30 @@ service cloud.firestore {
       allow create, delete: if isSignedIn();
     }
 
-    // 17. Video Summaries & Public Videos Cache
+    // 17. Video Summaries & Public Videos Cache (approved-only publication)
     match /video_summaries/{videoId} {
       allow read: if true;
-      allow write: if isSignedIn() || isAdminOrModerator();
+      allow create: if isAdminOrModerator();
+      allow update: if isAdminOrModerator() ||
+        (isSignedIn() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['watchCount'])) ||
+        (isSignedIn() &&
+          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'description', 'hashtags', 'topic', 'isSponsored',
+            'crop', 'growthStage', 'region', 'relatedJournalId'
+          ]));
+      allow delete: if isAdminOrModerator() ||
+        (isSignedIn() &&
+          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid);
     }
     match /public_videos/{videoId} {
       allow read: if true;
-      allow write: if isSignedIn() || isAdminOrModerator();
+      allow create: if isAdminOrModerator();
+      allow update: if isAdminOrModerator() ||
+        (isSignedIn() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['watchCount']));
+      allow delete: if isAdminOrModerator();
     }
 
     // 18. Watched Videos History
@@ -324,14 +390,34 @@ service cloud.firestore {
       allow write: if isSignedIn();
     }
 
-    // 20. Copyright Moderation Queue & Video Fingerprints
+    // 20. Copyright Analysis & Moderation (Server/Admin only)
+    match /analysis_requests/{requestId} {
+      allow read: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdminOrModerator());
+      allow create: if isSignedIn() &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.status == 'requested' &&
+        request.resource.data.videoId is string &&
+        request.resource.data.assetVersion is int;
+      allow update, delete: if false;
+    }
+    match /analysis_jobs/{jobId} {
+      allow read: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdminOrModerator());
+      allow write: if false;
+    }
+    match /analysis_results/{jobId} {
+      allow read: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdminOrModerator());
+      allow write: if false;
+    }
     match /copyright_moderation_queue/{id} {
       allow read, write: if isAdminOrModerator();
-      allow create: if isSignedIn();
+    }
+    match /protected_sources/{videoId} {
+      allow read: if isAdminOrModerator() || (isSignedIn() && resource.data.authorId == request.auth.uid);
+      allow write: if isAdminOrModerator();
     }
     match /video_fingerprints/{id} {
-      allow read: if true;
-      allow write: if isSignedIn() || isAdminOrModerator();
+      allow read: if isAdminOrModerator() || (isSignedIn() && resource.data.get('authorId', '') == request.auth.uid);
+      allow write: if false;
     }
   }
 }

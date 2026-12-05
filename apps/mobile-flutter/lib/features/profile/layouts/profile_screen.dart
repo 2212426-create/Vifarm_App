@@ -96,11 +96,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
 
   @override
   Widget build(BuildContext context) {
+    final isLocalDemo = ref.watch(isLocalDemoModeProvider);
     final demoAuth = ref.watch(localDemoAuthProvider);
+    final isDemoSignedIn = isLocalDemo && demoAuth.isLoggedIn;
     final currentUser = ref.watch(currentUserProvider);
     final profileId = widget.userId ??
-        (demoAuth.isLoggedIn ? demoAuth.user!.userId : (currentUser?.uid ?? ''));
-    final isMe = demoAuth.isLoggedIn
+        (isDemoSignedIn ? demoAuth.user!.userId : (currentUser?.uid ?? ''));
+    final isMe = isDemoSignedIn
         ? profileId == demoAuth.user!.userId
         : profileId == currentUser?.uid;
 
@@ -112,7 +114,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
     final divColor = isDark ? const Color(0xFF333333) : const Color(0xFFE3E3E4);
     final btnBgColor = isDark ? const Color(0xFF242428) : const Color(0xFFF1F1F3);
 
-    if (demoAuth.isLoggedIn && isMe) {
+    if (isDemoSignedIn && isMe) {
       final u = demoAuth.user!;
       return Scaffold(
         backgroundColor: bgColor,
@@ -494,6 +496,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
                           ),
                   ),
                   const SizedBox(height: 16),
+
+                  if (isMe) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () => context.push('/my-videos'),
+                          icon: const Icon(Icons.verified_user_outlined, size: 18),
+                          label: const Text(
+                            'Video của tôi & Trạng thái bản quyền',
+                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primary,
+                            side: BorderSide(color: AppColors.primary.withValues(alpha: 0.45)),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
 
                   // 6. Linked Store Card
                   Padding(

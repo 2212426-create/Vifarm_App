@@ -1,0 +1,11 @@
+case_id,description,video_id,job_id,firestore_path,status,evidence
+E2E-01,Start Firebase Worker via start_firebase_worker.ps1,,,,PASS,FIREBASE WORKER READY
+E2E-02,Pending isolation & live rules enforcement on mytiktokclone-f9789,e2e_c3cc52_a_orig,,videos/e2e_c3cc52_a_orig,PASS,"other_user=403, guest=403, self_approve=403, absent_from_feed=True"
+E2E-03,Live Worker analyzed A_original.mp4 and kept pending,e2e_c3cc52_a_orig,f33f498cbf5ff6068a22c8680892a5dcc6dbd525cfe247a994c2dc7fa3f5235b,videos/e2e_c3cc52_a_orig,PASS,sha256=bd498c193742.. conclusion=no_match_above_threshold
+E2E-04,Admin approved A + activated protection -> appears on Feed,e2e_c3cc52_a_orig,f33f498cbf5ff6068a22c8680892a5dcc6dbd525cfe247a994c2dc7fa3f5235b,videos/e2e_c3cc52_a_orig,PASS,"in_public_feed=True, protected_sources=active"
+E2E-05,Creator B B_exact_copy.mp4 matched Creator A dynamic source,e2e_c3cc52_b_exact,414968d319eb9e0f8e2c493a4cfd5515b18e328d67a2d5848e86e6513cf7442d,videos/e2e_c3cc52_b_exact,PASS,"matchedBy=['exact', 'dinov2', 'phash'] scores={'maxScore': 1.0, 'dinov2': 1.0, 'phash': 1.0, 'exact': 1.0}"
+E2E-06,Creator B B_watermark.mp4 matched Creator A dynamic source,e2e_c3cc52_b_watermark,8c5b3f77df9922a29cf59c7e48d63883b44da9ea028a3853f23aa23d244dedbb,videos/e2e_c3cc52_b_watermark,PASS,"matchedBy=['dinov2', 'phash'] scores={'maxScore': 0.954141, 'dinov2': 0.9541406035423279, 'phash': 0.9319727891156463, 'exact': 0.0}"
+E2E-07,Admin rejected B_watermark & Creator B received reason,e2e_c3cc52_b_watermark,8c5b3f77df9922a29cf59c7e48d63883b44da9ea028a3853f23aa23d244dedbb,videos/e2e_c3cc52_b_watermark,PASS,"rejectedReason='Trung lap noi dung da duoc bao ve ban quyen boi tac gia A', absent_from_feed=True"
+E2E-08,Independent video C_unrelated.mp4 produced 0 candidates,e2e_c3cc52_c_unrelated,bd362b4f24ec1008173a2112099a31b75931d52bb38a1d5396141dad2ac866d1,videos/e2e_c3cc52_c_unrelated,PASS,"candidateCount=0, conclusion=no_match_above_threshold"
+E2E-09,Worker offline keeps video pending; restart processes job automatically,e2e_c3cc52_offline,c4ee746546a62cdbea68938b2e11ef75b16ceded2119da0403623407b59fcde8,videos/e2e_c3cc52_offline,PASS,"queued_while_offline=True, completed_after_restart=True"
+E2E-10,Existing approved feed remains accessible with live Firestore Rules,,,,PASS,approved_feed_count=18

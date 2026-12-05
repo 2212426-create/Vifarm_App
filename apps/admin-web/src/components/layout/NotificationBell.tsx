@@ -107,7 +107,36 @@ export function NotificationBell() {
       });
     });
 
-    return () => { unsubReports(); unsubLogs(); };
+    // Listen to copyright_moderation_queue for real-time copyright alerts
+    const unsubCopyright = onSnapshot(collection(db, 'copyright_moderation_queue'), (snapshot) => {
+      const copyrightNotifs: Notification[] = [];
+      snapshot.forEach((docSnap) => {
+        const d = docSnap.data();
+        if (d.status === 'pending') {
+          const candCount = Number(d.candidateCount || 0);
+          copyrightNotifs.push({
+            id: 'copyright_' + docSnap.id,
+            type: candCount > 0 ? 'report' : 'moderation',
+            title:
+              candCount > 0
+                ? `Cảnh báo tương đồng: ${d.title || d.videoId || docSnap.id}`
+                : `Video chờ duyệt: ${d.title || d.videoId || docSnap.id}`,
+            message:
+              candCount > 0
+                ? `${candCount} ứng viên (${d.highestMethod || 'visual'}) · ${d.authorUsername || d.authorId || ''}`
+                : `Chưa thấy trùng trong kho · ${d.authorUsername || d.authorId || ''}`,
+            read: false,
+            createdAt: Number(d.updatedAtMs || d.createdAtMs || Date.now()),
+          });
+        }
+      });
+      setNotifications((prev) => {
+        const others = prev.filter((n) => !n.id.startsWith('copyright_'));
+        return [...copyrightNotifs, ...others].sort((a, b) => b.createdAt - a.createdAt);
+      });
+    });
+
+    return () => { unsubReports(); unsubLogs(); unsubCopyright(); };
   }, [authMode, localToken]);
 
   // Close panel on outside click

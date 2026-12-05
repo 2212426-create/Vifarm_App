@@ -119,7 +119,7 @@ class UploadRepository {
     }
   }
 
-  /// Đồng bộ lưu trữ siêu dữ liệu video lên các bảng Firestore tương ứng
+  /// Đồng bộ lưu trữ siêu dữ liệu video chờ kiểm duyệt (chỉ ghi videos ở trạng thái pending_review)
   Future<void> saveVideoToFirestore({
     required String videoId,
     required String videoUrl,
@@ -138,11 +138,8 @@ class UploadRepository {
     String? region,
     String? relatedJournalId,
     List<String>? taggedProductIds,
-    List<String>? keyframesPhash,
-    String moderationStatus = 'approved',
-    Map<String, dynamic>? copyrightMatch,
   }) async {
-    // 1. Tạo bản ghi video gốc trong bộ sưu tập "videos"
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     final videoData = {
       'videoId': videoId,
       'videoUri': videoUrl,
@@ -152,15 +149,23 @@ class UploadRepository {
       'totalLikes': 0,
       'totalComments': 0,
       'watchCount': 0,
-      'timestamp': DateTime.now().millisecondsSinceEpoch,
+      'timestamp': nowMs,
+      'updatedAtMs': nowMs,
       'status': 'active',
-      'moderationStatus': moderationStatus,
-      'isPublic': true,
+      'moderationStatus': 'pending_review',
+      'mediaState': 'pending_analysis',
+      'analysisStatus': 'queued',
+      'isPublic': false,
+      'assetVersion': 1,
+      'analysisGeneration': 1,
       'hashtags': hashtags,
       'location': location,
       'allowDownload': allowDownload,
       'allowDuet': allowDuet,
       'isCopyrightProtected': isCopyrightProtected,
+      'copyrightProtectionRequested': isCopyrightProtected,
+      'copyrightProtectionStatus':
+          isCopyrightProtected ? 'pending_approval' : 'none',
       'topic': ?topic,
       'isSponsored': isSponsored,
       if (crop != null && crop.isNotEmpty) 'crop': crop,
@@ -168,87 +173,11 @@ class UploadRepository {
       if (region != null && region.isNotEmpty) 'region': region,
       if (relatedJournalId != null && relatedJournalId.isNotEmpty) 'relatedJournalId': relatedJournalId,
       if (taggedProductIds != null && taggedProductIds.isNotEmpty) 'taggedProductIds': taggedProductIds,
-      'keyframes_phash': ?keyframesPhash,
-      'copyrightMatch': ?copyrightMatch,
     };
 
     await _firestore
         .collection(AppConstants.videosCollection)
         .doc(videoId)
         .set(videoData);
-
-    // 2. Tạo URL ảnh bìa tự động bằng tính năng thay đổi định dạng của Cloudinary
-    String thumbUrl = 'https://picsum.photos/200/300'; // Dự phòng
-    if (videoUrl.contains('cloudinary.com')) {
-      thumbUrl = videoUrl.replaceAll('.mp4', '.jpg');
-      if (thumbUrl.contains('/upload/')) {
-        // Tải ảnh xem trước từ giây thứ 0
-        thumbUrl = thumbUrl.replaceAll('/upload/', '/upload/so_0/');
-      }
-    }
-
-    final summaryData = {
-      'videoId': videoId,
-      'thumbnailUri': thumbUrl,
-      'watchCount': 0,
-    };
-
-    // 3. Lưu bản ghi tóm tắt vào collection video_summaries
-    await _firestore
-        .collection('video_summaries')
-        .doc(videoId)
-        .set(summaryData);
-
-    // 4. Đồng bộ lưu vào danh sách video công khai của hồ sơ người dùng
-    await _firestore
-        .collection(AppConstants.profilesCollection)
-        .doc(authorId)
-        .collection('public_videos')
-        .doc(videoId)
-        .set(summaryData);
-
-    // 5. Lưu thông tin chỉ mục hashtag để tìm kiếm thuận tiện
-    final batch = _firestore.batch();
-    for (final tag in hashtags) {
-      final hashtagRef = _firestore.collection('hashtags').doc();
-      batch.set(hashtagRef, {
-        'hashtag': tag,
-        'videoId': videoId,
-        'thumbnailUri': thumbUrl,
-      });
-    }
-    await batch.commit();
-
-    if (moderationStatus == 'pending' && copyrightMatch != null) {
-      await _firestore.collection('copyright_moderation_queue').add({
-        'suspect_video_id': videoId,
-        'suspect_uploader_id': authorId,
-        'original_video_id': copyrightMatch['video_id'],
-        'original_author_id': copyrightMatch['author_id'],
-        'similarity_score': copyrightMatch['calculated_similarity'],
-        'status': 'pending',
-        'created_at': DateTime.now().millisecondsSinceEpoch,
-      });
-    }
-  }
-
-  /// Lấy danh sách vân tay video để đối soát bản quyền
-  Future<List<Map<String, dynamic>>> getAllVideosForCopyrightCheck() async {
-    final snapshot = await _firestore.collection('videos').orderBy('timestamp', descending: true).limit(200).get();
-    return snapshot.docs.map((doc) {
-      final data = doc.data();
-      
-      // Lấy vân tay đã lưu trong CSDL, nếu không có thì mặc định là chuỗi rỗng
-      List<String> phash = [];
-      if (data['keyframes_phash'] != null) {
-        phash = List<String>.from(data['keyframes_phash']);
-      }
-      
-      return {
-        'video_id': data['videoId'],
-        'author_id': data['authorId'],
-        'keyframes_phash': phash,
-      };
-    }).toList();
   }
 }

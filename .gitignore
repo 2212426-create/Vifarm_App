@@ -78,6 +78,7 @@ apps/mobile-flutter/*.local.json
 # Temporary artifacts
 *.artifact.md
 apps/mobile-flutter/screen.png
+*-debug.log
 
 # Temporary local scratch and extracted APKs
 *.apk
@@ -89,4 +90,5 @@ logs/
 services/video-fingerprint/runtime_clean_backup/
 *.py
 !scripts/
+!firebase/tests/*.py
 manifest.json

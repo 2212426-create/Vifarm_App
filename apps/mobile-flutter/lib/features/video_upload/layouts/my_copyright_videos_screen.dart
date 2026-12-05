@@ -4,12 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/local_demo_auth_provider.dart';
 import '../../auth/widgets/local_demo_login_sheet.dart';
+import '../providers/upload_provider.dart';
 import '../services/copyright_coordinator_service.dart';
 
-/// Màn hình theo dõi trạng thái phân tích bản quyền & kiểm duyệt của Creator (WP2)
+/// Màn hình theo dõi trạng thái phân tích bản quyền & kiểm duyệt của Creator (WP3).
+/// Hoạt động mặc định trực tiếp qua Firebase Auth + Firestore; hỗ trợ Local Demo nếu bật flag.
 class MyCopyrightVideosScreen extends ConsumerStatefulWidget {
   const MyCopyrightVideosScreen({super.key});
 
@@ -24,6 +28,7 @@ class _MyCopyrightVideosScreenState
   bool _loading = true;
   String? _error;
   Timer? _pollTimer;
+  StreamSubscription<List<CoordinatorVideoStatus>>? _fbSub;
 
   @override
   void initState() {
@@ -34,6 +39,7 @@ class _MyCopyrightVideosScreenState
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _fbSub?.cancel();
     super.dispose();
   }
 
@@ -48,6 +54,55 @@ class _MyCopyrightVideosScreenState
   }
 
   Future<void> _refresh({bool silent = false}) async {
+    final isLocalDemo = ref.read(isLocalDemoModeProvider);
+    if (isLocalDemo) {
+      await _refreshLocalDemo(silent: silent);
+      return;
+    }
+
+    final firebaseUser = ref.read(currentUserProvider);
+    if (firebaseUser == null) {
+      await _fbSub?.cancel();
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _videos = const [];
+          _error =
+              'Vui lòng đăng nhập tài khoản ViFarm để xem danh sách video và trạng thái kiểm duyệt bản quyền.';
+        });
+      }
+      return;
+    }
+
+    if (!silent && mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+
+    await _fbSub?.cancel();
+    final fbService = ref.read(firebaseCopyrightServiceProvider);
+    _fbSub = fbService.watchMyVideos(firebaseUser.uid).listen(
+      (items) {
+        if (!mounted) return;
+        setState(() {
+          _videos = items;
+          _loading = false;
+          _error = null;
+        });
+      },
+      onError: (err) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _error = 'Không thể tải danh sách video từ Firestore: $err';
+        });
+      },
+    );
+  }
+
+  Future<void> _refreshLocalDemo({bool silent = false}) async {
     final demoAuth = ref.read(localDemoAuthProvider);
     if (!demoAuth.isLoggedIn) {
       if (mounted) {
@@ -131,7 +186,9 @@ class _MyCopyrightVideosScreenState
 
   @override
   Widget build(BuildContext context) {
+    final isLocalDemo = ref.watch(isLocalDemoModeProvider);
     final demoAuth = ref.watch(localDemoAuthProvider);
+    final firebaseUser = ref.watch(currentUserProvider);
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
@@ -153,16 +210,17 @@ class _MyCopyrightVideosScreenState
           style: TextStyle(color: Colors.white, fontSize: 16),
         ),
         actions: [
-          IconButton(
-            tooltip: 'Đổi tài khoản Local Demo',
-            icon: const Icon(Icons.switch_account, color: Colors.white70),
-            onPressed: () async {
-              final changed = await showLocalDemoLoginSheet(context);
-              if (changed == true && mounted) {
-                _refresh(silent: false);
-              }
-            },
-          ),
+          if (isLocalDemo || AppConstants.localDemoMode)
+            IconButton(
+              tooltip: 'Đổi tài khoản Local Demo',
+              icon: const Icon(Icons.switch_account, color: Colors.white70),
+              onPressed: () async {
+                final changed = await showLocalDemoLoginSheet(context);
+                if (changed == true && mounted) {
+                  _refresh(silent: false);
+                }
+              },
+            ),
           IconButton(
             tooltip: 'Làm mới',
             icon: const Icon(Icons.refresh, color: Colors.white),
@@ -172,52 +230,18 @@ class _MyCopyrightVideosScreenState
       ),
       body: Column(
         children: [
-          if (demoAuth.isLoggedIn)
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.05),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white12),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.verified_user,
-                    color: AppTheme.primaryColor,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${demoAuth.user!.displayName} (@${demoAuth.user!.username})',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
-                        Text(
-                          'Coordinator: ${demoAuth.baseUrl}',
-                          style: const TextStyle(
-                            color: Colors.white54,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => context.push('/camera'),
-                    child: const Text('Đăng mới'),
-                  ),
-                ],
-              ),
+          if (isLocalDemo && demoAuth.isLoggedIn)
+            _buildHeaderBanner(
+              title:
+                  '${demoAuth.user!.displayName} (@${demoAuth.user!.username})',
+              subtitle: 'Coordinator: ${demoAuth.baseUrl}',
+            )
+          else if (!isLocalDemo && firebaseUser != null)
+            _buildHeaderBanner(
+              title: firebaseUser.displayName?.isNotEmpty == true
+                  ? firebaseUser.displayName!
+                  : (firebaseUser.email ?? firebaseUser.uid),
+              subtitle: 'Đồng bộ trực tiếp Firebase (${firebaseUser.uid})',
             ),
           Expanded(
             child: _loading
@@ -249,13 +273,22 @@ class _MyCopyrightVideosScreenState
                               ),
                               const SizedBox(height: 16),
                               ElevatedButton(
-                                onPressed: () => demoAuth.isLoggedIn
-                                    ? _refresh(silent: false)
-                                    : showLocalDemoLoginSheet(context),
+                                onPressed: () {
+                                  if (isLocalDemo && !demoAuth.isLoggedIn) {
+                                    showLocalDemoLoginSheet(context);
+                                  } else if (!isLocalDemo &&
+                                      firebaseUser == null) {
+                                    context.go('/auth');
+                                  } else {
+                                    _refresh(silent: false);
+                                  }
+                                },
                                 child: Text(
-                                  demoAuth.isLoggedIn
-                                      ? 'Thử lại'
-                                      : 'Đăng nhập Local Demo',
+                                  isLocalDemo && !demoAuth.isLoggedIn
+                                      ? 'Đăng nhập Local Demo'
+                                      : (!isLocalDemo && firebaseUser == null
+                                          ? 'Đăng nhập ViFarm'
+                                          : 'Thử lại'),
                                 ),
                               ),
                             ],
@@ -281,7 +314,8 @@ class _MyCopyrightVideosScreenState
                                 ElevatedButton.icon(
                                   onPressed: () => context.push('/camera'),
                                   icon: const Icon(Icons.add),
-                                  label: const Text('Tải video lên để kiểm tra'),
+                                  label:
+                                      const Text('Tải video lên để kiểm tra'),
                                 ),
                               ],
                             ),
@@ -366,6 +400,18 @@ class _MyCopyrightVideosScreenState
                                           height: 1.4,
                                         ),
                                       ),
+                                      if (v.reviewNote != null &&
+                                          v.reviewNote!.isNotEmpty &&
+                                          v.moderationStatus != 'rejected') ...[
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          v.reviewNote!,
+                                          style: const TextStyle(
+                                            color: Colors.amberAccent,
+                                            fontSize: 11.5,
+                                          ),
+                                        ),
+                                      ],
                                       const SizedBox(height: 10),
                                       Container(
                                         padding: const EdgeInsets.symmetric(
@@ -411,6 +457,58 @@ class _MyCopyrightVideosScreenState
                               },
                             ),
                           ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeaderBanner({
+    required String title,
+    required String subtitle,
+  }) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.verified_user,
+            color: AppTheme.primaryColor,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    color: Colors.white54,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () => context.push('/camera'),
+            child: const Text('Đăng mới'),
           ),
         ],
       ),
