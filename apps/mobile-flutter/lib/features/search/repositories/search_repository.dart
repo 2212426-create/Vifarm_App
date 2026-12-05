@@ -40,12 +40,13 @@ class SearchRepository {
 
     final snapshot = await _firestore
         .collection(AppConstants.videosCollection)
+        .where('moderationStatus', isEqualTo: 'approved')
         .limit(100)
         .get();
 
     final allApproved = snapshot.docs
         .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
-        .where((v) => v.moderationStatus == 'approved' || v.isPublic)
+        .where((v) => v.moderationStatus == 'approved' && v.isPublic)
         .toList();
 
     final matched = allApproved.where((video) {
@@ -86,12 +87,13 @@ class SearchRepository {
 
     final snapshot = await _firestore
         .collection(AppConstants.videosCollection)
+        .where('moderationStatus', isEqualTo: 'approved')
         .limit(150)
         .get();
 
     final approved = snapshot.docs
         .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
-        .where((v) => v.moderationStatus == 'approved' || v.isPublic)
+        .where((v) => v.moderationStatus == 'approved' && v.isPublic)
         .toList();
 
     // Lọc video trong cửa sổ 7 ngày
@@ -116,6 +118,7 @@ class SearchRepository {
 
     final snapshot = await _firestore
         .collection(AppConstants.videosCollection)
+        .where('moderationStatus', isEqualTo: 'approved')
         .limit(100)
         .get();
 

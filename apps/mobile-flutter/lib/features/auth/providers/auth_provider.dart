@@ -1,10 +1,12 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../models/profile_model.dart';
 import '../models/user_model.dart';
 import '../repositories/auth_repository.dart';
+import 'local_demo_auth_provider.dart';
 
 /// Provider cho AuthRepository
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
@@ -22,6 +24,29 @@ final authStateProvider = StreamProvider<User?>((ref) {
 /// Provider cho user hiện tại (nullable)
 final currentUserProvider = Provider<User?>((ref) {
   return ref.watch(authStateProvider).valueOrNull;
+});
+
+/// Provider xác định app đang chạy ở Local Demo Mode (cô lập khỏi Firebase production).
+/// Chỉ bật khi build với `--dart-define=LOCAL_DEMO_MODE=true` hoặc trong test chủ động signInDemo.
+final isLocalDemoModeProvider = Provider<bool>((ref) {
+  final demoSession = ref.watch(localDemoAuthProvider);
+  return AppConstants.localDemoMode || demoSession.isLoggedIn;
+});
+
+/// Provider xác định người dùng đã đăng nhập (Firebase hoặc Local Demo Coordinator)
+final isAuthenticatedProvider = Provider<bool>((ref) {
+  final demoAuth = ref.watch(localDemoAuthProvider);
+  if (demoAuth.isLoggedIn) return true;
+  if (AppConstants.localDemoMode) return false;
+  return ref.watch(currentUserProvider) != null;
+});
+
+/// ID người dùng hiệu lực (Local Demo ưu tiên khi bật LOCAL_DEMO_MODE=true)
+final effectiveUserIdProvider = Provider<String?>((ref) {
+  final demoAuth = ref.watch(localDemoAuthProvider);
+  if (demoAuth.isLoggedIn) return demoAuth.user!.userId;
+  if (AppConstants.localDemoMode) return null;
+  return ref.watch(currentUserProvider)?.uid;
 });
 
 /// Provider tải thông tin profile của user hiện tại
@@ -60,8 +85,11 @@ class AuthState {
 /// Notifier xử lý các hành động xác thực (đăng nhập, đăng ký, đăng xuất, xóa tài khoản)
 class AuthNotifier extends StateNotifier<AuthState> {
   final AuthRepository _repository;
+  final Future<void> Function()? _onSignOutExtra;
 
-  AuthNotifier(this._repository) : super(const AuthState());
+  AuthNotifier(this._repository, {Future<void> Function()? onSignOutExtra})
+      : _onSignOutExtra = onSignOutExtra,
+        super(const AuthState());
 
   /// Đăng ký bằng email
   Future<bool> signUp({
@@ -137,7 +165,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   /// Đăng xuất
   Future<void> signOut() async {
-    await _repository.signOut();
+    if (_onSignOutExtra != null) {
+      await _onSignOutExtra();
+    }
+    try {
+      await _repository.signOut();
+    } catch (_) {
+      // Bỏ qua lỗi Firebase signOut khi đang ở Local Demo Mode offline
+    }
   }
 
   /// Xóa tài khoản
@@ -190,5 +225,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
 /// Provider cho AuthNotifier
 final authNotifierProvider =
     StateNotifierProvider<AuthNotifier, AuthState>((ref) {
-  return AuthNotifier(ref.watch(authRepositoryProvider));
+  return AuthNotifier(
+    ref.watch(authRepositoryProvider),
+    onSignOutExtra: () => ref.read(localDemoAuthProvider.notifier).signOutDemo(),
+  );
 });

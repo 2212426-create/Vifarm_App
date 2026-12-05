@@ -35,7 +35,7 @@ class VideoActionBar extends ConsumerWidget {
             builder: (context, ref, child) {
               final currentUser = ref.watch(currentUserProvider);
               final authorProfile = ref
-                  .watch(userProfileStreamProvider(video.authorId))
+                  .watch(videoAuthorProfileProvider(video.authorId))
                   .valueOrNull;
               final avatarUrl = authorProfile?.avatarUrl ?? '';
 

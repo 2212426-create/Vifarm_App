@@ -4,9 +4,11 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_assets.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/local_demo_login_sheet.dart';
 
 /// Màn hình chọn phương thức đăng nhập/đăng ký ViFarm
 class AuthChoiceScreen extends ConsumerWidget {
@@ -144,6 +146,23 @@ class AuthChoiceScreen extends ConsumerWidget {
                         ? () {}
                         : () => context.push('/auth/login'),
                   ),
+
+                  if (AppConstants.localDemoMode) ...[
+                    const SizedBox(height: 14),
+
+                    // Đăng nhập Local Demo Coordinator (chỉ hiển thị khi bật LOCAL_DEMO_MODE=true)
+                    _AuthChoiceButton(
+                      icon: const Icon(
+                        Icons.verified_user_outlined,
+                        color: AppTheme.primaryColor,
+                        size: 22,
+                      ),
+                      label: 'Local Demo Coordinator (VF-AI-004)',
+                      onTap: authState.isLoading
+                          ? () {}
+                          : () => showLocalDemoLoginSheet(context),
+                    ),
+                  ],
 
                   const Spacer(flex: 3),
 

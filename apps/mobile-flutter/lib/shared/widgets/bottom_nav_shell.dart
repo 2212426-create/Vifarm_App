@@ -19,7 +19,7 @@ class BottomNavShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final currentUser = ref.watch(currentUserProvider);
+    final isAuthenticated = ref.watch(isAuthenticatedProvider);
     final currentBranch = navigationShell.currentIndex;
     final uiIndex = currentBranch >= 2 ? currentBranch + 1 : currentBranch;
 
@@ -69,7 +69,7 @@ class BottomNavShell extends ConsumerWidget {
                     child: _AddButton(
                       onTap: () {
                         HapticFeedback.lightImpact();
-                        if (currentUser == null) {
+                        if (!isAuthenticated) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
                               content: Text(
@@ -114,8 +114,8 @@ class BottomNavShell extends ConsumerWidget {
   void _onTap(BuildContext context, WidgetRef ref, int uiIndex) {
     if (uiIndex == 2) return;
 
-    final currentUser = ref.read(currentUserProvider);
-    if (currentUser == null && uiIndex == 4) {
+    final isAuthenticated = ref.read(isAuthenticatedProvider);
+    if (!isAuthenticated && uiIndex == 4) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Vui lòng đăng nhập để truy cập trang Cá nhân!'),

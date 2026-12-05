@@ -1,0 +1,1051 @@
+{
+  "generated_at_utc": "2026-12-04T16:39:33Z",
+  "index_version": "vf-gallery-v1.0-521bfa20896f",
+  "pipeline_version": "vf-hybrid-union-1fps-v1",
+  "phash_version": "phash-dct63-v2",
+  "dinov2_revision": "7764ea0f912e53c92e82eb78a2a1631e92725fc8",
+  "dinov2_weights_sha256": "b938bf1bc15cd2ec0feacfe3a1bb553fe8ea9ca46a7e1d8d00217f29aef60cd9",
+  "dinov2_format_version": "dinov2-vits14-7764ea0f912e53c92e82eb78a2a1631e92725fc8-resize224-v2",
+  "sample_fps": 1.0,
+  "gallery_zip_path": "D:\\ViFarm-Research\\vf-data-006\\ViFarm_Dataset_v1.0_Gallery.zip",
+  "gallery_zip_sha256": "317db53eead25ca2ba96c581a548b0bb7ff277653572142e3bdc850bbb6b38b5",
+  "manifest_sha256": "521bfa20896f4e6c441e5178a6c7f298b5fcad47202de4646ae5a5f92abb3ef4",
+  "source_count_expected": 100,
+  "indexed_success_count": 100,
+  "indexed_failure_count": 0,
+  "failures": [],
+  "label_distribution": {
+    "agriculture": 50,
+    "non_agriculture": 50
+  },
+  "open_set_excluded_verified": true,
+  "stress_variants_excluded_verified": true,
+  "idempotency_check": {
+    "pass1_inserted": 100,
+    "pass1_updated": 0,
+    "rows_after_pass1": 100,
+    "pass2_inserted": 0,
+    "pass2_updated": 100,
+    "rows_after_pass2": 100,
+    "duplicate_rows_detected": 0,
+    "passed": true
+  },
+  "storage_metrics": {
+    "raw_gallery_mp4_bytes": 323883171,
+    "raw_gallery_mp4_mb": 308.879,
+    "phash_blobs_bytes": 144109,
+    "dinov2_npy_blobs_bytes": 4083200,
+    "total_feature_blobs_bytes": 4227309,
+    "total_feature_blobs_mb": 4.031,
+    "coordinator_db_bytes": 208896,
+    "total_sampled_frames": 2650
+  },
+  "timing_metrics": {
+    "model_load_seconds": 0.6499,
+    "total_indexing_seconds": 465.17,
+    "mean_per_video_seconds": 4.6507,
+    "p95_per_video_seconds": 11.253
+  },
+  "sources": [
+    {
+      "source_id": "107285073",
+      "label": "non_agriculture",
+      "sha256": "88b96630476205c7c7a7a7e737f1a655c641be5e2d930f4eb94ffeb887c85da0",
+      "duration_seconds": 5.84,
+      "sampled_frames": 6,
+      "phash_blob_bytes": 430,
+      "dino_blob_bytes": 9344,
+      "elapsed_seconds": 1.333
+    },
+    {
+      "source_id": "112310205",
+      "label": "non_agriculture",
+      "sha256": "77a965d62117ad0c045204bd7594b3e5a4799f960950890695901105c5d03aa7",
+      "duration_seconds": 11.2779,
+      "sampled_frames": 12,
+      "phash_blob_bytes": 794,
+      "dino_blob_bytes": 18560,
+      "elapsed_seconds": 1.9122
+    },
+    {
+      "source_id": "121152640",
+      "label": "agriculture",
+      "sha256": "f1606a9920ab45428c7a6c902d1632918603336284874032aa6ddd00ae4af465",
+      "duration_seconds": 10.2,
+      "sampled_frames": 11,
+      "phash_blob_bytes": 641,
+      "dino_blob_bytes": 17024,
+      "elapsed_seconds": 1.7453
+    },
+    {
+      "source_id": "144270619",
+      "label": "non_agriculture",
+      "sha256": "e2bce46a209205f2aba254bb48e0a68d858b1adc2e922dc42a097cbfeef81356",
+      "duration_seconds": 17.6667,
+      "sampled_frames": 18,
+      "phash_blob_bytes": 956,
+      "dino_blob_bytes": 27776,
+      "elapsed_seconds": 2.5538
+    },
+    {
+      "source_id": "200746573",
+      "label": "non_agriculture",
+      "sha256": "1e38722520bf3c9b2ce8284a745f01d2853d7321aced26340f25c2925d3f2275",
+      "duration_seconds": 9.0,
+      "sampled_frames": 9,
+      "phash_blob_bytes": 555,
+      "dino_blob_bytes": 13952,
+      "elapsed_seconds": 1.2756
+    },
+    {
+      "source_id": "31297205",
+      "label": "agriculture",
+      "sha256": "04b6e86c1bee4f1ff3acefab50d00b5b44f85dbef3c7828c1e2deb9b4055fea0",
+      "duration_seconds": 11.52,
+      "sampled_frames": 12,
+      "phash_blob_bytes": 685,
+      "dino_blob_bytes": 18560,
+      "elapsed_seconds": 1.5639
+    },
+    {
+      "source_id": "39283625",
+      "label": "agriculture",
+      "sha256": "7a5ff980b882261ec2c8202fbde354636dd08979d670a2693635af61ec727466",
+      "duration_seconds": 33.12,
+      "sampled_frames": 34,
+      "phash_blob_bytes": 1631,
+      "dino_blob_bytes": 52352,
+      "elapsed_seconds": 4.0367
+    },
+    {
+      "source_id": "64158284",
+      "label": "agriculture",
+      "sha256": "98fa0e8893f7b2b26c384f4c5ad3bbf661037fae2ee1b3fe24c277c452d488aa",
+      "duration_seconds": 24.92,
+      "sampled_frames": 25,
+      "phash_blob_bytes": 1244,
+      "dino_blob_bytes": 38528,
+      "elapsed_seconds": 3.0582
+    },
+    {
+      "source_id": "82068128",
+      "label": "non_agriculture",
+      "sha256": "63be84dcf31ad68c174805c99ebe03d893ac3b8f4f7efd53ecebc7e9e2e6a0f5",
+      "duration_seconds": 14.1667,
+      "sampled_frames": 15,
+      "phash_blob_bytes": 827,
+      "dino_blob_bytes": 23168,
+      "elapsed_seconds": 1.755
+    },
+    {
+      "source_id": "98197543",
+      "label": "non_agriculture",
+      "sha256": "f407dd2df0e0483ad278e2be7a1696c0154dd1e52cc925c320cb6cc2c57cc020",
+      "duration_seconds": 12.5417,
+      "sampled_frames": 13,
+      "phash_blob_bytes": 741,
+      "dino_blob_bytes": 20096,
+      "elapsed_seconds": 1.8812
+    },
+    {
+      "source_id": "pilot_bus",
+      "label": "non_agriculture",
+      "sha256": "cfba44890ad537dab23fe3447932dff536246dc85e180b8b1383ae9000adfb1f",
+      "duration_seconds": 5.1,
+      "sampled_frames": 6,
+      "phash_blob_bytes": 429,
+      "dino_blob_bytes": 9344,
+      "elapsed_seconds": 0.8276
+    },
+    {
+      "source_id": "150452311",
+      "label": "agriculture",
+      "sha256": "df50ff462c7506da3ec60d424476443ce5800244d2721396692775aa37f8ca16",
+      "duration_seconds": 12.0537,
+      "sampled_frames": 13,
+      "phash_blob_bytes": 813,
+      "dino_blob_bytes": 20096,
+      "elapsed_seconds": 1.9702
+    },
+    {
+      "source_id": "152022632",
+      "label": "agriculture",
+      "sha256": "54aa84574b3d46dc4dc21aef5a304f20dc41f56016f2536ca8587f8f3872a512",
+      "duration_seconds": 19.9866,
+      "sampled_frames": 20,
+      "phash_blob_bytes": 1214,
+      "dino_blob_bytes": 30848,
+      "elapsed_seconds": 2.5313
+    },
+    {
+      "source_id": "32861267",
+      "label": "agriculture",
+      "sha256": "de56dc97cc38625300bbd27cffff77fc7b5e90c4752c10e465508087a7d74997",
+      "duration_seconds": 11.9786,
+      "sampled_frames": 12,
+      "phash_blob_bytes": 794,
+      "dino_blob_bytes": 18560,
+      "elapsed_seconds": 1.3631
+    },
+    {
+      "source_id": "49197160",
+      "label": "agriculture",
+      "sha256": "ae2c9c0d18d605cf380a01cb7ad0d4e464cab4fb9bd870a2bd16e5c5da48b5b0",
+      "duration_seconds": 29.9299,
+      "sampled_frames": 30,
+      "phash_blob_bytes": 1773,
+      "dino_blob_bytes": 46208,
+      "elapsed_seconds": 3.7443
+    },
+    {
+      "source_id": "51833130",
+      "label": "agriculture",
+      "sha256": "089f9beb1894080d1e61dd2f649bac556961b2fe072d4c4b812eaf5006680b37",
+      "duration_seconds": 8.32,
+      "sampled_frames": 9,
+      "phash_blob_bytes": 556,
+      "dino_blob_bytes": 13952,
+      "elapsed_seconds": 1.4036
+    },
+    {
+      "source_id": "147441443",
+      "label": "agriculture",
+      "sha256": "91c2ec92fed8b0408d89750a815cead0254fa92cce10b568440ce2bb0803caa7",
+      "duration_seconds": 22.022,
+      "sampled_frames": 23,
+      "phash_blob_bytes": 1385,
+      "dino_blob_bytes": 35456,
+      "elapsed_seconds": 3.4455
+    },
+    {
+      "source_id": "152411784",
+      "label": "agriculture",
+      "sha256": "9e91cc14dc0cb62035d4e9e05fc68ce9bd92c35df35c7b4cd847aabaf121fe8f",
+      "duration_seconds": 60.76,
+      "sampled_frames": 61,
+      "phash_blob_bytes": 2792,
+      "dino_blob_bytes": 93824,
+      "elapsed_seconds": 7.5411
+    },
+    {
+      "source_id": "46927553",
+      "label": "non_agriculture",
+      "sha256": "6cb51623ba58dc661babf713237cd9a01e87a2ad3cb7e88f70d936c61933e1c9",
+      "duration_seconds": 14.04,
+      "sampled_frames": 15,
+      "phash_blob_bytes": 814,
+      "dino_blob_bytes": 23168,
+      "elapsed_seconds": 3.1599
+    },
+    {
+      "source_id": "63809784",
+      "label": "non_agriculture",
+      "sha256": "f2c280242d3986be45144df64f5d644668485de174a2e415fe8a2f1687228ff9",
+      "duration_seconds": 31.0644,
+      "sampled_frames": 32,
+      "phash_blob_bytes": 1990,
+      "dino_blob_bytes": 49280,
+      "elapsed_seconds": 4.133
+    },
+    {
+      "source_id": "75157422",
+      "label": "non_agriculture",
+      "sha256": "02091526b339467e32e629ed46010a91bd21acb89b1722d6b64868e249b6b5d3",
+      "duration_seconds": 28.2949,
+      "sampled_frames": 29,
+      "phash_blob_bytes": 1727,
+      "dino_blob_bytes": 44672,
+      "elapsed_seconds": 5.1375
+    },
+    {
+      "source_id": "86844062",
+      "label": "non_agriculture",
+      "sha256": "f2618b24ca4848a118bbce576c004a47474a3cbe9e006d0b3bac4a2b7bc8a8cd",
+      "duration_seconds": 17.4174,
+      "sampled_frames": 18,
+      "phash_blob_bytes": 1089,
+      "dino_blob_bytes": 27776,
+      "elapsed_seconds": 3.5956
+    },
+    {
+      "source_id": "103478692",
+      "label": "agriculture",
+      "sha256": "109fdc6c1c1c7e64bc4ecb3be08497cac3f6774121d6d51e36766029e2c8bc65",
+      "duration_seconds": 17.4,
+      "sampled_frames": 18,
+      "phash_blob_bytes": 942,
+      "dino_blob_bytes": 27776,
+      "elapsed_seconds": 3.1152
+    },
+    {
+      "source_id": "104909893",
+      "label": "agriculture",
+      "sha256": "24d7269dfd4b46f99357545eb19081a321e07af3dfd4b5f0b1535dd5aacb43be",
+      "duration_seconds": 17.4,
+      "sampled_frames": 18,
+      "phash_blob_bytes": 942,
+      "dino_blob_bytes": 27776,
+      "elapsed_seconds": 3.3828
+    },
+    {
+      "source_id": "110895519",
+      "label": "agriculture",
+      "sha256": "126e85a27a517302aa17c72562754ec6487eddde34b7e66d7466f929352efdc6",
+      "duration_seconds": 14.4667,
+      "sampled_frames": 15,
+      "phash_blob_bytes": 827,
+      "dino_blob_bytes": 23168,
+      "elapsed_seconds": 2.8485
+    },
+    {
+      "source_id": "156581865",
+      "label": "agriculture",
+      "sha256": "78a30104dd101c36538379aaa3d7ccafa812cce2c9d47272850581bd877f8ba6",
+      "duration_seconds": 22.022,
+      "sampled_frames": 23,
+      "phash_blob_bytes": 1385,
+      "dino_blob_bytes": 35456,
+      "elapsed_seconds": 3.7404
+    },
+    {
+      "source_id": "180316465",
+      "label": "agriculture",
+      "sha256": "e136f8087e4d3fc6ed221af8def0cb69970ed3571c10215fdfad4621e5fbae19",
+      "duration_seconds": 23.5235,
+      "sampled_frames": 24,
+      "phash_blob_bytes": 1442,
+      "dino_blob_bytes": 36992,
+      "elapsed_seconds": 3.7217
+    },
+    {
+      "source_id": "29898304",
+      "label": "agriculture",
+      "sha256": "fbfbc6dc6d8e91a9e994d6b5e147a1cbb36fe74f0d9ce300fc4c0fd3dbf44f2c",
+      "duration_seconds": 62.6626,
+      "sampled_frames": 63,
+      "phash_blob_bytes": 3635,
+      "dino_blob_bytes": 96896,
+      "elapsed_seconds": 9.0404
+    },
+    {
+      "source_id": "41181397",
+      "label": "agriculture",
+      "sha256": "e3b3be951dd371df3ec1194769567d8bec276776567415f456d6f2ee0a7320ff",
+      "duration_seconds": 21.7718,
+      "sampled_frames": 22,
+      "phash_blob_bytes": 1417,
+      "dino_blob_bytes": 33920,
+      "elapsed_seconds": 3.14
+    },
+    {
+      "source_id": "80150047",
+      "label": "agriculture",
+      "sha256": "407e3e9d5272978ce747018ebb86e95fd42e45d0ead41d8563522f5989aabba2",
+      "duration_seconds": 29.1958,
+      "sampled_frames": 30,
+      "phash_blob_bytes": 1709,
+      "dino_blob_bytes": 46208,
+      "elapsed_seconds": 4.8822
+    },
+    {
+      "source_id": "98390849",
+      "label": "agriculture",
+      "sha256": "6ff465156941fffc4158f7da17c41249bab2e4dc8024c33a442e3396262f3b9c",
+      "duration_seconds": 64.1474,
+      "sampled_frames": 65,
+      "phash_blob_bytes": 3681,
+      "dino_blob_bytes": 99968,
+      "elapsed_seconds": 9.719
+    },
+    {
+      "source_id": "133045527",
+      "label": "non_agriculture",
+      "sha256": "6e7e232974b5ab7150844cb36a984f32a6eade04345365465116899b44406c42",
+      "duration_seconds": 19.8,
+      "sampled_frames": 20,
+      "phash_blob_bytes": 1028,
+      "dino_blob_bytes": 30848,
+      "elapsed_seconds": 3.3214
+    },
+    {
+      "source_id": "143420250",
+      "label": "non_agriculture",
+      "sha256": "7609dbdaeb18b5a70337626875290261f95d0c906fbe185baaa3d48df4d94e4f",
+      "duration_seconds": 10.2667,
+      "sampled_frames": 11,
+      "phash_blob_bytes": 655,
+      "dino_blob_bytes": 17024,
+      "elapsed_seconds": 2.5516
+    },
+    {
+      "source_id": "147950400",
+      "label": "non_agriculture",
+      "sha256": "6322bcea815bceef872172ede989bb6a00f0265b8d503cc47a0e046f29b4585f",
+      "duration_seconds": 17.0667,
+      "sampled_frames": 18,
+      "phash_blob_bytes": 956,
+      "dino_blob_bytes": 27776,
+      "elapsed_seconds": 2.5986
+    },
+    {
+      "source_id": "163980154",
+      "label": "non_agriculture",
+      "sha256": "cad7826270725a4362698a006b56ecba7eb5f79f1b331b8de47b5e73e990033c",
+      "duration_seconds": 19.019,
+      "sampled_frames": 20,
+      "phash_blob_bytes": 1214,
+      "dino_blob_bytes": 30848,
+      "elapsed_seconds": 4.6775
+    },
+    {
+      "source_id": "168173267",
+      "label": "non_agriculture",
+      "sha256": "c49604a9b88f0a637e4e3d564ed242a988e72ebf341b547475aff88a94899720",
+      "duration_seconds": 22.022,
+      "sampled_frames": 23,
+      "phash_blob_bytes": 1385,
+      "dino_blob_bytes": 35456,
+      "elapsed_seconds": 3.4021
+    },
+    {
+      "source_id": "178594218",
+      "label": "non_agriculture",
+      "sha256": "2ce79199edefe4267e615b09481a2f2f44bab23ece19dc7608d89e1574062a5f",
+      "duration_seconds": 15.1,
+      "sampled_frames": 16,
+      "phash_blob_bytes": 856,
+      "dino_blob_bytes": 24704,
+      "elapsed_seconds": 2.4342
+    },
+    {
+      "source_id": "180974135",
+      "label": "non_agriculture",
+      "sha256": "a6ac1656ea789f7084592a09712c1b9dc8e08e0baf6f6d4daf149982ffe18773",
+      "duration_seconds": 5.2719,
+      "sampled_frames": 6,
+      "phash_blob_bytes": 492,
+      "dino_blob_bytes": 9344,
+      "elapsed_seconds": 0.9522
+    },
+    {
+      "source_id": "188211159",
+      "label": "non_agriculture",
+      "sha256": "9614ec10ee04073b6bc76a7b99ad3367cf1ba04d30bf1f1b26e331ee279db416",
+      "duration_seconds": 11.2,
+      "sampled_frames": 12,
+      "phash_blob_bytes": 852,
+      "dino_blob_bytes": 18560,
+      "elapsed_seconds": 2.0636
+    },
+    {
+      "source_id": "50975832",
+      "label": "non_agriculture",
+      "sha256": "b4c03db034a4c9f9791f219ef2a203e609beaeb26c766b9502505219553b52cc",
+      "duration_seconds": 32.3333,
+      "sampled_frames": 33,
+      "phash_blob_bytes": 2041,
+      "dino_blob_bytes": 50816,
+      "elapsed_seconds": 5.1779
+    },
+    {
+      "source_id": "59037076",
+      "label": "non_agriculture",
+      "sha256": "e61f4daebd5f0ed9ce7b9d9491009733ce42d400b43f849ec0b1b59c3552fb91",
+      "duration_seconds": 17.1667,
+      "sampled_frames": 18,
+      "phash_blob_bytes": 956,
+      "dino_blob_bytes": 27776,
+      "elapsed_seconds": 4.0299
+    },
+    {
+      "source_id": "new_146479554",
+      "label": "agriculture",
+      "sha256": "c8b47f1f7ce130b3b1a461ac5bb803db525b78ad8daaf4c2abe82e15669a79b3",
+      "duration_seconds": 24.0,
+      "sampled_frames": 24,
+      "phash_blob_bytes": 1200,
+      "dino_blob_bytes": 36992,
+      "elapsed_seconds": 4.8906
+    },
+    {
+      "source_id": "new_45479793",
+      "label": "agriculture",
+      "sha256": "397ad9ed72d7ec58a29c7f49e01b84d82e00c156f68cd1ff0287f96e6db26ace",
+      "duration_seconds": 24.0,
+      "sampled_frames": 24,
+      "phash_blob_bytes": 1200,
+      "dino_blob_bytes": 36992,
+      "elapsed_seconds": 4.2707
+    },
+    {
+      "source_id": "new_121102943",
+      "label": "agriculture",
+      "sha256": "f361637e8d3185a834582fbe0a5f453177168d1b1d11ed3e1a5007428d233503",
+      "duration_seconds": 24.0,
+      "sampled_frames": 24,
+      "phash_blob_bytes": 1200,
+      "dino_blob_bytes": 36992,
+      "elapsed_seconds": 4.5525
+    },
+    {
+      "source_id": "new_164485707",
+      "label": "agriculture",
+      "sha256": "c0d8ca69b5e9f372e71367d83f029fdf1e944257c1066a522a1359221ee159f3",
+      "duration_seconds": 15.0833,
+      "sampled_frames": 16,
+      "phash_blob_bytes": 870,
+      "dino_blob_bytes": 24704,
+      "elapsed_seconds": 3.4307
+    },
+    {
+      "source_id": "106640528",
+      "label": "agriculture",
+      "sha256": "3b73a280d82f7a921b1abe4ae0e739e9c409ef07136cb45bf734fee94ac6dd8f",
+      "duration_seconds": 67.6,
+      "sampled_frames": 68,
+      "phash_blob_bytes": 3092,
+      "dino_blob_bytes": 104576,
+      "elapsed_seconds": 10.7313
+    },
+    {
+      "source_id": "106642893",
+      "label": "agriculture",
+      "sha256": "eabf7fcb94bd078b558b45b3aa12b055959c9596272a3d1283118f63b87a36cb",
+      "duration_seconds": 71.36,
+      "sampled_frames": 72,
+      "phash_blob_bytes": 3265,
+      "dino_blob_bytes": 110720,
+      "elapsed_seconds": 11.1506
+    },
+    {
+      "source_id": "134367186",
+      "label": "agriculture",
+      "sha256": "bbcf0a0d7b5855b462ae27ed30333c5061252bc858644e059ecc3bce79c0a4d2",
+      "duration_seconds": 13.04,
+      "sampled_frames": 14,
+      "phash_blob_bytes": 771,
+      "dino_blob_bytes": 21632,
+      "elapsed_seconds": 2.2639
+    },
+    {
+      "source_id": "141162908",
+      "label": "agriculture",
+      "sha256": "20c0e8788df972b2db2bdcadfb84d628b3d0c70b536a84acfa1ede0baa89c3be",
+      "duration_seconds": 10.0517,
+      "sampled_frames": 11,
+      "phash_blob_bytes": 711,
+      "dino_blob_bytes": 17024,
+      "elapsed_seconds": 1.8279
+    },
+    {
+      "source_id": "153575948",
+      "label": "agriculture",
+      "sha256": "d4700e70a90a44dd1347e375bdb66d6de7b73c4ed61188815d232b029ef281e7",
+      "duration_seconds": 11.1236,
+      "sampled_frames": 12,
+      "phash_blob_bytes": 808,
+      "dino_blob_bytes": 18560,
+      "elapsed_seconds": 1.8117
+    },
+    {
+      "source_id": "15377270",
+      "label": "agriculture",
+      "sha256": "945ffa18d50085c8c94146caa014f4699908ba6f5dd0299123484ffb657957ae",
+      "duration_seconds": 32.36,
+      "sampled_frames": 33,
+      "phash_blob_bytes": 1588,
+      "dino_blob_bytes": 50816,
+      "elapsed_seconds": 4.8011
+    },
+    {
+      "source_id": "182872151",
+      "label": "agriculture",
+      "sha256": "208ffce40d313ac2ba2f06450c18ed476773d27da978193f35701549b15fa03e",
+      "duration_seconds": 21.2667,
+      "sampled_frames": 22,
+      "phash_blob_bytes": 1128,
+      "dino_blob_bytes": 33920,
+      "elapsed_seconds": 3.3884
+    },
+    {
+      "source_id": "19409755",
+      "label": "agriculture",
+      "sha256": "9027843fac91ab1892af68efb7d21e7d5672964e7dceab7e2db3de5102129920",
+      "duration_seconds": 27.9667,
+      "sampled_frames": 28,
+      "phash_blob_bytes": 1759,
+      "dino_blob_bytes": 43136,
+      "elapsed_seconds": 4.8224
+    },
+    {
+      "source_id": "202926181",
+      "label": "agriculture",
+      "sha256": "2919d71b565b04396669874f05fa842598c7eb794b62ff2ad007dcf034f49e5c",
+      "duration_seconds": 64.6897,
+      "sampled_frames": 65,
+      "phash_blob_bytes": 2975,
+      "dino_blob_bytes": 99968,
+      "elapsed_seconds": 12.0637
+    },
+    {
+      "source_id": "27594002",
+      "label": "agriculture",
+      "sha256": "93f42feb2f121a558716befddd9c48c4a3723d4354e7ffd33ba50b06537c3fc3",
+      "duration_seconds": 23.8905,
+      "sampled_frames": 24,
+      "phash_blob_bytes": 1442,
+      "dino_blob_bytes": 36992,
+      "elapsed_seconds": 4.1122
+    },
+    {
+      "source_id": "48404833",
+      "label": "agriculture",
+      "sha256": "2281a38e433268db67a4c77d776a57bc119e0e0c77722a16c9fc1fa6a3d0fa75",
+      "duration_seconds": 14.2069,
+      "sampled_frames": 15,
+      "phash_blob_bytes": 827,
+      "dino_blob_bytes": 23168,
+      "elapsed_seconds": 2.6022
+    },
+    {
+      "source_id": "49374604",
+      "label": "agriculture",
+      "sha256": "cc6cea00ddd2fbdf6f1efd0d409f791b786e1b2be35f15634adeacd3575b9dd9",
+      "duration_seconds": 16.4831,
+      "sampled_frames": 17,
+      "phash_blob_bytes": 1043,
+      "dino_blob_bytes": 26240,
+      "elapsed_seconds": 2.6893
+    },
+    {
+      "source_id": "148466901",
+      "label": "non_agriculture",
+      "sha256": "e7aa9e72a1da4a271eef791e5610781df96cfd3c6ed6ee3c46ee57120e29382f",
+      "duration_seconds": 79.3,
+      "sampled_frames": 80,
+      "phash_blob_bytes": 3608,
+      "dino_blob_bytes": 123008,
+      "elapsed_seconds": 12.1074
+    },
+    {
+      "source_id": "161087167",
+      "label": "non_agriculture",
+      "sha256": "12c980d35bb87b105d0e41c13639323865d5c5f015f752327fa06ce402c031fa",
+      "duration_seconds": 22.2,
+      "sampled_frames": 23,
+      "phash_blob_bytes": 1157,
+      "dino_blob_bytes": 35456,
+      "elapsed_seconds": 2.9734
+    },
+    {
+      "source_id": "179044946",
+      "label": "non_agriculture",
+      "sha256": "8e9294dbb15b966e453adbb1d33c9a976173298d452834ecce7115a0ffcd463f",
+      "duration_seconds": 47.88,
+      "sampled_frames": 48,
+      "phash_blob_bytes": 2233,
+      "dino_blob_bytes": 73856,
+      "elapsed_seconds": 6.8921
+    },
+    {
+      "source_id": "186526311",
+      "label": "non_agriculture",
+      "sha256": "ef98bb4e583d97e0c84d4fbc485c86dbf1ae7921140d29bc05c99f03108b79de",
+      "duration_seconds": 23.8,
+      "sampled_frames": 24,
+      "phash_blob_bytes": 1516,
+      "dino_blob_bytes": 36992,
+      "elapsed_seconds": 3.5216
+    },
+    {
+      "source_id": "31229562",
+      "label": "non_agriculture",
+      "sha256": "88fbc8fa5a24a5eb3df40e8bfe01f72197cdec04d311a66d2e434f8b10e11e6d",
+      "duration_seconds": 82.08,
+      "sampled_frames": 83,
+      "phash_blob_bytes": 3738,
+      "dino_blob_bytes": 127616,
+      "elapsed_seconds": 11.253
+    },
+    {
+      "source_id": "42442228",
+      "label": "non_agriculture",
+      "sha256": "b32a7485588e940c11d5813d1bd7a14d1db20ba53974857ca3690ed758901682",
+      "duration_seconds": 30.0333,
+      "sampled_frames": 31,
+      "phash_blob_bytes": 1515,
+      "dino_blob_bytes": 47744,
+      "elapsed_seconds": 4.4575
+    },
+    {
+      "source_id": "46825498",
+      "label": "non_agriculture",
+      "sha256": "60aef5899c1e977c69305b6773dd6315a82b98a116e9df9e494c465eaaa08933",
+      "duration_seconds": 15.2486,
+      "sampled_frames": 16,
+      "phash_blob_bytes": 986,
+      "dino_blob_bytes": 24704,
+      "elapsed_seconds": 2.3371
+    },
+    {
+      "source_id": "47235083",
+      "label": "non_agriculture",
+      "sha256": "8a59606dba845dae311c22db278cc4e771cb60a760ed8ba18d8e70c4994c5636",
+      "duration_seconds": 60.48,
+      "sampled_frames": 61,
+      "phash_blob_bytes": 2792,
+      "dino_blob_bytes": 93824,
+      "elapsed_seconds": 8.927
+    },
+    {
+      "source_id": "81702007",
+      "label": "non_agriculture",
+      "sha256": "205a6aeff081ab4cb501309f35b6c00f9b4746bb558d123c067288303b6654dd",
+      "duration_seconds": 16.4667,
+      "sampled_frames": 17,
+      "phash_blob_bytes": 1138,
+      "dino_blob_bytes": 26240,
+      "elapsed_seconds": 2.7468
+    },
+    {
+      "source_id": "82992030",
+      "label": "non_agriculture",
+      "sha256": "46772ca6fddf6bfaec6373f26273dfef419b41cc82b1569ef88e3c7519ec63e0",
+      "duration_seconds": 11.96,
+      "sampled_frames": 12,
+      "phash_blob_bytes": 685,
+      "dino_blob_bytes": 18560,
+      "elapsed_seconds": 1.8377
+    },
+    {
+      "source_id": "84311102",
+      "label": "non_agriculture",
+      "sha256": "bba88528f80637513fa21358ba232720271ad6fe70942664c6969baa3d84d459",
+      "duration_seconds": 68.2765,
+      "sampled_frames": 69,
+      "phash_blob_bytes": 3905,
+      "dino_blob_bytes": 106112,
+      "elapsed_seconds": 10.1392
+    },
+    {
+      "source_id": "92845368",
+      "label": "non_agriculture",
+      "sha256": "fbf59acd90679824d9b5a5cff1942e3ae8000f3987a46a028c5000d3b6b7bb98",
+      "duration_seconds": 10.8333,
+      "sampled_frames": 11,
+      "phash_blob_bytes": 655,
+      "dino_blob_bytes": 17024,
+      "elapsed_seconds": 1.6714
+    },
+    {
+      "source_id": "98706140",
+      "label": "non_agriculture",
+      "sha256": "495cef9ac10412df4314eb7698d93acc41c5a2c245a7925e53d813be52e6cdb4",
+      "duration_seconds": 31.5333,
+      "sampled_frames": 32,
+      "phash_blob_bytes": 1558,
+      "dino_blob_bytes": 49280,
+      "elapsed_seconds": 5.8004
+    },
+    {
+      "source_id": "186474644",
+      "label": "agriculture",
+      "sha256": "34c5904ce3a04639ca0ac590dd78d67eb08aa3ee503cd6619461374dcf349098",
+      "duration_seconds": 17.5175,
+      "sampled_frames": 18,
+      "phash_blob_bytes": 1039,
+      "dino_blob_bytes": 27776,
+      "elapsed_seconds": 2.6483
+    },
+    {
+      "source_id": "191943030",
+      "label": "agriculture",
+      "sha256": "5ee2f55e566e77c964d4deefe04579ea87b6fc580add93da43d71c7ef8917bc5",
+      "duration_seconds": 17.2145,
+      "sampled_frames": 18,
+      "phash_blob_bytes": 1181,
+      "dino_blob_bytes": 27776,
+      "elapsed_seconds": 2.9669
+    },
+    {
+      "source_id": "23249300",
+      "label": "agriculture",
+      "sha256": "f48b2e5a19d53af747a652e4a58db4ec8bbd3062688aac6c32b7dee1d0325e96",
+      "duration_seconds": 15.44,
+      "sampled_frames": 16,
+      "phash_blob_bytes": 857,
+      "dino_blob_bytes": 24704,
+      "elapsed_seconds": 3.3267
+    },
+    {
+      "source_id": "54980528",
+      "label": "agriculture",
+      "sha256": "42f8594a9b1109e570ff502fb52d0c774b8767c32daf45d7f1451bd7f852ff77",
+      "duration_seconds": 15.0,
+      "sampled_frames": 15,
+      "phash_blob_bytes": 813,
+      "dino_blob_bytes": 23168,
+      "elapsed_seconds": 2.2339
+    },
+    {
+      "source_id": "55633897",
+      "label": "agriculture",
+      "sha256": "5681a40c7cb9901c486e1e8682cd80362a1f992847ea949940a173bb9715d973",
+      "duration_seconds": 29.9065,
+      "sampled_frames": 30,
+      "phash_blob_bytes": 1869,
+      "dino_blob_bytes": 46208,
+      "elapsed_seconds": 4.4838
+    },
+    {
+      "source_id": "60390363",
+      "label": "agriculture",
+      "sha256": "09f0e11336460ee5e02130a692a9fb0666cf612075a287494d34217182e9fdc9",
+      "duration_seconds": 16.4664,
+      "sampled_frames": 17,
+      "phash_blob_bytes": 1134,
+      "dino_blob_bytes": 26240,
+      "elapsed_seconds": 3.2249
+    },
+    {
+      "source_id": "84555818",
+      "label": "agriculture",
+      "sha256": "8b0fa84348433228ced22360447476cbdf5148d655bcc17b96ef0764d4f6dcde",
+      "duration_seconds": 56.0,
+      "sampled_frames": 56,
+      "phash_blob_bytes": 2576,
+      "dino_blob_bytes": 86144,
+      "elapsed_seconds": 9.5164
+    },
+    {
+      "source_id": "139883023",
+      "label": "agriculture",
+      "sha256": "a3b614ca64b50a7068527993c1ccf4a3d63c9826dd983a8ba9210e7e5ac88609",
+      "duration_seconds": 11.378,
+      "sampled_frames": 12,
+      "phash_blob_bytes": 794,
+      "dino_blob_bytes": 18560,
+      "elapsed_seconds": 2.2661
+    },
+    {
+      "source_id": "170025886",
+      "label": "agriculture",
+      "sha256": "ce9582e33782fc05f544c4b689442f57aaffac19c68fe842a01f674448254929",
+      "duration_seconds": 22.3333,
+      "sampled_frames": 23,
+      "phash_blob_bytes": 1171,
+      "dino_blob_bytes": 35456,
+      "elapsed_seconds": 4.4662
+    },
+    {
+      "source_id": "147697554",
+      "label": "agriculture",
+      "sha256": "a64ff7bb9a36ca301689509c126fb57dcc31d221fdc8b66cd112fe2a94300c06",
+      "duration_seconds": 29.2997,
+      "sampled_frames": 30,
+      "phash_blob_bytes": 1861,
+      "dino_blob_bytes": 46208,
+      "elapsed_seconds": 6.3455
+    },
+    {
+      "source_id": "74932623",
+      "label": "agriculture",
+      "sha256": "868f80e3d17294ea979e2f0a6de2e3e607ecc2a196f8fa85ebc11f191422aae6",
+      "duration_seconds": 58.5251,
+      "sampled_frames": 59,
+      "phash_blob_bytes": 3420,
+      "dino_blob_bytes": 90752,
+      "elapsed_seconds": 8.3258
+    },
+    {
+      "source_id": "18663049",
+      "label": "agriculture",
+      "sha256": "afcaabd3598c1c907c1bf4b66d01ab703bbf031416fd31edd2bd7ff12a3b4dbe",
+      "duration_seconds": 32.8333,
+      "sampled_frames": 33,
+      "phash_blob_bytes": 1601,
+      "dino_blob_bytes": 50816,
+      "elapsed_seconds": 7.3332
+    },
+    {
+      "source_id": "11120496",
+      "label": "agriculture",
+      "sha256": "ff32aeede03a56b49a1743af8e75e1b4595274b6a4ae809690358ffa6202df16",
+      "duration_seconds": 6.006,
+      "sampled_frames": 7,
+      "phash_blob_bytes": 537,
+      "dino_blob_bytes": 10880,
+      "elapsed_seconds": 1.4209
+    },
+    {
+      "source_id": "64252680",
+      "label": "agriculture",
+      "sha256": "9993553b2b1c4952272d2cb36529c7044d0c2508b9e37311d53ba2a4bd5e96b4",
+      "duration_seconds": 9.9,
+      "sampled_frames": 10,
+      "phash_blob_bytes": 597,
+      "dino_blob_bytes": 15488,
+      "elapsed_seconds": 2.0659
+    },
+    {
+      "source_id": "145944646",
+      "label": "non_agriculture",
+      "sha256": "fe38a5260c00eff822baec3264ce551039f86da43393cf9ab7be6e83dc6b3411",
+      "duration_seconds": 17.6333,
+      "sampled_frames": 18,
+      "phash_blob_bytes": 956,
+      "dino_blob_bytes": 27776,
+      "elapsed_seconds": 2.8221
+    },
+    {
+      "source_id": "77136104",
+      "label": "non_agriculture",
+      "sha256": "6c40137e70c8373888f8ddcdcdadeb5b3248a7bfdb74c068906da8dc9135e528",
+      "duration_seconds": 21.7217,
+      "sampled_frames": 22,
+      "phash_blob_bytes": 1328,
+      "dino_blob_bytes": 33920,
+      "elapsed_seconds": 3.6055
+    },
+    {
+      "source_id": "62683288",
+      "label": "non_agriculture",
+      "sha256": "4733a53f347fa926837393667eaddc441179b3302ac0bb08412ad6e5d728e685",
+      "duration_seconds": 24.8,
+      "sampled_frames": 25,
+      "phash_blob_bytes": 1577,
+      "dino_blob_bytes": 38528,
+      "elapsed_seconds": 4.552
+    },
+    {
+      "source_id": "15850315",
+      "label": "non_agriculture",
+      "sha256": "99263e6c053329bff6c510c07b1041d2838d093322e26461f41a0d5b1475e22d",
+      "duration_seconds": 33.5,
+      "sampled_frames": 34,
+      "phash_blob_bytes": 1630,
+      "dino_blob_bytes": 52352,
+      "elapsed_seconds": 5.3054
+    },
+    {
+      "source_id": "96682005",
+      "label": "non_agriculture",
+      "sha256": "60ecb1f8f8fe7963c6054692c5a178c633e7a8e13a2fe9bc5417ecad2320fc12",
+      "duration_seconds": 39.0,
+      "sampled_frames": 39,
+      "phash_blob_bytes": 1845,
+      "dino_blob_bytes": 60032,
+      "elapsed_seconds": 8.1527
+    },
+    {
+      "source_id": "151913260",
+      "label": "non_agriculture",
+      "sha256": "d8e9ed3da3ff8dacbca2d64467cf7fabfa437a38b352d46012141fb30dc643b5",
+      "duration_seconds": 15.3855,
+      "sampled_frames": 16,
+      "phash_blob_bytes": 1052,
+      "dino_blob_bytes": 24704,
+      "elapsed_seconds": 4.4188
+    },
+    {
+      "source_id": "198897197",
+      "label": "non_agriculture",
+      "sha256": "1ddf562b0bc6ae78580b260caf43152ef8c4629ace11675d78c5539f7df8db1d",
+      "duration_seconds": 23.3,
+      "sampled_frames": 24,
+      "phash_blob_bytes": 1200,
+      "dino_blob_bytes": 36992,
+      "elapsed_seconds": 5.9613
+    },
+    {
+      "source_id": "194583323",
+      "label": "non_agriculture",
+      "sha256": "483bc34b4a057a4040e17848f8ffc38ea98d920eaa0e78d21ef99a307f51bc69",
+      "duration_seconds": 39.7397,
+      "sampled_frames": 40,
+      "phash_blob_bytes": 2339,
+      "dino_blob_bytes": 61568,
+      "elapsed_seconds": 8.9253
+    },
+    {
+      "source_id": "25426443",
+      "label": "non_agriculture",
+      "sha256": "b17ae91d320da8523e421b977f9691ee3ae1ab9020e6ccd27daef722bfced652",
+      "duration_seconds": 55.4509,
+      "sampled_frames": 56,
+      "phash_blob_bytes": 3302,
+      "dino_blob_bytes": 86144,
+      "elapsed_seconds": 14.9271
+    },
+    {
+      "source_id": "151657926",
+      "label": "non_agriculture",
+      "sha256": "9336ed788364f740bb48158fe6aecd9a317126c0c7636417d9e19ea32109e744",
+      "duration_seconds": 39.2667,
+      "sampled_frames": 40,
+      "phash_blob_bytes": 1902,
+      "dino_blob_bytes": 61568,
+      "elapsed_seconds": 9.9983
+    },
+    {
+      "source_id": "15136641",
+      "label": "non_agriculture",
+      "sha256": "eab72cd65d997088dc8b4a416ad0ee5b9b86fc8c01d287a5d76b780d1de3db1e",
+      "duration_seconds": 43.6,
+      "sampled_frames": 44,
+      "phash_blob_bytes": 2060,
+      "dino_blob_bytes": 67712,
+      "elapsed_seconds": 20.8623
+    },
+    {
+      "source_id": "8494830",
+      "label": "non_agriculture",
+      "sha256": "2d9cb0d45f0ea937d8f8a68a7ebe6ebd6f95ac59a8b7ca74b52ad64bb9bf2cbe",
+      "duration_seconds": 37.9713,
+      "sampled_frames": 38,
+      "phash_blob_bytes": 2237,
+      "dino_blob_bytes": 58496,
+      "elapsed_seconds": 10.8444
+    },
+    {
+      "source_id": "104972038",
+      "label": "non_agriculture",
+      "sha256": "838f24816ca0438a902bbd8f4bf8d6f39ff75a4e8bef4789659f66e4933f557a",
+      "duration_seconds": 10.01,
+      "sampled_frames": 11,
+      "phash_blob_bytes": 710,
+      "dino_blob_bytes": 17024,
+      "elapsed_seconds": 3.1634
+    },
+    {
+      "source_id": "123585137",
+      "label": "non_agriculture",
+      "sha256": "b0f6fa31a923ffa209faf5e6023af87ceaff7fe46670a2f81a1b9b097ce0d7a3",
+      "duration_seconds": 14.56,
+      "sampled_frames": 15,
+      "phash_blob_bytes": 814,
+      "dino_blob_bytes": 23168,
+      "elapsed_seconds": 4.0267
+    },
+    {
+      "source_id": "85597280",
+      "label": "non_agriculture",
+      "sha256": "9e6743dcdad8c568f769e3c9d622fcdae6ea27af7584f620252e74e7eb3b7708",
+      "duration_seconds": 17.0455,
+      "sampled_frames": 18,
+      "phash_blob_bytes": 1194,
+      "dino_blob_bytes": 27776,
+      "elapsed_seconds": 5.1865
+    },
+    {
+      "source_id": "155137190",
+      "label": "non_agriculture",
+      "sha256": "cac9732550dcf82caafc9b0dc7655ff79bd69298630ecb253102651cabd8f022",
+      "duration_seconds": 11.2779,
+      "sampled_frames": 12,
+      "phash_blob_bytes": 853,
+      "dino_blob_bytes": 18560,
+      "elapsed_seconds": 2.8524
+    }
+  ]
+}

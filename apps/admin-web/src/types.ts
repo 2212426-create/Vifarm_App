@@ -23,12 +23,22 @@ export interface User {
   createdAt: number; // timestamp
 }
 
-// --- Video (đồng bộ với Video.java) ---
-export type ModerationStatus = 'pending' | 'approved' | 'rejected';
+// --- Video (đồng bộ với App Flutter & Worker) ---
+export type ModerationStatus =
+  | 'pending'
+  | 'pending_review'
+  | 'approved'
+  | 'rejected'
+  | 'copyright_restricted';
 
 export interface Video {
   videoId: string;
   videoUri: string;
+  sourceVideoUri?: string;
+  playbackUrl?: string;
+  thumbnailUrl?: string;
+  assetVersion?: number;
+  sha256?: string;
   authorId: string;
   username: string;
   description: string;
@@ -38,11 +48,59 @@ export interface Video {
   watchCount: number;
   // Admin-only moderation fields
   moderationStatus: ModerationStatus;
+  isPublic?: boolean;
   aiFlagged: boolean;
   aiConfidence: number;
   aiReviewed?: boolean;
   rejectedReason?: string;
   reviewedBy?: string;
+  decisionSource?: string | null;
+  autoDecisionReason?: string | null;
+  restrictedAtMs?: number | null;
+  appealStatus?: 'none' | 'pending' | 'approved' | 'rejected' | string;
+  activeAppealId?: string | null;
+  copyrightExemptionGranted?: boolean;
+  copyrightExemptionSha256?: string | null;
+  copyrightExemptionNote?: string | null;
+}
+
+// --- Copyright Appeals ---
+export type CopyrightAppealStatus = 'pending' | 'approved' | 'rejected';
+
+export interface CopyrightAppeal {
+  appealId: string;
+  videoId: string;
+  authorId: string;
+  authorUsername?: string;
+  assetVersion: number;
+  reason: string;
+  evidenceNote?: string;
+  evidenceUrl?: string;
+  status: CopyrightAppealStatus;
+  decisionReason?: string | null;
+  exemptionNote?: string | null;
+  reviewedBy?: string | null;
+  reviewedByUid?: string | null;
+  reviewedAtMs?: number | null;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+// --- Moderation Audit Logs ---
+export interface ModerationAuditLog {
+  logId: string;
+  videoId: string;
+  appealId?: string | null;
+  assetVersion?: number;
+  action: string;
+  actorType: 'system_worker' | 'admin' | 'moderator' | 'creator' | string;
+  actorUid: string;
+  actorLabel: string;
+  previousStatus?: string | null;
+  newStatus?: string | null;
+  reason?: string | null;
+  details?: Record<string, unknown> | null;
+  createdAtMs: number;
 }
 
 // --- Report ---

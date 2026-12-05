@@ -1,0 +1,74 @@
+[
+  {
+    "test_id": "QA-RES-01_WORKER_STOPPED_BEFORE_JOB_AND_POLICY_BLOCK",
+    "group": "resilience_and_policy",
+    "expected": "queued, approve_while_pending=400, feed=absent, stream=403",
+    "actual": "jobStatus=queued, prematureApprove=400, stream=403",
+    "status": "PASS",
+    "elapsed_ms": 64.55,
+    "notes": ""
+  },
+  {
+    "test_id": "QA-RES-02_WORKER_CATCHES_QUEUED_AFTER_START",
+    "group": "resilience",
+    "expected": "completed on start, pending_review, conclusion=no_match_above_threshold",
+    "actual": "job=49d0729936f2f4d17073c1bcf6199bb4aa7304c330919738501f4fc5634061d4, analysis=completed, conclusion=no_match_above_threshold",
+    "status": "PASS",
+    "elapsed_ms": 9302.05,
+    "notes": ""
+  },
+  {
+    "test_id": "QA-RES-03_WORKER_STOP_MID_PROCESSING_RECLAIM",
+    "group": "resilience",
+    "expected": "expired lease reclaimed at attempt=2 by restarted worker, analysis=completed, isPublic=false",
+    "actual": "attempt=2, worker=qa-w-restarted, analysis=completed",
+    "status": "PASS",
+    "elapsed_ms": 4906.83,
+    "notes": ""
+  },
+  {
+    "test_id": "QA-RES-04_COORDINATOR_RESTART_PERSISTENCE",
+    "group": "resilience",
+    "expected": "public_videos & dynamic_protected_sources persist across server restart",
+    "actual": "inFeed=True, inDynamic=True",
+    "status": "PASS",
+    "elapsed_ms": 935.93,
+    "notes": ""
+  },
+  {
+    "test_id": "QA-RES-05_WORKER_RESTART_RELOADS_DYNAMIC_INDEX",
+    "group": "resilience",
+    "expected": "new worker instance catches B_watermark against protected A",
+    "actual": "cands=['qa_worker_stopped_before']",
+    "status": "PASS",
+    "elapsed_ms": 4808.24,
+    "notes": ""
+  },
+  {
+    "test_id": "QA-SEC-01_REVOKE_INVALIDATES_STALE_CANDIDATE_CACHE",
+    "group": "data_safety",
+    "expected": "revoked dynamic source omitted immediately from same worker instance",
+    "actual": "revokeCode=200, postRevokeCands=[]",
+    "status": "PASS",
+    "elapsed_ms": 5239.67,
+    "notes": ""
+  },
+  {
+    "test_id": "QA-RES-06_MODEL_UNAVAILABLE_SAFE_FAIL_AND_BLOCKED_APPROVE",
+    "group": "resilience_and_policy",
+    "expected": "MODEL_LOAD_FAILED, admin approve blocked=400, isPublic=false",
+    "actual": "errCode=MODEL_LOAD_FAILED, approveCode=400, isPublic=False",
+    "status": "PASS",
+    "elapsed_ms": 125.21,
+    "notes": ""
+  },
+  {
+    "test_id": "QA-SEC-02_NO_MOCK_COPYRIGHT_OR_AUTO_APPROVE",
+    "group": "data_safety",
+    "expected": "evaluateCopyrightRisk/mockAnalyzeVideo removed from UploadNotifier; no auto-approve in Moderation.tsx",
+    "actual": "clean=True",
+    "status": "PASS",
+    "elapsed_ms": 1.42,
+    "notes": ""
+  }
+]

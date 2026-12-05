@@ -1,4 +1,4 @@
-﻿rules_version = '2';
+rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -94,11 +94,98 @@ service cloud.firestore {
       allow delete: if isAdminOrModerator();
     }
 
-    // 3. Videos collection
+    // 3. Videos collection — strict moderation & copyright isolation
     match /videos/{videoId} {
-      allow read: if true;
-      allow create: if isSignedIn();
-      allow update, delete: if (isSignedIn() && resource.data.get('authorId', '') == request.auth.uid) || isAdminOrModerator();
+      allow read: if
+        (resource.data.moderationStatus == 'approved' && resource.data.get('isPublic', true) == true) ||
+        isOwner(resource.data.authorId) ||
+        isAdminOrModerator();
+
+      allow create: if isSignedIn() &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.videoId == videoId &&
+        request.resource.data.moderationStatus in ['pending', 'pending_review'] &&
+        request.resource.data.isPublic == false &&
+        request.resource.data.get('mediaState', 'pending_analysis') in ['uploaded', 'pending_analysis'] &&
+        request.resource.data.get('analysisStatus', 'queued') == 'queued' &&
+        request.resource.data.get('copyrightProtectionStatus', 'none') in ['none', 'pending_approval'] &&
+        request.resource.data.get('appealStatus', 'none') == 'none' &&
+        request.resource.data.get('activeAppealId', null) == null &&
+        request.resource.data.get('copyrightExemptionGranted', false) == false &&
+        !request.resource.data.keys().hasAny([
+          'activeJobId', 'analysisSummary', 'reviewedBy', 'reviewedByUid',
+          'reviewedAt', 'rejectedReason', 'reviewNote', 'sha256',
+          'aiFlagged', 'aiConfidence', 'aiReviewed',
+          'decisionSource', 'autoDecisionReason', 'restrictedAtMs',
+          'autoMatchedSourceVideoId', 'autoMatchedSourceAuthorId',
+          'autoMatchedSourceTitle', 'autoMatchedSha256',
+          'copyrightExemptionSha256', 'copyrightExemptionNote'
+        ]);
+
+      allow update: if
+        isAdminOrModerator() ||
+        (isOwner(resource.data.authorId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'description', 'hashtags', 'title', 'topic', 'isSponsored',
+            'crop', 'growthStage', 'region', 'relatedJournalId',
+            'allowDownload', 'allowDuet', 'journalId', 'location',
+            'taggedProductIds', 'updatedAtMs'
+          ]) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'moderationStatus', 'isPublic', 'copyrightProtectionStatus',
+            'copyrightProtectionRequested', 'isCopyrightProtected',
+            'activeJobId', 'analysisSummary', 'aiFlagged', 'aiConfidence',
+            'aiReviewed', 'reviewedBy', 'reviewedByUid', 'reviewedAt',
+            'rejectedReason', 'reviewNote', 'sha256', 'mediaState',
+            'analysisStatus', 'authorId', 'videoId', 'assetVersion',
+            'decisionSource', 'autoDecisionReason', 'restrictedAtMs',
+            'copyrightExemptionGranted', 'copyrightExemptionSha256',
+            'copyrightExemptionNote'
+          ])) ||
+        (isOwner(resource.data.authorId) &&
+          resource.data.moderationStatus in ['copyright_restricted', 'rejected'] &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'appealStatus', 'activeAppealId', 'updatedAtMs'
+          ]) &&
+          request.resource.data.appealStatus == 'pending' &&
+          request.resource.data.activeAppealId is string &&
+          request.resource.data.activeAppealId.size() > 0) ||
+        (isOwner(resource.data.authorId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'videoUri', 'sourceVideoUri', 'playbackUrl', 'thumbnailUrl', 'thumbnailUri',
+            'storageObject', 'mediaProvider', 'durationSeconds',
+            'assetVersion', 'replacedFromVersion',
+            'mediaState', 'analysisStatus', 'moderationStatus', 'isPublic',
+            'activeJobId', 'autoDecisionReason', 'restrictedAtMs', 'decisionSource',
+            'autoMatchedSourceVideoId', 'autoMatchedSourceAuthorId',
+            'autoMatchedSourceTitle', 'autoMatchedSha256',
+            'rejectedReason', 'reviewNote', 'appealStatus', 'activeAppealId',
+            'safeError', 'updatedAtMs'
+          ]) &&
+          request.resource.data.assetVersion is int &&
+          request.resource.data.assetVersion == resource.data.get('assetVersion', 1) + 1 &&
+          request.resource.data.videoUri is string &&
+          request.resource.data.videoUri.size() > 0 &&
+          request.resource.data.moderationStatus == 'pending_review' &&
+          request.resource.data.isPublic == false &&
+          request.resource.data.mediaState == 'pending_analysis' &&
+          request.resource.data.analysisStatus == 'queued' &&
+          request.resource.data.get('activeJobId', null) == null &&
+          request.resource.data.get('decisionSource', null) == null &&
+          request.resource.data.get('autoDecisionReason', null) == null &&
+          request.resource.data.get('restrictedAtMs', null) == null &&
+          request.resource.data.get('rejectedReason', '') in ['', null] &&
+          request.resource.data.get('reviewNote', '') in ['', null] &&
+          request.resource.data.get('appealStatus', 'none') in ['none', resource.data.get('appealStatus', 'none')] &&
+          request.resource.data.get('activeAppealId', null) in [null, resource.data.get('activeAppealId', null)]) ||
+        (isSignedIn() &&
+          resource.data.moderationStatus == 'approved' &&
+          resource.data.get('isPublic', true) == true &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'totalLikes', 'totalComments', 'watchCount'
+          ]));
+
+      allow delete: if isOwner(resource.data.authorId) || isAdminOrModerator();
     }
 
     match /public_profiles/{userId} {
@@ -124,7 +211,16 @@ service cloud.firestore {
 
       match /public_videos/{videoId} {
         allow read: if true;
-        allow write: if isOwner(userId) || isAdminOrModerator();
+        allow create: if isAdminOrModerator();
+        allow update: if isAdminOrModerator() ||
+          (isSignedIn() &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['watchCount'])) ||
+          (isOwner(userId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'description', 'hashtags', 'topic', 'isSponsored',
+              'crop', 'growthStage', 'region', 'relatedJournalId'
+            ]));
+        allow delete: if isAdminOrModerator() || isOwner(userId);
       }
     }
 
@@ -302,14 +398,30 @@ service cloud.firestore {
       allow create, delete: if isSignedIn();
     }
 
-    // 17. Video Summaries & Public Videos Cache
+    // 17. Video Summaries & Public Videos Cache (approved-only publication)
     match /video_summaries/{videoId} {
       allow read: if true;
-      allow write: if isSignedIn() || isAdminOrModerator();
+      allow create: if isAdminOrModerator();
+      allow update: if isAdminOrModerator() ||
+        (isSignedIn() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['watchCount'])) ||
+        (isSignedIn() &&
+          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'description', 'hashtags', 'topic', 'isSponsored',
+            'crop', 'growthStage', 'region', 'relatedJournalId'
+          ]));
+      allow delete: if isAdminOrModerator() ||
+        (isSignedIn() &&
+          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid);
     }
     match /public_videos/{videoId} {
       allow read: if true;
-      allow write: if isSignedIn() || isAdminOrModerator();
+      allow create: if isAdminOrModerator();
+      allow update: if isAdminOrModerator() ||
+        (isSignedIn() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['watchCount']));
+      allow delete: if isAdminOrModerator();
     }
 
     // 18. Watched Videos History
@@ -324,14 +436,94 @@ service cloud.firestore {
       allow write: if isSignedIn();
     }
 
-    // 20. Copyright Moderation Queue & Video Fingerprints
+    // 20. Copyright Analysis & Moderation (Server/Admin only)
+    match /analysis_requests/{requestId} {
+      allow read: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdminOrModerator());
+      allow create: if isSignedIn() &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.status == 'requested' &&
+        request.resource.data.videoId is string &&
+        request.resource.data.assetVersion is int &&
+        getAfter(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.authorId == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /analysis_jobs/{jobId} {
+      allow read: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdminOrModerator());
+      allow write: if false;
+    }
+    match /analysis_results/{jobId} {
+      allow read: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdminOrModerator());
+      allow write: if false;
+    }
     match /copyright_moderation_queue/{id} {
       allow read, write: if isAdminOrModerator();
-      allow create: if isSignedIn();
+    }
+    match /protected_sources/{videoId} {
+      allow read: if isAdminOrModerator() || (isSignedIn() && resource.data.authorId == request.auth.uid);
+      allow write: if isAdminOrModerator();
     }
     match /video_fingerprints/{id} {
-      allow read: if true;
-      allow write: if isSignedIn() || isAdminOrModerator();
+      allow read: if isAdminOrModerator() || (isSignedIn() && resource.data.get('authorId', '') == request.auth.uid);
+      allow write: if false;
+    }
+
+    // 21. Copyright Appeals & Immutable Moderation Audit Logs (WP3/WP4)
+    match /copyright_appeals/{appealId} {
+      allow read: if isSignedIn() && (
+        resource.data.authorId == request.auth.uid || isAdminOrModerator()
+      );
+      allow create: if isSignedIn() &&
+        request.resource.data.appealId == appealId &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.videoId is string &&
+        request.resource.data.videoId.size() > 0 &&
+        get(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.authorId == request.auth.uid &&
+        get(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.moderationStatus in ['copyright_restricted', 'rejected'] &&
+        request.resource.data.assetVersion is int &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() > 0 &&
+        request.resource.data.reason.size() <= 2000 &&
+        request.resource.data.get('evidenceNote', '') is string &&
+        request.resource.data.get('evidenceNote', '').size() <= 2000 &&
+        request.resource.data.get('evidenceUrl', '') is string &&
+        request.resource.data.get('evidenceUrl', '').size() <= 2048 &&
+        request.resource.data.get('reviewedBy', null) == null &&
+        request.resource.data.get('reviewedByUid', null) == null &&
+        request.resource.data.get('reviewedAtMs', null) == null &&
+        request.resource.data.get('decisionReason', null) == null;
+      allow update: if isAdminOrModerator() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'decisionReason', 'exemptionNote',
+          'reviewedBy', 'reviewedByUid', 'reviewedAtMs', 'updatedAtMs'
+        ]) &&
+        request.resource.data.status in ['pending', 'approved', 'rejected'] &&
+        (request.resource.data.status == 'pending' || (
+          request.resource.data.reviewedByUid == request.auth.uid &&
+          request.resource.data.decisionReason is string &&
+          request.resource.data.decisionReason.size() > 0
+        ));
+      allow delete: if false;
+    }
+
+    match /moderation_audit_logs/{logId} {
+      allow read: if isAdminOrModerator() || (
+        isSignedIn() && resource.data.get('actorUid', '') == request.auth.uid
+      );
+      allow create: if (
+        isAdminOrModerator() &&
+        request.resource.data.actorUid == request.auth.uid &&
+        request.resource.data.videoId is string &&
+        request.resource.data.action is string
+      ) || (
+        isSignedIn() &&
+        request.resource.data.actorType == 'creator' &&
+        request.resource.data.actorUid == request.auth.uid &&
+        request.resource.data.action in ['APPEAL_SUBMITTED', 'VIDEO_REPLACED'] &&
+        request.resource.data.videoId is string &&
+        getAfter(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.authorId == request.auth.uid
+      );
+      allow update, delete: if false;
     }
   }
 }

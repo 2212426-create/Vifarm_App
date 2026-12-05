@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopHeader } from './components/layout/TopHeader';
 import { Dashboard } from './pages/Dashboard';
@@ -11,12 +11,19 @@ import { Settings } from './pages/Settings';
 import { Ads } from './pages/Ads';
 import { LoginPage } from './pages/LoginPage';
 import { useAuth } from './components/auth-provider';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Server } from 'lucide-react';
+import { COORDINATOR_BASE_URL } from './lib/copyrightCoordinator';
 
 export default function App() {
-  const [currentTab, setCurrentTab] = useState('dashboard');
+  const { user, authMode, loading } = useAuth();
+  const [currentTab, setCurrentTab] = useState('moderation');
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { user, loading } = useAuth();
+
+  useEffect(() => {
+    if (authMode === 'local_demo') {
+      setCurrentTab('moderation');
+    }
+  }, [authMode]);
 
   if (loading) {
     return (
@@ -67,6 +74,17 @@ export default function App() {
 
       <div className="flex-1 flex flex-col md:ml-[280px] w-full min-h-screen">
         <TopHeader onMenuClick={() => setMobileOpen(true)} />
+
+        {authMode === 'local_demo' && (
+          <div className="mx-6 mt-4 px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-label text-amber-700 dark:text-amber-300">
+              <Server className="w-4 h-4 shrink-0" />
+              <span>
+                <strong>LOCAL DEMO MODE:</strong> Nguồn trạng thái duy nhất là HTTP Coordinator (<code>{COORDINATOR_BASE_URL}</code>). Không ghi vào Firebase production.
+              </span>
+            </div>
+          </div>
+        )}
 
         <main className="flex-1 p-6 max-w-[1440px] mx-auto w-full">
           {renderContent()}

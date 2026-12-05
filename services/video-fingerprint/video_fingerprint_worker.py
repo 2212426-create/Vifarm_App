@@ -1,115 +1,200 @@
+"""ViFarm Video Fingerprint & Copyright Moderation Worker CLI (VF-AI-003-R1)."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any
+
 import cv2
 import numpy as np
-import hashlib
-import os
 
-def get_video_duration(video_path):
-    """Lấy thời lượng video bằng OpenCV"""
-    cap = cv2.VideoCapture(video_path)
+from config import (
+    DEFAULT_DATASET_DIR,
+    DEFAULT_FIREBASE_PROJECT_ID,
+    DEFAULT_FIREBASE_STORAGE_BUCKET,
+    DEFAULT_MODEL_DIR,
+    DEFAULT_RUNTIME_DIR,
+)
+from firebase_adapter import FirebaseCopyrightAdapter
+from firebase_worker import FirebaseCopyrightWorker
+from gallery_indexer import build_gallery_index
+from pipeline import LockedDinov2Loader, extract_features, sha256_file
+from server import run_server
+from store import CoordinatorStore
+from worker import CopyrightWorker
+
+
+def get_video_duration(video_path: str | Path) -> float:
+    """Get video duration in seconds via OpenCV (fail-closed -> 0.0 on unreadable file)."""
+    cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
-        return 0
-    fps = cap.get(cv2.CAP_PROP_FPS)
-    frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    duration = frame_count / fps if fps > 0 else 0
-    cap.release()
-    return duration
-
-def extract_keyframes(video_path, num_frames=5):
-    """
-    Trích xuất N keyframes tại các mốc % thời gian cố định 
-    để tạo fingerprint chống lại việc cắt xén nhẹ.
-    (Ví dụ: 10%, 30%, 50%, 70%, 90%)
-    """
-    cap = cv2.VideoCapture(video_path)
-    if not cap.isOpened():
-        raise Exception(f"Không thể mở video {video_path}")
-        
-    frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    
-    # Tính toán các vị trí frame cần lấy
-    percentages = [0.1, 0.3, 0.5, 0.7, 0.9]
-    frame_indices = [int(frame_count * p) for p in percentages]
-    
-    keyframes = []
-    
-    for idx in frame_indices:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
-        ret, frame = cap.read()
-        if ret:
-            keyframes.append(frame)
-        else:
-            # Fallback nếu video bị lỗi frames cuối
-            keyframes.append(np.zeros((32, 32, 3), dtype=np.uint8))
-            
-    cap.release()
-    return keyframes
-
-def compute_phash(image, hash_size=8):
-    """
-    Tự cài đặt thuật toán Perceptual Hash (pHash) dựa trên DCT.
-    - Resize ảnh về 32x32
-    - Chuyển sang ảnh xám
-    - Tính ma trận DCT (Discrete Cosine Transform)
-    - Lấy vùng tần số thấp 8x8 (loại bỏ chi tiết nhiễu)
-    - So sánh với giá trị trung vị
-    """
-    # Resize và chuyển sang ảnh xám (Grayscale)
-    img_resized = cv2.resize(image, (32, 32), interpolation=cv2.INTER_AREA)
-    gray = cv2.cvtColor(img_resized, cv2.COLOR_BGR2GRAY)
-    
-    # Tính DCT (Sử dụng float32 theo yêu cầu của OpenCV DCT)
-    dct = cv2.dct(np.float32(gray))
-    
-    # Lấy vùng tần số thấp (top-left 8x8)
-    dctlowfreq = dct[0:hash_size, 0:hash_size]
-    
-    # Lấy giá trị trung vị (loại bỏ phần tử đầu tiên dctlowfreq[0,0] thường rất lớn vì nó đại diện cho độ sáng trung bình)
-    med = np.median(dctlowfreq[1:])
-    
-    # Tạo chuỗi hash
-    hash_matrix = dctlowfreq > med
-    
-    # Chuyển ma trận True/False thành chuỗi Hex 64-bit
-    hash_bits = hash_matrix.flatten()
-    hash_hex = ""
-    for i in range(0, len(hash_bits), 4):
-        # Lấy 4 bit mỗi lần để tạo 1 ký tự hex
-        bit_val = 0
-        for j in range(4):
-            if i+j < len(hash_bits) and hash_bits[i+j]:
-                bit_val += (1 << (3 - j))
-        hash_hex += hex(bit_val)[2:]
-        
-    return hash_hex
-
-def generate_video_dna(video_path):
-    """
-    Tạo Video DNA tổng hợp cho một video file.
-    Trả về Dict cấu trúc giống Firestore Schema đã thiết kế.
-    """
+        return 0.0
     try:
-        duration = get_video_duration(video_path)
-        keyframes = extract_keyframes(video_path, num_frames=5)
-        
-        hashes = [compute_phash(frame) for frame in keyframes]
-        
-        # Sinh audio hash giả lập (Thực tế sẽ dùng thư viện Librosa hoặc Chromaprint)
-        # Ở đây mock bằng SHA-256 của file size để minh họa
-        file_size = os.path.getsize(video_path)
-        audio_mock_hash = hashlib.sha256(str(file_size).encode()).hexdigest()[:32]
-        
-        return {
-            "duration_seconds": round(duration, 2),
-            "keyframes_phash": hashes,
-            "audio_signature_hash": audio_mock_hash
-        }
-    except Exception as e:
-        print(f"Lỗi khi tạo DNA: {e}")
-        return None
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        return (frame_count / fps) if fps > 0 and frame_count > 0 else 0.0
+    finally:
+        cap.release()
+
+
+def extract_keyframes(video_path: str | Path, num_frames: int = 5) -> list[np.ndarray]:
+    """Legacy compatible helper returning real decoded frames without blank fallback."""
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        raise ValueError(f"Cannot open video {video_path}")
+    try:
+        frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        if frame_count <= 0:
+            raise ValueError(f"Video has no decodable frames: {video_path}")
+        percentages = np.linspace(0.1, 0.9, num=max(1, num_frames))
+        frames: list[np.ndarray] = []
+        for p in percentages:
+            idx = min(int(frame_count * float(p)), frame_count - 1)
+            cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                raise ValueError(f"Frame decode failed at index {idx}: {video_path}")
+            frames.append(frame)
+        return frames
+    finally:
+        cap.release()
+
+
+def compute_phash(image: np.ndarray, hash_size: int = 8) -> str:
+    """Compute locked phash-dct63-v2 (63 meaningful AC DCT bits packed into hex)."""
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    small = cv2.resize(gray, (32, 32), interpolation=cv2.INTER_AREA).astype(np.float32)
+    coeff = cv2.dct(small)[:hash_size, :hash_size].reshape(-1)[1:]
+    return np.packbits(coeff > np.median(coeff)).tobytes().hex()
+
+
+def generate_video_dna(video_path: str | Path) -> dict[str, Any] | None:
+    """Extract real locked SHA-256 + pHash + DINOv2 metadata (no mock audio hash)."""
+    loader = LockedDinov2Loader()
+    extracted = extract_features(video_path, loader)
+    return {
+        "pipeline_version": extracted["pipeline_version"],
+        "sha256": extracted["sha256"],
+        "duration_seconds": round(extracted["media"]["durationSeconds"], 4),
+        "sample_fps": extracted["media"]["sampleFps"],
+        "sampled_frame_count": extracted["media"]["sampledFrameCount"],
+        "keyframes_phash": extracted["phash"]["hashes"],
+        "mirrored_phash": extracted["phash"]["mirrored_hashes"],
+        "dinov2_revision": extracted["dinov2"]["revision"],
+        "dinov2_weights_sha256": extracted["dinov2"]["weights_sha256"],
+        "dinov2_shape": list(extracted["dinov2"]["embeddings"].shape),
+        "audio_fingerprint_supported": False,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="ViFarm Copyright Worker & Coordinator Service")
+    parser.add_argument("--runtime-dir", default=str(DEFAULT_RUNTIME_DIR))
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_idx = sub.add_parser("index-gallery", help="Import Dataset v1.0 Gallery ZIP and build idempotent index")
+    p_idx.add_argument("--dataset-dir", default=str(DEFAULT_DATASET_DIR))
+    p_idx.add_argument("--model-dir", default=str(DEFAULT_MODEL_DIR))
+
+    p_srv = sub.add_parser("serve", help="Run HTTP Coordinator & Admin API")
+    p_srv.add_argument("--host", default="127.0.0.1")
+    p_srv.add_argument("--port", type=int, default=8010)
+
+    p_wrk = sub.add_parser("worker", help="Run real CPU copyright worker")
+    p_wrk.add_argument("--once", action="store_true", help="Process available jobs once and exit")
+    p_wrk.add_argument("--model-dir", default=str(DEFAULT_MODEL_DIR))
+    p_wrk.add_argument("--worker-id", default=None)
+
+    p_dna = sub.add_parser("inspect-video", help="Inspect locked features for a single MP4 file")
+    p_dna.add_argument("video")
+
+    sub.add_parser("reset-demo", help="Reset demo tables/storage while preserving 100 Gallery sources and test users")
+
+    p_fb_doc = sub.add_parser("firebase-doctor", help="Verify Firebase project, ADC/credentials, weights & gallery readiness")
+    p_fb_doc.add_argument("--project-id", default=DEFAULT_FIREBASE_PROJECT_ID)
+    p_fb_doc.add_argument("--storage-bucket", default=DEFAULT_FIREBASE_STORAGE_BUCKET)
+    p_fb_doc.add_argument("--credentials", default=None)
+    p_fb_doc.add_argument("--model-dir", default=str(DEFAULT_MODEL_DIR))
+
+    p_fb_wrk = sub.add_parser("firebase-worker", help="Run real CPU copyright worker connected to Firebase")
+    p_fb_wrk.add_argument("--once", action="store_true", help="Reconcile and process available Firebase jobs once and exit")
+    p_fb_wrk.add_argument("--project-id", default=DEFAULT_FIREBASE_PROJECT_ID)
+    p_fb_wrk.add_argument("--storage-bucket", default=DEFAULT_FIREBASE_STORAGE_BUCKET)
+    p_fb_wrk.add_argument("--credentials", default=None)
+    p_fb_wrk.add_argument("--model-dir", default=str(DEFAULT_MODEL_DIR))
+    p_fb_wrk.add_argument("--worker-id", default=None)
+    p_fb_wrk.add_argument("--poll-interval", type=float, default=2.0)
+
+    args = parser.parse_args()
+    if args.cmd == "index-gallery":
+        rep = build_gallery_index(
+            dataset_dir=Path(args.dataset_dir),
+            runtime_dir=Path(args.runtime_dir),
+            model_dir=Path(args.model_dir),
+        )
+        print(json.dumps(rep, ensure_ascii=False, indent=2))
+    elif args.cmd == "serve":
+        run_server(runtime_dir=args.runtime_dir, host=args.host, port=args.port)
+    elif args.cmd == "worker":
+        store = CoordinatorStore(args.runtime_dir)
+        worker = CopyrightWorker(store, worker_id=args.worker_id, model_dir=args.model_dir)
+        worker.preload_model()
+        if args.once:
+            count = 0
+            while True:
+                out = worker.process_one()
+                if out is None:
+                    break
+                count += 1
+                print(json.dumps({"jobId": out["jobId"], "videoId": out.get("videoId"), "status": out.get("conclusion", "failed")}, ensure_ascii=False))
+            print(f"Processed {count} job(s).")
+        else:
+            worker.run_daemon()
+    elif args.cmd == "inspect-video":
+        print(json.dumps(generate_video_dna(args.video), ensure_ascii=False, indent=2))
+    elif args.cmd == "reset-demo":
+        store = CoordinatorStore(args.runtime_dir)
+        print(json.dumps(store.reset_demo_state(), ensure_ascii=False, indent=2))
+    elif args.cmd == "firebase-doctor":
+        adapter = FirebaseCopyrightAdapter(
+            project_id=args.project_id,
+            storage_bucket=args.storage_bucket,
+            credentials_path=args.credentials,
+            runtime_dir=args.runtime_dir,
+        )
+        worker = FirebaseCopyrightWorker(adapter, model_dir=args.model_dir)
+        health = worker.preload_all()
+        worker.write_status("ready", health=health)
+        print(json.dumps(health, ensure_ascii=False, indent=2))
+    elif args.cmd == "firebase-worker":
+        adapter = FirebaseCopyrightAdapter(
+            project_id=args.project_id,
+            storage_bucket=args.storage_bucket,
+            credentials_path=args.credentials,
+            runtime_dir=args.runtime_dir,
+        )
+        worker = FirebaseCopyrightWorker(
+            adapter,
+            worker_id=args.worker_id,
+            model_dir=args.model_dir,
+        )
+        if args.once:
+            health = worker.preload_all()
+            worker.write_status("ready", health=health)
+            adapter.reconcile_missing_jobs()
+            count = 0
+            while True:
+                out = worker.process_one()
+                if out is None:
+                    break
+                count += 1
+                print(json.dumps({"jobId": out["jobId"], "videoId": out.get("videoId"), "status": out.get("conclusion", "failed")}, ensure_ascii=False))
+            worker.write_status("stopped", health=health)
+            print(f"Processed {count} Firebase job(s).")
+        else:
+            worker.run_daemon(poll_interval=args.poll_interval)
+
 
 if __name__ == "__main__":
-    print("🚀 Khởi chạy Video Fingerprint Worker (Người 2)")
-    print("Đang chờ video đầu vào...")
-    # Mô phỏng test (cần 1 file video thực tế để chạy)
-    # dna = generate_video_dna("sample_video.mp4")
-    # print(f"🧬 Kết quả Video DNA: {dna}")
+    main()

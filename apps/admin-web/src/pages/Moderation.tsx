@@ -1,603 +1,1133 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../components/auth-provider';
-import { Play, AlertTriangle, Flag, Trash2, Check, RefreshCw, X, BrainCircuit, Loader2, Sparkles, ShieldAlert, CheckCircle2, XCircle, Clock } from 'lucide-react';
+import {
+  AlertTriangle,
+  Trash2,
+  Check,
+  RefreshCw,
+  ShieldAlert,
+  CheckCircle2,
+  Shield,
+  Info,
+  Eye,
+  ShieldOff,
+  Lock,
+  Scale,
+  ExternalLink,
+  Clock,
+} from 'lucide-react';
 import { clsx } from 'clsx';
-import { db, collection, onSnapshot, doc, updateDoc, addDoc, Timestamp } from '../lib/firebase';
-import { moderateVideoContent } from '../lib/gemini';
-import { formatTimeAgo } from '../lib/utils';
-import type { Video } from '../types';
-import type { AIModerationResult } from '../lib/gemini';
+import { db, collection, onSnapshot, hasFirebaseConfig } from '../lib/firebase';
+import {
+  buildMediaPreviewUrl,
+  decideModeration,
+  fetchCoordinatorHealth,
+  fetchModerationQueue,
+  fetchProtectedSources,
+  revokeProtectedSource,
+  type CoordinatorHealth,
+  type CopyrightCandidate,
+  type CopyrightModerationItem,
+  type DynamicProtectedSource,
+} from '../lib/copyrightCoordinator';
+import {
+  activateFirebaseProtection,
+  approveCopyrightAppeal,
+  approveFirebaseVideo,
+  holdFirebaseVideoPending,
+  mapFirebaseAppeals,
+  mapFirebaseModerationAuditLogs,
+  mapFirebaseProtectedSources,
+  mapFirebaseRecordsToQueueItems,
+  rejectCopyrightAppeal,
+  rejectFirebaseVideo,
+  revokeFirebaseProtection,
+} from '../lib/firebaseModeration';
+import { ModerationInspectorModal } from '../components/ModerationInspectorModal';
+import type { CopyrightAppeal, CopyrightAppealStatus, ModerationAuditLog } from '../types';
 
-type TabFilter = 'pending' | 'approved' | 'rejected';
+type TabFilter =
+  | 'pending'
+  | 'copyright_restricted'
+  | 'copyright_appeals'
+  | 'approved'
+  | 'rejected'
+  | 'protected';
+
+function formatDateTime(ms?: number | string | null): string {
+  if (!ms) return '—';
+  const parsed = typeof ms === 'number' ? ms : Date.parse(ms);
+  if (!Number.isFinite(parsed) || parsed <= 0) return String(ms);
+  return new Date(parsed).toLocaleString('vi-VN');
+}
+
+function isSafeHttpUrl(url?: string | null): boolean {
+  if (!url) return false;
+  return /^https?:\/\//i.test(url.trim());
+}
 
 export function Moderation() {
-  const { user } = useAuth();
-  const adminName = user?.email || 'admin_unknown';
+  const { user, authMode, localToken } = useAuth();
+  const isViewer = user?.role === 'viewer';
+  const isLocalDemo = authMode === 'local_demo' && Boolean(localToken);
+  const isFirebaseStaff =
+    authMode === 'firebase' && Boolean(user) && (user?.role === 'admin' || user?.role === 'moderator');
 
-  const [videos, setVideos] = useState<Video[]>([]);
-  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabFilter>('pending');
+  const [appealStatusFilter, setAppealStatusFilter] = useState<'all' | CopyrightAppealStatus>('all');
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Local Demo Coordinator states
+  const [health, setHealth] = useState<CoordinatorHealth | null>(null);
+  const [localQueueItems, setLocalQueueItems] = useState<CopyrightModerationItem[]>([]);
+  const [localProtectedSources, setLocalProtectedSources] = useState<DynamicProtectedSource[]>([]);
+
+  // Firebase Production states
+  const [fbRawVideos, setFbRawVideos] = useState<Array<{ id: string; data: Record<string, any> }>>([]);
+  const [fbQueueMap, setFbQueueMap] = useState<Record<string, Record<string, any>>>({});
+  const [fbRawProtected, setFbRawProtected] = useState<Array<{ id: string; data: Record<string, any> }>>([]);
+  const [fbRawAppeals, setFbRawAppeals] = useState<Array<{ id: string; data: Record<string, any> }>>([]);
+  const [fbRawAuditLogs, setFbRawAuditLogs] = useState<Array<{ id: string; data: Record<string, any> }>>([]);
+
+  // Shared Inspector / Modal states
+  const [inspectVideoId, setInspectVideoId] = useState<string | null>(null);
+  const [inspectFallbackItem, setInspectFallbackItem] = useState<CopyrightModerationItem | null>(null);
+  const [inspectInitialAppeal, setInspectInitialAppeal] = useState<CopyrightAppeal | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
-  const [playingVideo, setPlayingVideo] = useState<Video | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
 
-  // AI states
-  const [scanningId, setScanningId] = useState<string | null>(null);
-  const [scanningAll, setScanningAll] = useState(false);
-  const [aiResults, setAiResults] = useState<Map<string, AIModerationResult>>(new Map());
-  const autoScanningIdsRef = useRef<Set<string>>(new Set());
-
-  // Shared AI moderation helper — eliminates triplicate code
-  const moderateAndUpdate = useCallback(async (video: Video): Promise<AIModerationResult | null> => {
+  const loadLocalData = useCallback(async () => {
+    if (!isLocalDemo || !localToken) return;
     try {
-      const result = await moderateVideoContent(video.description, video.username);
-      setAiResults((prev) => new Map(prev).set(video.videoId, result));
-
-      const updatePayload: Record<string, unknown> = {
-        aiFlagged: result.isViolation,
-        aiConfidence: result.confidence,
-        aiReviewed: true,
-      };
-
-      if (!result.isViolation) {
-        updatePayload.moderationStatus = 'approved';
-        updatePayload.reviewedBy = 'AI_AUTO';
-      }
-
-      await updateDoc(doc(db, 'videos', video.videoId), updatePayload);
-
-      if (!result.isViolation) {
-        await addDoc(collection(db, 'audit_logs'), {
-          adminId: 'AI_AUTO',
-          action: 'AUTO_APPROVE_VIDEO',
-          targetId: video.videoId,
-          details: {
-            confidence: result.confidence,
-            reason: result.reason || 'AI đánh giá nội dung an toàn',
-          },
-          createdAt: Timestamp.now(),
-        });
-      }
-      return result;
-    } catch (err) {
-      console.error('AI moderation error for', video.videoId, err);
-      return null;
-    }
-  }, []);
-
-  useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'videos'), (snapshot) => {
-      const videosData: Video[] = [];
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        videosData.push({
-          videoId: docSnap.id,
-          videoUri: data.videoUri || '',
-          authorId: data.authorId || '',
-          username: data.username || 'Ẩn danh',
-          description: data.description || '',
-          timestamp: data.timestamp || 0,
-          totalLikes: data.totalLikes || 0,
-          totalComments: data.totalComments || 0,
-          watchCount: data.watchCount || 0,
-          moderationStatus: data.moderationStatus || 'approved',
-          aiFlagged: data.aiFlagged || false,
-          aiConfidence: data.aiConfidence || 0,
-          aiReviewed: data.aiReviewed || false,
-          rejectedReason: data.rejectedReason || '',
-          reviewedBy: data.reviewedBy || '',
-        });
-      });
-      videosData.sort((a, b) => b.timestamp - a.timestamp);
-      setVideos(videosData);
+      setErrorMsg(null);
+      const [h, items, prot] = await Promise.all([
+        fetchCoordinatorHealth(),
+        fetchModerationQueue(localToken),
+        fetchProtectedSources(localToken),
+      ]);
+      setHealth(h);
+      setLocalQueueItems(items);
+      setLocalProtectedSources(prot);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Không kết nối được Copyright Coordinator');
+    } finally {
       setLoading(false);
-    });
+    }
+  }, [isLocalDemo, localToken]);
 
-    return () => unsubscribe();
-  }, []);
-
-  // Auto-scan pending unreviewed videos (uses ref to avoid infinite loop)
   useEffect(() => {
-    const pendingUnreviewedVideos = videos.filter(
-      (video) => video.moderationStatus === 'pending' && !video.aiReviewed && !autoScanningIdsRef.current.has(video.videoId),
+    if (isLocalDemo) {
+      void loadLocalData();
+      const timer = setInterval(() => void loadLocalData(), 6000);
+      return () => clearInterval(timer);
+    }
+    if (!hasFirebaseConfig) {
+      setLoading(false);
+      setErrorMsg('Chưa cấu hình Firebase (.env).');
+      return;
+    }
+
+    setLoading(true);
+    setErrorMsg(null);
+
+    const unsubVideos = onSnapshot(
+      collection(db, 'videos'),
+      (snap) => {
+        setFbRawVideos(snap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, any> })));
+        setLoading(false);
+      },
+      (err) => {
+        setErrorMsg(`Lỗi tải danh sách videos từ Firestore: ${err.message}`);
+        setLoading(false);
+      },
     );
 
-    if (pendingUnreviewedVideos.length === 0) return;
+    const unsubQueue = onSnapshot(
+      collection(db, 'copyright_moderation_queue'),
+      (snap) => {
+        const map: Record<string, Record<string, any>> = {};
+        snap.docs.forEach((d) => {
+          const data = d.data() as Record<string, any>;
+          const vid = String(data.videoId || data.suspect_video_id || d.id);
+          map[vid] = data;
+        });
+        setFbQueueMap(map);
+      },
+      () => {},
+    );
 
-    // Mark as scanning in ref (not state) to avoid re-trigger
-    pendingUnreviewedVideos.forEach((video) => autoScanningIdsRef.current.add(video.videoId));
+    const unsubProtected = onSnapshot(
+      collection(db, 'protected_sources'),
+      (snap) => {
+        setFbRawProtected(snap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, any> })));
+      },
+      () => {},
+    );
 
-    const runAutoModeration = async () => {
-      for (const video of pendingUnreviewedVideos) {
-        await moderateAndUpdate(video);
-        autoScanningIdsRef.current.delete(video.videoId);
-      }
+    const unsubAppeals = onSnapshot(
+      collection(db, 'copyright_appeals'),
+      (snap) => {
+        setFbRawAppeals(snap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, any> })));
+      },
+      () => {},
+    );
+
+    const unsubAuditLogs = onSnapshot(
+      collection(db, 'moderation_audit_logs'),
+      (snap) => {
+        setFbRawAuditLogs(snap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, any> })));
+      },
+      () => {},
+    );
+
+    return () => {
+      unsubVideos();
+      unsubQueue();
+      unsubProtected();
+      unsubAppeals();
+      unsubAuditLogs();
     };
+  }, [isLocalDemo, loadLocalData]);
 
-    void runAutoModeration();
-  }, [videos, moderateAndUpdate]);
+  const fbProtectedMap = useMemo(() => {
+    const map: Record<string, Record<string, any>> = {};
+    for (const p of fbRawProtected) {
+      const vid = String(p.data.videoId || p.id);
+      map[vid] = p.data;
+    }
+    return map;
+  }, [fbRawProtected]);
 
-  const handleApprove = async (videoId: string) => {
+  const queueItems = useMemo(() => {
+    if (isLocalDemo) return localQueueItems;
+    return mapFirebaseRecordsToQueueItems(fbRawVideos, fbQueueMap, fbProtectedMap);
+  }, [isLocalDemo, localQueueItems, fbRawVideos, fbQueueMap, fbProtectedMap]);
+
+  const protectedSources = useMemo(() => {
+    if (isLocalDemo) return localProtectedSources;
+    return mapFirebaseProtectedSources(fbRawProtected);
+  }, [isLocalDemo, localProtectedSources, fbRawProtected]);
+
+  const protectedSourcesMap = useMemo(() => {
+    const map: Record<string, DynamicProtectedSource> = {};
+    for (const p of protectedSources) {
+      map[p.source_video_id] = p;
+    }
+    return map;
+  }, [protectedSources]);
+
+  const appeals = useMemo(() => {
+    if (isLocalDemo) return [] as CopyrightAppeal[];
+    return mapFirebaseAppeals(fbRawAppeals);
+  }, [isLocalDemo, fbRawAppeals]);
+
+  const auditLogs = useMemo(() => {
+    if (isLocalDemo) return [] as ModerationAuditLog[];
+    return mapFirebaseModerationAuditLogs(fbRawAuditLogs);
+  }, [isLocalDemo, fbRawAuditLogs]);
+
+  const queueByVideoId = useMemo(() => {
+    const map: Record<string, CopyrightModerationItem> = {};
+    for (const item of queueItems) {
+      map[item.video_id] = item;
+    }
+    return map;
+  }, [queueItems]);
+
+  const appealsByVideoId = useMemo(() => {
+    const map: Record<string, CopyrightAppeal[]> = {};
+    for (const ap of appeals) {
+      if (!map[ap.videoId]) map[ap.videoId] = [];
+      map[ap.videoId].push(ap);
+    }
+    return map;
+  }, [appeals]);
+
+  const auditLogsByVideoId = useMemo(() => {
+    const map: Record<string, ModerationAuditLog[]> = {};
+    for (const log of auditLogs) {
+      if (!map[log.videoId]) map[log.videoId] = [];
+      map[log.videoId].push(log);
+    }
+    return map;
+  }, [auditLogs]);
+
+  const resolveMediaUrl = (rawUrl?: string | null) => {
+    if (!rawUrl) return '';
+    return isLocalDemo ? buildMediaPreviewUrl(rawUrl, localToken) : rawUrl;
+  };
+
+  // --- Human-in-the-loop Decisions ---
+  const handleApprove = async (item: CopyrightModerationItem, registerProt?: boolean) => {
+    if (isViewer || !user) return;
+    const shouldProtect = registerProt ?? Boolean(item.copyright_protection_requested);
+    setActionBusy(true);
     try {
-      await updateDoc(doc(db, 'videos', videoId), {
-        moderationStatus: 'approved',
-        reviewedBy: adminName,
-      });
-      await addDoc(collection(db, 'audit_logs'), {
-        adminId: adminName,
-        action: 'APPROVE_VIDEO',
-        targetId: videoId,
-        details: {},
-        createdAt: Timestamp.now(),
-      });
-    } catch (err) {
-      console.error('Error approving video:', err);
-      alert('Lỗi khi duyệt video!');
+      if (isLocalDemo && localToken) {
+        await decideModeration(localToken, item.video_id, {
+          decision: 'approved',
+          note: 'Kiểm duyệt viên xác nhận thủ công qua Admin Web',
+          registerProtection: shouldProtect,
+        });
+        await loadLocalData();
+      } else {
+        await approveFirebaseVideo(item, user, shouldProtect);
+      }
+      setInspectVideoId(null);
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi duyệt video!');
+    } finally {
+      setActionBusy(false);
     }
   };
 
-  const handleReject = async (videoId: string, reason?: string) => {
+  const handleReject = async (item: CopyrightModerationItem, reason?: string) => {
+    if (isViewer || !user) return;
+    const finalReason =
+      (reason || rejectReason || '').trim() ||
+      'Không đạt điều kiện kiểm duyệt / nghi ngờ trùng lặp chưa xác minh quyền sử dụng';
+    setActionBusy(true);
     try {
-      const finalReason = reason || rejectReason || 'Vi phạm tiêu chuẩn cộng đồng';
-      await updateDoc(doc(db, 'videos', videoId), {
-        moderationStatus: 'rejected',
-        rejectedReason: finalReason,
-        reviewedBy: adminName,
-      });
-      await addDoc(collection(db, 'audit_logs'), {
-        adminId: adminName,
-        action: 'REJECT_VIDEO',
-        targetId: videoId,
-        details: { reason: finalReason },
-        createdAt: Timestamp.now(),
-      });
+      if (isLocalDemo && localToken) {
+        await decideModeration(localToken, item.video_id, {
+          decision: 'rejected',
+          note: finalReason,
+        });
+        await loadLocalData();
+      } else {
+        await rejectFirebaseVideo(item, user, finalReason);
+      }
       setRejectingId(null);
       setRejectReason('');
-    } catch (err) {
-      console.error('Error rejecting video:', err);
-      alert('Lỗi khi từ chối video!');
+      setInspectVideoId(null);
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi từ chối video!');
+    } finally {
+      setActionBusy(false);
     }
   };
 
-  // --- AI Moderation ---
-  const handleAIScan = async (video: Video) => {
-    setScanningId(video.videoId);
-    await moderateAndUpdate(video);
-    setScanningId(null);
-  };
-
-  const handleAIScanAll = async () => {
-    const pendingVideos = videos.filter((v) => v.moderationStatus === 'pending');
-    if (pendingVideos.length === 0) return;
-
-    setScanningAll(true);
-    for (const video of pendingVideos) {
-      await moderateAndUpdate(video);
-      // Delay to avoid rate limiting
-      await new Promise((r) => setTimeout(r, 800));
+  const handleHoldPending = async (item: CopyrightModerationItem) => {
+    if (isViewer || !user) return;
+    if (isLocalDemo) {
+      setInspectVideoId(null);
+      return;
     }
-    setScanningAll(false);
+    setActionBusy(true);
+    try {
+      await holdFirebaseVideoPending(item, user, 'Giữ video ở trạng thái chờ xem xét');
+      setInspectVideoId(null);
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi cập nhật trạng thái chờ');
+    } finally {
+      setActionBusy(false);
+    }
   };
 
-  const normStatus = (s?: string) => (s || 'pending').trim().toLowerCase();
-  const filteredVideos = videos.filter((v) => normStatus(v.moderationStatus) === activeTab);
-  const pendingCount = videos.filter((v) => normStatus(v.moderationStatus) === 'pending').length;
-  const approvedCount = videos.filter((v) => normStatus(v.moderationStatus) === 'approved').length;
-  const rejectedCount = videos.filter((v) => normStatus(v.moderationStatus) === 'rejected').length;
+  const handleActivateProtection = async (item: CopyrightModerationItem) => {
+    if (isViewer || !user || isLocalDemo) return;
+    setActionBusy(true);
+    try {
+      await activateFirebaseProtection(item, user);
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi kích hoạt bảo vệ bản quyền');
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
+  const handleRevokeProtection = async (videoId: string) => {
+    if (isViewer || !user) return;
+    if (!window.confirm(`Thu hồi bảo vệ bản quyền động cho video ${videoId}?`)) return;
+    setActionBusy(true);
+    try {
+      if (isLocalDemo && localToken) {
+        await revokeProtectedSource(localToken, videoId, 'Thu hồi bởi Admin Web');
+        await loadLocalData();
+      } else {
+        await revokeFirebaseProtection(videoId, user, 'Thu hồi bởi Admin Web');
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Lỗi khi thu hồi bảo vệ');
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
+  const handleApproveAppeal = async (params: {
+    appeal: CopyrightAppeal;
+    reason: string;
+    criteriaConfirmed: boolean;
+    grantExemption: boolean;
+    exemptionNote: string;
+    registerProtection: boolean;
+  }) => {
+    if (!user || !isFirebaseStaff) {
+      throw new Error('Chỉ Admin/Moderator xác thực qua Firebase Auth mới được duyệt khiếu nại.');
+    }
+    setActionBusy(true);
+    try {
+      await approveCopyrightAppeal({
+        ...params,
+        item: queueByVideoId[params.appeal.videoId] || null,
+        actor: user,
+      });
+      setInspectVideoId(null);
+      setInspectInitialAppeal(null);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleRejectAppeal = async (params: { appeal: CopyrightAppeal; reason: string }) => {
+    if (!user || !isFirebaseStaff) {
+      throw new Error('Chỉ Admin/Moderator xác thực qua Firebase Auth mới được từ chối khiếu nại.');
+    }
+    setActionBusy(true);
+    try {
+      await rejectCopyrightAppeal({
+        ...params,
+        item: queueByVideoId[params.appeal.videoId] || null,
+        actor: user,
+      });
+      setInspectVideoId(null);
+      setInspectInitialAppeal(null);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const pendingItems = queueItems.filter((i) => i.status === 'pending');
+  const restrictedItems = queueItems.filter((i) => i.status === 'copyright_restricted');
+  const approvedItems = queueItems.filter((i) => i.status === 'approved');
+  const rejectedItems = queueItems.filter((i) => i.status === 'rejected');
+  const activeProtected = protectedSources.filter((p) => p.status === 'active');
+  const pendingAppealsCount = appeals.filter((a) => a.status === 'pending').length;
+
+  const filteredAppeals = useMemo(() => {
+    if (appealStatusFilter === 'all') return appeals;
+    return appeals.filter((a) => a.status === appealStatusFilter);
+  }, [appeals, appealStatusFilter]);
+
+  const visibleItems =
+    activeTab === 'pending'
+      ? pendingItems
+      : activeTab === 'copyright_restricted'
+        ? restrictedItems
+        : activeTab === 'approved'
+          ? approvedItems
+          : rejectedItems;
+
+  const isPhashOnly = (c: CopyrightCandidate) =>
+    c.matchedBy.length === 1 && c.matchedBy[0] === 'phash';
+
+  const openInspector = (item: CopyrightModerationItem, appeal: CopyrightAppeal | null = null) => {
+    setInspectFallbackItem(item);
+    setInspectVideoId(item.video_id);
+    setInspectInitialAppeal(appeal);
+  };
+
+  const openInspectorFromAppeal = (appeal: CopyrightAppeal) => {
+    const linked = queueByVideoId[appeal.videoId];
+    if (linked) {
+      openInspector(linked, appeal);
+      return;
+    }
+    const fallback: CopyrightModerationItem = {
+      queue_id: appeal.videoId,
+      video_id: appeal.videoId,
+      job_id: '',
+      asset_version: appeal.assetVersion,
+      analysis_generation: 1,
+      author_id: appeal.authorId,
+      author_display_name: appeal.authorUsername || appeal.authorId,
+      title: appeal.videoId,
+      media_state: 'validated',
+      moderation_status: 'copyright_restricted',
+      is_public: false,
+      copyright_protection_requested: false,
+      copyright_protection_status: 'none',
+      conclusion: 'similarity_candidates_found',
+      review_signal: 'candidate_only',
+      candidate_count: 0,
+      top_candidate_id: null,
+      highest_method: 'exact',
+      status: 'copyright_restricted',
+      created_at: new Date(appeal.createdAtMs).toISOString(),
+      updated_at: new Date(appeal.updatedAtMs).toISOString(),
+      previewUrl: '',
+      appeal_status: appeal.status,
+      active_appeal_id: appeal.appealId,
+      candidates: [],
+      limitations: [
+        'whole_query_affine_80pct',
+        'min_3_sampled_frames',
+        'short_insert_not_supported',
+        'no_audio',
+        'not_ownership_proof',
+      ],
+    };
+    openInspector(fallback, appeal);
+  };
+
+  const inspectItem = inspectVideoId ? queueByVideoId[inspectVideoId] || inspectFallbackItem : null;
 
   return (
     <div className="space-y-6">
-      {/* Page Header & Tabs */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      {/* Header & Tabs */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h2 className="font-headline text-3xl font-bold text-on-surface mb-2">Kiểm duyệt Video</h2>
-          <p className="font-body text-base text-on-surface-variant max-w-2xl">
-            Quản lý và duyệt video. Tích hợp <strong className="text-primary">Gemini AI</strong> kiểm duyệt tự động.
+          <h2 className="font-headline text-3xl font-bold text-on-surface mb-1">
+            Kiểm duyệt Bản quyền Video
+          </h2>
+          <p className="font-body text-sm text-on-surface-variant max-w-3xl">
+            Human-in-the-loop với <strong className="text-primary">SHA-256 + pHash + DINOv2 ViT-S/14</strong>.
+            Chỉ tự động tạm khóa công khai (<code>copyright_restricted</code>) khi trùng khớp byte SHA-256 với nguồn bảo vệ; mọi khiếu nại và duyệt công khai do Admin/Moderator quyết định.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          {/* AI Scan All Button */}
-          {activeTab === 'pending' && pendingCount > 0 && (
+
+        <div className="flex flex-wrap items-center gap-2">
+          {isLocalDemo && (
             <button
-              onClick={handleAIScanAll}
-              disabled={scanningAll}
-              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-primary/90 to-secondary/90 text-on-primary rounded-lg font-label text-sm font-bold shadow-lg shadow-primary/20 hover:shadow-xl transition-all disabled:opacity-50"
+              onClick={() => void loadLocalData()}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-outline-variant/20 bg-surface-low hover:bg-surface-high text-xs font-label text-on-surface"
             >
-              {scanningAll ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <BrainCircuit className="w-4 h-4" />
-              )}
-              {scanningAll ? `Đang quét...` : `AI Quét tất cả (${pendingCount})`}
+              <RefreshCw className="w-3.5 h-3.5" /> Làm mới
             </button>
           )}
-
-          <div className="flex bg-surface-low rounded-lg p-1 border border-outline-variant/20 inline-flex">
-            <button
-              onClick={() => setActiveTab('pending')}
-              className={clsx("px-4 py-2 rounded-md font-label text-sm transition-all", activeTab === 'pending' ? "bg-surface-highest text-on-surface shadow-sm font-bold" : "text-on-surface-variant hover:text-on-surface hover:bg-surface-high")}
-            >
-              Chờ duyệt ({pendingCount})
-            </button>
-            <button
-              onClick={() => setActiveTab('approved')}
-              className={clsx("px-4 py-2 rounded-md font-label text-sm transition-all", activeTab === 'approved' ? "bg-surface-highest text-on-surface shadow-sm font-bold" : "text-on-surface-variant hover:text-on-surface hover:bg-surface-high")}
-            >
-              Đã duyệt ({approvedCount})
-            </button>
-            <button
-              onClick={() => setActiveTab('rejected')}
-              className={clsx("px-4 py-2 rounded-md font-label text-sm transition-all", activeTab === 'rejected' ? "bg-surface-highest text-on-surface shadow-sm font-bold" : "text-on-surface-variant hover:text-on-surface hover:bg-surface-high")}
-            >
-              Đã gỡ bỏ ({rejectedCount})
-            </button>
+          <div className="flex flex-wrap bg-surface-low rounded-lg p-1 border border-outline-variant/20 gap-0.5">
+            {(
+              [
+                ['pending', `Chờ duyệt (${pendingItems.length})`],
+                ['copyright_restricted', `Tạm khóa bản quyền (${restrictedItems.length})`],
+                ['copyright_appeals', `Khiếu nại (${pendingAppealsCount})`],
+                ['approved', `Đã duyệt (${approvedItems.length})`],
+                ['rejected', `Đã từ chối (${rejectedItems.length})`],
+                ['protected', `Kho bảo vệ động (${activeProtected.length})`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => setActiveTab(key)}
+                className={clsx(
+                  'px-3 py-1.5 rounded-md font-label text-xs transition-all',
+                  activeTab === key
+                    ? 'bg-surface-highest text-on-surface shadow-sm font-bold'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-high',
+                )}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
 
-      {/* Loading / Empty */}
+      {/* Pipeline / Mode Provenance Strip */}
+      <div className="p-3.5 rounded-xl bg-surface-low border border-outline-variant/20 flex flex-wrap items-center gap-4 text-xs font-label text-on-surface-variant">
+        <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold">
+          <CheckCircle2 className="w-4 h-4" />
+          {isLocalDemo ? 'Local Coordinator Online' : 'Firebase Realtime Connected (mytiktokclone-f9789)'}
+        </span>
+        <span>
+          Pipeline: <code className="text-on-surface">{health?.pipelineVersion || 'vf-hybrid-union-1fps-v1'}</code>
+        </span>
+        <span>
+          Gallery khóa: <code className="text-on-surface">{health?.activeIndexVersion || 'vf-gallery-v1.0-521bfa20896f'}</code>
+        </span>
+        <span>
+          Kho bảo vệ động: <code className="text-on-surface">{health?.dynamicIndexVersion || 'vf-protected-dynamic-v1'}</code>
+        </span>
+        <span>
+          Ngưỡng: pHash ≥ {(health?.thresholds.phash ?? 0.6825396825396827).toFixed(4)} · DINOv2 ≥{' '}
+          {(health?.thresholds.dinov2 ?? 0.7462902665138245).toFixed(4)}
+        </span>
+      </div>
+
+      {errorMsg && (
+        <div className="p-4 rounded-xl bg-error/10 border border-error/30 text-error text-sm font-label">
+          {errorMsg}
+        </div>
+      )}
+
       {loading ? (
         <div className="flex items-center justify-center py-20">
-          <RefreshCw className="w-8 h-8 animate-spin text-primary" />
-          <span className="ml-3 text-on-surface-variant font-label">Đang tải video từ Firestore...</span>
+          <RefreshCw className="w-7 h-7 animate-spin text-primary" />
+          <span className="ml-3 font-label text-sm text-on-surface-variant">
+            Đang đồng bộ hàng đợi kiểm duyệt từ Firebase...
+          </span>
         </div>
-      ) : filteredVideos.length === 0 ? (
-        <div className="text-center py-20 text-on-surface-variant">
-          <p className="text-lg font-headline mb-2">Không có video nào</p>
-          <p className="font-label text-sm">
-            {activeTab === 'pending' ? 'Tất cả video đã được xử lý.' :
-              activeTab === 'approved' ? 'Chưa có video nào được duyệt.' :
-                'Chưa có video nào bị từ chối.'}
-          </p>
-        </div>
-      ) : (
-        /* Video Grid */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-          {filteredVideos.map((video) => {
-            const aiResult = aiResults.get(video.videoId);
-            const isScanning = scanningId === video.videoId;
+      ) : activeTab === 'copyright_appeals' ? (
+        <div className="space-y-4">
+          {isLocalDemo && (
+            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs font-label text-amber-700 dark:text-amber-300">
+              Chế độ Local Demo (?demo=1) không kết nối Firestore <code>copyright_appeals</code>. Vui lòng đăng nhập Firebase Auth (Admin/Moderator) để xử lý khiếu nại thực tế.
+            </div>
+          )}
 
-            return (
-              <div key={video.videoId} className={clsx(
-                "glass-panel glass-panel-hover rounded-xl overflow-hidden flex flex-col transition-all duration-300",
-                (video.aiFlagged || aiResult?.isViolation) && "border-error/30"
-              )}>
-                {/* Thumbnail / Video Preview */}
-                <div
-                  className="relative w-full aspect-[9/16] bg-surface-highest group cursor-pointer overflow-hidden"
-                  onClick={() => setPlayingVideo(video)}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  ['all', `Tất cả (${appeals.length})`],
+                  ['pending', `Chờ xử lý (${appeals.filter((a) => a.status === 'pending').length})`],
+                  ['approved', `Đã chấp nhận (${appeals.filter((a) => a.status === 'approved').length})`],
+                  ['rejected', `Đã từ chối (${appeals.filter((a) => a.status === 'rejected').length})`],
+                ] as const
+              ).map(([statusKey, text]) => (
+                <button
+                  key={statusKey}
+                  onClick={() => setAppealStatusFilter(statusKey)}
+                  className={clsx(
+                    'px-3 py-1.5 rounded-lg text-xs font-label border transition-all',
+                    appealStatusFilter === statusKey
+                      ? 'bg-primary/15 text-primary border-primary font-bold'
+                      : 'bg-surface-low text-on-surface-variant border-outline-variant/20 hover:bg-surface-high',
+                  )}
                 >
-                  {video.videoUri ? (
-                    <video
-                      src={video.videoUri}
-                      className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-all duration-300"
-                      muted
-                      preload="metadata"
-                      onMouseEnter={(e) => {
-                        const v = e.target as HTMLVideoElement;
-                        v.play().catch(() => { });
-                        // Auto-pause after 3 seconds to save resources
-                        const timeoutId = setTimeout(() => { v.pause(); }, 3000);
-                        (v as any)._hoverTimeout = timeoutId;
-                      }}
-                      onMouseLeave={(e) => {
-                        const v = e.target as HTMLVideoElement;
-                        if ((v as any)._hoverTimeout) {
-                          clearTimeout((v as any)._hoverTimeout);
-                          (v as any)._hoverTimeout = null;
-                        }
-                        v.pause();
-                        v.currentTime = 0;
-                      }}
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-surface-high">
-                      <Play className="w-12 h-12 text-on-surface-variant/30" />
-                    </div>
-                  )}
+                  {text}
+                </button>
+              ))}
+            </div>
+            {!isFirebaseStaff && !isLocalDemo && (
+              <span className="text-xs font-label text-amber-600 dark:text-amber-300">
+                Chỉ Admin / Moderator đăng nhập Firebase Auth mới có quyền chấp nhận hoặc từ chối khiếu nại.
+              </span>
+            )}
+          </div>
 
-                  {/* Play Overlay */}
-                  <div className="absolute inset-0 flex items-center justify-center bg-background/20 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <div className="w-12 h-12 rounded-full bg-background/60 backdrop-blur flex items-center justify-center border border-on-surface/20">
-                      <Play className="w-6 h-6 text-on-surface fill-current" />
-                    </div>
-                  </div>
-
-                  {/* Badges */}
-                  <div className="absolute top-3 left-3 right-3 flex justify-between items-start">
-                    {video.aiFlagged || aiResult?.isViolation ? (
-                      <div className="backdrop-blur px-2.5 py-1 rounded flex items-center gap-1 font-label text-xs border bg-rose-500/25 text-rose-600 dark:text-rose-400 border-rose-500/30 font-bold shadow-sm">
-                        <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
-                        AI: {aiResult?.confidence || video.aiConfidence}% Vi phạm
-                      </div>
-                    ) : aiResult && !aiResult.isViolation ? (
-                      <div className="backdrop-blur px-2.5 py-1 rounded flex items-center gap-1 font-label text-xs border bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-bold shadow-sm">
-                        <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
-                        AI: An toàn
-                      </div>
-                    ) : (
-                      <>
-                        {activeTab === 'approved' ? (
-                          <div className="backdrop-blur px-2.5 py-1 rounded flex items-center gap-1 font-label text-xs border bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-bold shadow-sm">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                            Đã duyệt
-                          </div>
-                        ) : activeTab === 'rejected' ? (
-                          <div className="backdrop-blur px-2.5 py-1 rounded flex items-center gap-1 font-label text-xs border bg-rose-500/25 text-rose-600 dark:text-rose-400 border-rose-500/30 font-bold shadow-sm">
-                            <XCircle className="w-3.5 h-3.5 text-rose-500" />
-                            Đã gỡ bỏ
-                          </div>
-                        ) : (
-                          <div className="backdrop-blur px-2.5 py-1 rounded flex items-center gap-1 font-label text-xs border bg-amber-500/25 text-amber-600 dark:text-amber-400 border-amber-500/30 font-bold shadow-sm">
-                            <Clock className="w-3.5 h-3.5 text-amber-500" />
-                            Chờ duyệt
-                          </div>
-                        )}
-                      </>
+          {filteredAppeals.length === 0 ? (
+            <div className="text-center py-20 text-on-surface-variant bg-surface-low rounded-xl border border-outline-variant/20">
+              <Scale className="w-8 h-8 mx-auto mb-2 opacity-40" />
+              <p className="text-lg font-headline mb-1">Chưa có khiếu nại nào trong mục này</p>
+              <p className="font-label text-xs">
+                Khi người dùng gửi khiếu nại từ ứng dụng di động (<code>copyright_appeals</code>), yêu cầu sẽ hiển thị tại đây.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              {filteredAppeals.map((appeal) => {
+                const linkedVideo = queueByVideoId[appeal.videoId];
+                const videoHistoryCount = (appealsByVideoId[appeal.videoId] || []).length;
+                return (
+                  <div
+                    key={appeal.appealId}
+                    className={clsx(
+                      'p-4 rounded-xl bg-surface-low border space-y-3',
+                      appeal.status === 'pending'
+                        ? 'border-amber-500/40'
+                        : appeal.status === 'approved'
+                          ? 'border-emerald-500/30'
+                          : 'border-error/30',
                     )}
-                    <div className="bg-surface/80 backdrop-blur text-on-surface px-2 py-0.5 rounded font-label text-[10px]">
-                      ❤ {video.totalLikes} · 👁 {video.watchCount}
-                    </div>
-                  </div>
-
-                  {/* Rejection badge */}
-                  {video.moderationStatus === 'rejected' && (
-                    <div className="absolute bottom-3 left-3 right-3">
-                      <div className="bg-error/90 backdrop-blur text-on-error px-3 py-1.5 rounded font-label text-xs">
-                        Lý do: {video.rejectedReason || 'Không rõ'}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-headline font-bold text-on-surface text-base truncate">
+                            {linkedVideo?.title || appeal.videoId}
+                          </h3>
+                          <span className="px-2 py-0.5 rounded bg-surface-high text-[11px] font-mono text-on-surface">
+                            v{appeal.assetVersion}
+                          </span>
+                        </div>
+                        <p className="font-label text-xs text-on-surface-variant mt-0.5">
+                          Tác giả: <strong className="text-on-surface">{appeal.authorUsername || appeal.authorId}</strong>{' '}
+                          · Video: <code>{appeal.videoId}</code> · {videoHistoryCount} khiếu nại
+                        </p>
                       </div>
-                    </div>
-                  )}
-                </div>
 
-                {/* Content */}
-                <div className="p-4 flex-1 flex flex-col bg-surface-low/50">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-sm shrink-0">
-                      {video.username.charAt(0).toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-label text-sm text-on-surface truncate">@{video.username}</p>
-                      <p className="text-[10px] text-on-surface-variant truncate">{formatTimeAgo(video.timestamp)}</p>
-                    </div>
-                  </div>
-                  <p className="font-body text-sm text-on-surface-variant line-clamp-2 mb-3 flex-1">
-                    {video.description || 'Không có mô tả'}
-                  </p>
-
-                  {/* AI Result Card */}
-                  {aiResult && (
-                    <div className={clsx(
-                      "p-3 rounded-lg mb-3 border text-xs font-label shadow-sm transition-all duration-300",
-                      aiResult.isViolation
-                        ? "bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400"
-                        : "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
-                    )}>
-                      <div className="flex items-center gap-1.5 mb-1.5 font-bold text-sm">
-                        {aiResult.isViolation ? <ShieldAlert className="w-4 h-4 text-rose-500" /> : <Sparkles className="w-4 h-4 text-emerald-500" />}
-                        <span>{aiResult.isViolation ? `Vi phạm: ${aiResult.category}` : 'Nội dung an toàn'}</span>
-                        <span className={clsx(
-                          "ml-auto px-2 py-0.5 rounded text-[10px] font-extrabold",
-                          aiResult.isViolation
-                            ? "bg-rose-500/20 text-rose-700 dark:text-rose-300"
-                            : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
-                        )}>
-                          {aiResult.confidence}%
+                      <div className="flex flex-col items-end gap-1">
+                        <span
+                          className={clsx(
+                            'px-2.5 py-0.5 rounded-full text-[11px] font-label font-bold',
+                            appeal.status === 'pending'
+                              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30'
+                              : appeal.status === 'approved'
+                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30'
+                                : 'bg-error/15 text-error border border-error/30',
+                          )}
+                        >
+                          {appeal.status === 'pending'
+                            ? 'Chờ Admin xử lý'
+                            : appeal.status === 'approved'
+                              ? 'Đã chấp nhận'
+                              : 'Đã từ chối'}
+                        </span>
+                        <span className="font-label text-[11px] text-on-surface-variant inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {formatDateTime(appeal.createdAtMs)}
                         </span>
                       </div>
-                      <p className="line-clamp-2 mt-1 text-xs opacity-90 font-medium leading-relaxed">
-                        {aiResult.reason}
-                      </p>
                     </div>
-                  )}
 
-                  {/* Actions for PENDING */}
-                  {activeTab === 'pending' && (
-                    <div className="space-y-2 mt-auto">
-                      {/* AI Scan button */}
-                      <button
-                        onClick={() => handleAIScan(video)}
-                        disabled={isScanning || scanningAll}
-                        className="w-full py-2 rounded border border-primary/30 text-primary hover:bg-primary/10 font-label text-sm flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
-                      >
-                        {isScanning ? <Loader2 className="w-4 h-4 animate-spin" /> : <BrainCircuit className="w-4 h-4" />}
-                        {isScanning ? 'Đang phân tích...' : 'AI Kiểm duyệt'}
-                      </button>
-
-                      {rejectingId === video.videoId ? (
-                        <div className="space-y-2">
-                          <input
-                            type="text"
-                            placeholder="Lý do từ chối..."
-                            value={rejectReason}
-                            onChange={(e) => setRejectReason(e.target.value)}
-                            className="w-full bg-surface border border-outline-variant/20 text-on-surface font-label text-sm p-2 rounded outline-none focus:border-error"
-                          />
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              onClick={() => handleReject(video.videoId)}
-                              className="py-2 rounded bg-error text-on-error hover:bg-error/90 font-label text-sm font-bold transition-colors"
-                            >
-                              Xác nhận gỡ
-                            </button>
-                            <button
-                              onClick={() => { setRejectingId(null); setRejectReason(''); }}
-                              className="py-2 rounded border border-outline-variant text-on-surface hover:bg-surface-high font-label text-sm transition-colors"
-                            >
-                              Hủy
-                            </button>
-                          </div>
+                    <div className="p-2.5 rounded-lg bg-surface border border-outline-variant/20 text-xs font-label space-y-1.5">
+                      <div>
+                        <span className="text-on-surface-variant">Nội dung khiếu nại:</span>{' '}
+                        <span className="text-on-surface">{appeal.reason}</span>
+                      </div>
+                      {appeal.evidenceNote && (
+                        <div>
+                          <span className="text-on-surface-variant">Bằng chứng quyền sử dụng:</span>{' '}
+                          <span className="text-on-surface">{appeal.evidenceNote}</span>
                         </div>
-                      ) : (
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            onClick={() => setRejectingId(video.videoId)}
-                            className="py-2 rounded border border-error text-error hover:bg-error/10 font-label text-sm flex items-center justify-center gap-1.5 transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" /> Gỡ bỏ
-                          </button>
-                          <button
-                            onClick={() => handleApprove(video.videoId)}
-                            className="py-2 rounded bg-secondary/20 text-secondary border border-secondary/30 hover:bg-secondary/30 font-label text-sm flex items-center justify-center gap-1.5 transition-colors"
-                          >
-                            <Check className="w-4 h-4" /> Duyệt
-                          </button>
+                      )}
+                      {appeal.evidenceUrl && (
+                        <div className="break-all">
+                          <span className="text-on-surface-variant">URL bằng chứng:</span>{' '}
+                          {isSafeHttpUrl(appeal.evidenceUrl) ? (
+                            <a
+                              href={appeal.evidenceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-primary hover:underline"
+                            >
+                              {appeal.evidenceUrl} <ExternalLink className="w-3 h-3" />
+                            </a>
+                          ) : (
+                            <span className="text-on-surface-variant">{appeal.evidenceUrl}</span>
+                          )}
                         </div>
                       )}
                     </div>
-                  )}
 
-                  {/* Actions for APPROVED - can now REJECT */}
-                  {activeTab === 'approved' && (
-                    <div className="mt-auto space-y-2">
-                      {rejectingId === video.videoId ? (
-                        <div className="space-y-2">
-                          <input
-                            type="text"
-                            placeholder="Lý do gỡ bỏ..."
-                            value={rejectReason}
-                            onChange={(e) => setRejectReason(e.target.value)}
-                            className="w-full bg-surface border border-outline-variant/20 text-on-surface font-label text-sm p-2 rounded outline-none focus:border-error"
-                          />
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              onClick={() => handleReject(video.videoId)}
-                              className="py-2 rounded bg-error text-on-error hover:bg-error/90 font-label text-sm font-bold transition-colors"
-                            >
-                              Xác nhận gỡ
-                            </button>
-                            <button
-                              onClick={() => { setRejectingId(null); setRejectReason(''); }}
-                              className="py-2 rounded border border-outline-variant text-on-surface hover:bg-surface-high font-label text-sm transition-colors"
-                            >
-                              Hủy
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <button
-                          onClick={() => setRejectingId(video.videoId)}
-                          className="w-full py-2 rounded border border-error/50 text-error hover:bg-error/10 font-label text-sm flex items-center justify-center gap-1.5 transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" /> Gỡ bỏ video
-                        </button>
-                      )}
-                    </div>
-                  )}
+                    {linkedVideo?.auto_decision_reason && (
+                      <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-500/20 text-[11px] font-label text-rose-700 dark:text-rose-200">
+                        Auto-Hold: {linkedVideo.auto_decision_reason}
+                        {linkedVideo.auto_matched_source_video_id && (
+                          <span> · Nguồn: <code>{linkedVideo.auto_matched_source_video_id}</code></span>
+                        )}
+                      </div>
+                    )}
 
-                  {/* Actions for REJECTED - can restore */}
-                  {activeTab === 'rejected' && (
-                    <div className="mt-auto flex items-center gap-2">
-                      <span className="status-badge badge-rejected">
-                        <X className="w-3.5 h-3.5" />
-                        Đã gỡ bỏ
+                    {appeal.decisionReason && (
+                      <div className="p-2 rounded-lg bg-surface-high/60 text-[11px] font-label text-on-surface-variant">
+                        Kết luận ({appeal.reviewedBy || 'admin'}):{' '}
+                        <strong className="text-on-surface">{appeal.decisionReason}</strong>
+                        {appeal.exemptionNote && (
+                          <span className="ml-2 text-emerald-600 dark:text-emerald-300">
+                            · Miễn trừ: {appeal.exemptionNote}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[11px] font-mono text-on-surface-variant">
+                        ID: {appeal.appealId}
                       </span>
                       <button
-                        onClick={() => handleApprove(video.videoId)}
-                        className="text-xs font-label text-primary hover:underline"
+                        onClick={() => openInspectorFromAppeal(appeal)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-label font-bold hover:opacity-90"
                       >
-                        Khôi phục
+                        <Eye className="w-3.5 h-3.5" />
+                        {appeal.status === 'pending' ? 'Đối chiếu & Xử lý khiếu nại' : 'Xem chi tiết & Nhật ký'}
                       </button>
                     </div>
-                  )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : activeTab === 'protected' ? (
+        <div className="bg-surface-low border border-outline-variant/20 rounded-xl overflow-hidden">
+          <div className="p-4 border-b border-outline-variant/10 flex items-center justify-between">
+            <div>
+              <h3 className="font-headline font-bold text-on-surface">
+                Danh sách Video thành viên được bảo vệ bản quyền (<code>vf-protected-dynamic-v1</code>)
+              </h3>
+              <p className="text-xs font-label text-on-surface-variant mt-0.5">
+                Tách biệt hoàn toàn với Gallery benchmark v1.0 (100 nguồn). Chỉ kích hoạt sau khi Admin xác nhận.
+              </p>
+            </div>
+          </div>
+          {protectedSources.length === 0 ? (
+            <div className="p-10 text-center text-sm font-label text-on-surface-variant">
+              Chưa có video thành viên nào đăng ký vào kho bảo vệ động.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs font-label">
+                <thead className="bg-surface-high/60 text-on-surface-variant uppercase">
+                  <tr>
+                    <th className="px-4 py-3">Video ID</th>
+                    <th className="px-4 py-3">Tác giả</th>
+                    <th className="px-4 py-3">Tiêu đề</th>
+                    <th className="px-4 py-3">Frames / Thời lượng</th>
+                    <th className="px-4 py-3">SHA-256</th>
+                    <th className="px-4 py-3">Trạng thái</th>
+                    <th className="px-4 py-3">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-outline-variant/10">
+                  {protectedSources.map((src) => (
+                    <tr key={src.source_video_id + '_' + src.source_asset_version} className="hover:bg-surface-high/30">
+                      <td className="px-4 py-3 font-mono text-on-surface">{src.source_video_id}</td>
+                      <td className="px-4 py-3 text-on-surface">{src.author_name}</td>
+                      <td className="px-4 py-3 text-on-surface max-w-[220px] truncate">{src.title}</td>
+                      <td className="px-4 py-3">
+                        {src.sampled_frame_count}f · {src.duration_seconds.toFixed(1)}s
+                      </td>
+                      <td className="px-4 py-3 font-mono">
+                        {src.source_sha256 ? `${src.source_sha256.slice(0, 14)}…` : 'đang đồng bộ'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={clsx(
+                            'px-2 py-0.5 rounded-full text-[11px] font-bold',
+                            src.status === 'active'
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                              : 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
+                          )}
+                        >
+                          {src.status === 'active' ? 'Đang bảo vệ' : src.status === 'stale_asset_replaced' ? 'Cũ (đã thay asset)' : 'Đã thu hồi'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        {src.status === 'active' && !isViewer && (
+                          <button
+                            onClick={() => void handleRevokeProtection(src.source_video_id)}
+                            disabled={actionBusy}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-error/40 text-error hover:bg-error/10"
+                          >
+                            <ShieldOff className="w-3.5 h-3.5" /> Thu hồi bảo vệ
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : visibleItems.length === 0 ? (
+        <div className="text-center py-20 text-on-surface-variant bg-surface-low rounded-xl border border-outline-variant/20">
+          <p className="text-lg font-headline mb-1">Không có video nào trong mục này</p>
+          <p className="font-label text-xs">Hàng đợi sẽ tự động cập nhật khi có video mới hoặc Worker xử lý xong.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+          {visibleItems.map((item) => {
+            const hasMatches = item.candidates.length > 0;
+            const isUnavailable = item.conclusion === 'analysis_unavailable' || Boolean(item.error);
+            const isRestricted = item.status === 'copyright_restricted';
+            const isWaitingWorker =
+              item.analysisStatus === 'queued' || item.analysisStatus === 'processing' || item.analysisStatus === 'retrying';
+            const videoAppeals = appealsByVideoId[item.video_id] || [];
+            const pendingAppeal = videoAppeals.find((a) => a.status === 'pending') || null;
+            const matchedProt = item.auto_matched_source_video_id
+              ? protectedSourcesMap[item.auto_matched_source_video_id]
+              : undefined;
+
+            return (
+              <div
+                key={item.video_id}
+                className={clsx(
+                  'bg-surface-low rounded-xl border overflow-hidden flex flex-col',
+                  isRestricted
+                    ? 'border-rose-500/50'
+                    : hasMatches
+                      ? 'border-amber-500/40'
+                      : isUnavailable
+                        ? 'border-error/40'
+                        : 'border-outline-variant/20',
+                )}
+              >
+                <div className="p-4 flex gap-4">
+                  {/* Video Preview */}
+                  <div className="w-36 aspect-[9/16] bg-black rounded-lg overflow-hidden shrink-0 relative">
+                    <video
+                      src={resolveMediaUrl(item.previewUrl)}
+                      className="w-full h-full object-cover"
+                      controls
+                      muted
+                      preload="metadata"
+                    />
+                  </div>
+
+                  {/* Metadata + Candidates / Auto-Hold Summary */}
+                  <div className="flex-1 min-w-0 space-y-2.5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="font-headline font-bold text-on-surface text-base truncate">
+                          {item.title || item.video_id}
+                        </h3>
+                        <p className="font-label text-xs text-on-surface-variant">
+                          Người đăng: <strong className="text-on-surface">{item.author_display_name || item.author_id}</strong> · ID:{' '}
+                          <code>{item.video_id}</code> (v{item.asset_version}.{item.analysis_generation})
+                        </p>
+                        <p className="font-label text-[11px] text-on-surface-variant">
+                          Phân tích: <strong>{item.analysisStatus || 'queued'}</strong>
+                          {item.analyzedAt ? ` · ${formatDateTime(item.analyzedAt)}` : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col items-end gap-1">
+                        {isRestricted ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-label font-bold bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30">
+                            <Lock className="w-3.5 h-3.5" /> Tạm khóa bản quyền
+                          </span>
+                        ) : hasMatches ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-label font-bold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30">
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                            {item.candidates.length} ứng viên tương đồng
+                          </span>
+                        ) : isUnavailable ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-label font-bold bg-error/15 text-error border border-error/30">
+                            <ShieldAlert className="w-3.5 h-3.5" /> Lỗi phân tích
+                          </span>
+                        ) : isWaitingWorker ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-label font-bold bg-blue-500/15 text-blue-500 border border-blue-500/30">
+                            <RefreshCw className="w-3 h-3 animate-spin" /> Đang chờ/chạy Worker
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-label font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Chưa thấy trùng trong kho
+                          </span>
+                        )}
+
+                        {pendingAppeal && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-label font-bold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30">
+                            <Scale className="w-3 h-3" /> Có khiếu nại chờ xử lý
+                          </span>
+                        )}
+
+                        {Boolean(item.copyright_protection_requested) && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-label bg-primary/15 text-primary border border-primary/30">
+                            <Shield className="w-3 h-3" /> Bảo vệ bản quyền ({item.copyright_protection_status})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {item.description && (
+                      <p className="font-body text-xs text-on-surface-variant line-clamp-2">{item.description}</p>
+                    )}
+
+                    {/* Auto-Hold Evidence Summary */}
+                    {(isRestricted || item.auto_decision_reason) && (
+                      <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs font-label space-y-1">
+                        <div className="font-bold text-rose-700 dark:text-rose-200">
+                          {item.auto_decision_reason || 'Tạm khóa tự động do khớp chính xác SHA-256'}
+                        </div>
+                        <div className="text-[11px] text-on-surface-variant flex flex-wrap gap-x-3 gap-y-0.5">
+                          <span>Khóa lúc: {formatDateTime(item.restricted_at_ms || item.restricted_at)}</span>
+                          <span>Nguồn: {item.decision_source || 'backend_auto_hold'}</span>
+                          {(item.auto_matched_source_video_id || matchedProt) && (
+                            <span>
+                              Đối chiếu: <code>{item.auto_matched_source_video_id}</code> (
+                              {item.auto_matched_source_title || matchedProt?.title || 'protected'})
+                            </span>
+                          )}
+                        </div>
+                        {(item.sha256 || item.auto_matched_sha256) && (
+                          <div className="font-mono text-[10px] text-on-surface-variant truncate">
+                            SHA-256: {item.sha256 || item.auto_matched_sha256}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* AssetVersion & URL comparison indicator */}
+                    <div className="text-[11px] font-label text-on-surface-variant flex flex-wrap gap-2">
+                      <span>
+                        URL: <code>{item.playback_url ? 'playbackUrl + videoUri' : 'videoUri'}</code>
+                      </span>
+                      {item.copyright_exemption_granted && (
+                        <span className="text-emerald-600 dark:text-emerald-300 font-semibold">
+                          · Miễn trừ: {item.copyright_exemption_note || 'Đã cấp'}
+                        </span>
+                      )}
+                    </div>
+
+                    {item.review_note && (
+                      <div className="p-2 rounded-lg bg-surface border border-outline-variant/20 text-[11px] font-label text-on-surface-variant">
+                        Ghi chú/Lý do: <strong className="text-on-surface">{item.review_note}</strong>
+                      </div>
+                    )}
+
+                    {item.error && (
+                      <div className="p-2.5 rounded-lg bg-error/10 border border-error/30 text-xs font-label text-error">
+                        <strong>{item.error.code}:</strong> {item.error.safeMessage}
+                      </div>
+                    )}
+
+                    {/* Top candidate evidence rows */}
+                    {hasMatches ? (
+                      <div className="space-y-2">
+                        {item.candidates.slice(0, 3).map((cand) => (
+                          <div
+                            key={cand.sourceVideoId + '_' + cand.sourceAssetVersion}
+                            className="p-2.5 rounded-lg bg-surface border border-outline-variant/20 text-xs font-label space-y-1"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-bold text-on-surface">
+                                Nguồn: <code>{cand.sourceVideoId}</code>{' '}
+                                <span className="font-normal text-on-surface-variant">
+                                  ({cand.sourceTitle || cand.sourceLabel || 'source'})
+                                </span>
+                              </span>
+                              <span
+                                className={clsx(
+                                  'px-2 py-0.5 rounded text-[10px] font-bold',
+                                  cand.sourceKind === 'dynamic_protected'
+                                    ? 'bg-primary/15 text-primary'
+                                    : 'bg-surface-highest text-on-surface-variant',
+                                )}
+                              >
+                                {cand.sourceKind === 'dynamic_protected' ? 'Video thành viên bảo vệ' : 'Gallery v1.0'}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-3 text-[11px]">
+                              <span>
+                                SHA-256: <strong>{cand.scores.exact.toFixed(3)}</strong>
+                              </span>
+                              <span>
+                                pHash: <strong>{cand.scores.phash.toFixed(4)}</strong>
+                              </span>
+                              <span>
+                                DINOv2: <strong>{cand.scores.dinov2.toFixed(4)}</strong>
+                              </span>
+                              <span className="text-primary">Phát hiện: {cand.matchedBy.join(' + ')}</span>
+                            </div>
+                            {isPhashOnly(cand) && (
+                              <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                                Cảnh báo pHash-only: dễ dương tính giả với viền đen hoặc cảnh tối — cần đối chiếu trực tiếp.
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : !isRestricted ? (
+                      <div className="p-2.5 rounded-lg bg-surface border border-outline-variant/15 text-[11px] font-label text-on-surface-variant flex items-start gap-2">
+                        <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-primary" />
+                        <span>
+                          {isWaitingWorker
+                            ? 'Video chưa công khai và đang chờ Copyright Worker trích xuất SHA-256 / pHash / DINOv2.'
+                            : 'Không phát hiện video tương đồng trong phạm vi dữ liệu đối chiếu. Lưu ý: chưa hỗ trợ đoạn chèn ngắn 2–4.5s (short_insert_not_supported).'}
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {/* Action bar */}
+                    <div className="pt-2 flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={() => openInspector(item, pendingAppeal)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-high hover:bg-surface-highest text-on-surface font-label text-xs font-bold border border-outline-variant/20"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        {pendingAppeal
+                          ? 'Xem chi tiết & Xử lý khiếu nại'
+                          : hasMatches || isRestricted
+                            ? 'Đối chiếu cạnh nhau & Nhật ký'
+                            : 'Xem chi tiết & Duyệt'}
+                      </button>
+
+                      {item.status === 'pending' && !isViewer && (
+                        <>
+                          <button
+                            onClick={() => void handleApprove(item)}
+                            disabled={actionBusy}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 font-label text-xs font-bold disabled:opacity-50"
+                          >
+                            <Check className="w-3.5 h-3.5" /> Duyệt
+                          </button>
+                          <button
+                            onClick={() => setRejectingId(item.video_id)}
+                            disabled={actionBusy}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-error/40 text-error hover:bg-error/10 font-label text-xs font-bold disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Từ chối
+                          </button>
+                        </>
+                      )}
+
+                      {item.status === 'approved' && !isViewer && !isLocalDemo && (
+                        item.copyright_protection_status === 'protected' ? (
+                          <button
+                            onClick={() => void handleRevokeProtection(item.video_id)}
+                            disabled={actionBusy}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-error/40 text-error hover:bg-error/10 font-label text-xs font-bold disabled:opacity-50"
+                          >
+                            <ShieldOff className="w-3.5 h-3.5" /> Thu hồi bảo vệ
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => void handleActivateProtection(item)}
+                            disabled={actionBusy}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-primary/40 text-primary hover:bg-primary/10 font-label text-xs font-bold disabled:opacity-50"
+                          >
+                            <Shield className="w-3.5 h-3.5" /> Kích hoạt bảo vệ
+                          </button>
+                        )
+                      )}
+                    </div>
+
+                    {rejectingId === item.video_id && (
+                      <div className="p-3 rounded-lg bg-surface border border-error/30 space-y-2">
+                        <input
+                          type="text"
+                          placeholder="Nhập lý do từ chối (hiển thị cho tác giả)..."
+                          value={rejectReason}
+                          onChange={(e) => setRejectReason(e.target.value)}
+                          className="w-full px-3 py-1.5 rounded bg-surface-low border border-outline-variant/20 text-xs font-label text-on-surface outline-none focus:border-error"
+                        />
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => void handleReject(item)}
+                            disabled={actionBusy}
+                            className="px-3 py-1.5 rounded bg-error text-on-error text-xs font-label font-bold"
+                          >
+                            Xác nhận từ chối
+                          </button>
+                          <button
+                            onClick={() => {
+                              setRejectingId(null);
+                              setRejectReason('');
+                            }}
+                            className="px-3 py-1.5 rounded border border-outline-variant/30 text-xs font-label text-on-surface"
+                          >
+                            Hủy
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             );
           })}
         </div>
       )}
-      {/* Playing Video Modal */}
-      {playingVideo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/90 backdrop-blur-md">
-          <div className="relative w-full max-w-4xl max-h-screen flex flex-col md:flex-row bg-surface border border-outline-variant/20 rounded-2xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-            {/* Video Player */}
-            <div className="relative flex-1 bg-black flex items-center justify-center min-h-[50vh] md:min-h-[80vh]">
-              {playingVideo.videoUri ? (
-                <video
-                  src={playingVideo.videoUri}
-                  controls
-                  autoPlay
-                  className="max-w-full max-h-[80vh] w-auto h-auto object-contain"
-                />
-              ) : (
-                <div className="text-on-surface-variant flex flex-col items-center">
-                  <Play className="w-16 h-16 mb-4 opacity-50" />
-                  <p>Video không khả dụng</p>
-                </div>
-              )}
-            </div>
 
-            {/* Video Details Side Panel */}
-            <div className="w-full md:w-80 flex flex-col bg-surface-low border-l border-outline-variant/10">
-              <div className="p-4 border-b border-outline-variant/10 flex justify-between items-center bg-surface">
-                <h3 className="font-headline font-bold text-on-surface truncate">Chi tiết Video</h3>
-                <button
-                  onClick={() => setPlayingVideo(null)}
-                  className="p-1.5 text-on-surface-variant hover:bg-surface-high hover:text-on-surface rounded-full transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="p-4 flex-1 overflow-y-auto space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold">
-                    {playingVideo.username.charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <p className="font-label text-sm text-on-surface font-bold">@{playingVideo.username}</p>
-                    <p className="text-xs text-on-surface-variant">{new Date(playingVideo.timestamp).toLocaleString('vi-VN')}</p>
-                  </div>
-                </div>
-
-                <div className="bg-surface-high/50 p-3 rounded-lg border border-outline-variant/10">
-                  <p className="font-body text-sm text-on-surface whitespace-pre-wrap">{playingVideo.description || 'Không có mô tả'}</p>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2 text-center py-2">
-                  <div className="bg-surface p-2 rounded border border-outline-variant/10">
-                    <p className="text-xs text-on-surface-variant mb-1">Lượt thích</p>
-                    <p className="font-label font-bold text-on-surface">{playingVideo.totalLikes}</p>
-                  </div>
-                  <div className="bg-surface p-2 rounded border border-outline-variant/10">
-                    <p className="text-xs text-on-surface-variant mb-1">Bình luận</p>
-                    <p className="font-label font-bold text-on-surface">{playingVideo.totalComments}</p>
-                  </div>
-                  <div className="bg-surface p-2 rounded border border-outline-variant/10">
-                    <p className="text-xs text-on-surface-variant mb-1">Lượt xem</p>
-                    <p className="font-label font-bold text-on-surface">{playingVideo.watchCount}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Quick Actions in Player */}
-              {user?.role !== 'viewer' && activeTab === 'pending' && (
-                <div className="p-4 border-t border-outline-variant/10 flex gap-2 bg-surface">
-                  <button
-                    onClick={() => {
-                      handleApprove(playingVideo.videoId);
-                      setPlayingVideo(null);
-                    }}
-                    className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-secondary/20 text-secondary hover:bg-secondary hover:text-on-secondary font-label text-sm rounded-lg transition-colors border border-secondary/30"
-                  >
-                    <Check className="w-4 h-4" /> Duyệt
-                  </button>
-                  <button
-                    onClick={() => {
-                      setRejectingId(playingVideo.videoId);
-                      setPlayingVideo(null);
-                    }}
-                    className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-error/10 text-error hover:bg-error hover:text-on-error font-label text-sm rounded-lg transition-colors border border-error/20"
-                  >
-                    <Trash2 className="w-4 h-4" /> Gỡ
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+      {/* Side-by-Side Comparison, Appeal Resolution & Audit Log Drawer/Modal */}
+      {inspectItem && (
+        <ModerationInspectorModal
+          item={inspectItem}
+          initialAppeal={inspectInitialAppeal}
+          videoAppeals={appealsByVideoId[inspectItem.video_id] || []}
+          auditLogs={auditLogsByVideoId[inspectItem.video_id] || []}
+          protectedSourcesMap={protectedSourcesMap}
+          resolveMediaUrl={resolveMediaUrl}
+          isViewer={isViewer}
+          isLocalDemo={isLocalDemo}
+          isFirebaseStaff={isFirebaseStaff}
+          actionBusy={actionBusy}
+          onClose={() => {
+            setInspectVideoId(null);
+            setInspectFallbackItem(null);
+            setInspectInitialAppeal(null);
+          }}
+          onApproveVideo={(it, regProt) => handleApprove(it, regProt)}
+          onRejectVideo={(it, reason) => handleReject(it, reason)}
+          onHoldPending={(it) => handleHoldPending(it)}
+          onApproveAppeal={handleApproveAppeal}
+          onRejectAppeal={handleRejectAppeal}
+        />
       )}
     </div>
   );

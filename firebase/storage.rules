@@ -1,0 +1,43 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Pending uploaded videos: ONLY owner can upload/read; Admin SDK reads via IAM
+    match /videos/pending/{uid}/{allPaths=**} {
+      allow read: if isOwner(uid);
+      allow write: if isOwner(uid) &&
+        request.resource != null &&
+        request.resource.size <= 104857600 &&
+        request.resource.contentType.matches('video/.*');
+      allow delete: if isOwner(uid);
+    }
+
+    // Approved public videos: published exclusively by Admin SDK / Server
+    match /videos/public/{allPaths=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // User avatars
+    match /avatars/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn() &&
+        fileName == request.auth.uid + '.jpg' &&
+        request.resource != null &&
+        request.resource.size <= 5242880 &&
+        request.resource.contentType.matches('image/.*');
+    }
+
+    // Deny everything else by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

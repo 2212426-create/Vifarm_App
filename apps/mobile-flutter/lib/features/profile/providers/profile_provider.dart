@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/firebase_providers.dart';
 import '../../auth/models/profile_model.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../video_feed/models/video_summary_model.dart';
+import '../../video_upload/services/copyright_coordinator_service.dart';
 import '../repositories/profile_repository.dart';
 
 /// Provider cho ProfileRepository
@@ -20,10 +22,22 @@ final userProfileStreamProvider =
   return ref.watch(profileRepositoryProvider).watchProfile(uid);
 });
 
-/// StreamProvider theo dõi danh sách video tóm tắt của một người dùng
+/// StreamProvider theo dõi danh sách video tóm tắt công khai của một người dùng
 final userVideosStreamProvider =
     StreamProvider.family<List<VideoSummaryModel>, String>((ref, uid) {
-  return ref.watch(profileRepositoryProvider).watchUserVideos(uid);
+  final currentUid = ref.watch(currentUserProvider)?.uid;
+  return ref
+      .watch(profileRepositoryProvider)
+      .watchUserVideos(uid, viewerUid: currentUid);
+});
+
+/// StreamProvider theo dõi danh sách video đầy đủ trạng thái dành riêng cho chủ sở hữu (WP4)
+final creatorVideosStreamProvider =
+    StreamProvider.family<List<CoordinatorVideoStatus>, String>((ref, uid) {
+  final currentUid = ref.watch(currentUserProvider)?.uid;
+  return ref
+      .watch(profileRepositoryProvider)
+      .watchCreatorVideos(uid, viewerUid: currentUid);
 });
 
 /// StreamProvider theo dõi mối quan hệ follow giữa hai người dùng

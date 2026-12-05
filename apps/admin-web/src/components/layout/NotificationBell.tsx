@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { Bell, X, Check, AlertTriangle, ShieldCheck, UserX, Video, Trash2 } from 'lucide-react';
-import { db, collection, onSnapshot, doc, updateDoc, query, orderBy, limit } from '../../lib/firebase';
+import { db, collection, onSnapshot, doc, updateDoc, query, orderBy, limit, hasFirebaseConfig } from '../../lib/firebase';
+import { fetchModerationQueue } from '../../lib/copyrightCoordinator';
+import { useAuth } from '../auth-provider';
 import { formatTimeAgo } from '../../lib/utils';
 import { clsx } from 'clsx';
 
@@ -14,12 +16,46 @@ interface Notification {
 }
 
 export function NotificationBell() {
+  const { authMode, localToken } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // Listen to reports collection for new pending reports as notifications
+  // Listen to reports collection or local coordinator moderation alerts
   useEffect(() => {
+    if (authMode === 'local_demo' && localToken) {
+      let active = true;
+      const poll = async () => {
+        try {
+          const pending = await fetchModerationQueue(localToken, 'pending');
+          if (!active) return;
+          const mapped: Notification[] = pending.slice(0, 10).map((it) => ({
+            id: 'local_mod_' + it.video_id,
+            type: it.conclusion === 'similarity_candidates_found' ? 'report' : 'moderation',
+            title:
+              it.conclusion === 'similarity_candidates_found'
+                ? `Cảnh báo tương đồng: ${it.title || it.video_id}`
+                : `Chờ duyệt: ${it.title || it.video_id}`,
+            message:
+              it.candidate_count > 0
+                ? `${it.candidate_count} ứng viên (${it.highest_method || 'visual'}) · ${it.author_display_name || it.author_id}`
+                : `Chưa thấy trùng trong kho · ${it.author_display_name || it.author_id}`,
+            read: false,
+            createdAt: Date.parse(it.updated_at) || Date.now(),
+          }));
+          setNotifications(mapped);
+        } catch {
+          // ignore transient poll error in local demo banner
+        }
+      };
+      void poll();
+      const timer = setInterval(poll, 8000);
+      return () => {
+        active = false;
+        clearInterval(timer);
+      };
+    }
+    if (!hasFirebaseConfig) return;
     const q = query(collection(db, 'reports'), orderBy('timestamp', 'desc'), limit(20));
     const unsubReports = onSnapshot(q, (snapshot) => {
       const notifs: Notification[] = [];
@@ -53,7 +89,11 @@ export function NotificationBell() {
           'BAN_USER': 'User đã bị khóa',
           'UNBAN_USER': 'User đã được mở khóa',
           'APPROVE_VIDEO': 'Video đã được duyệt',
+          'APPROVE_AND_PROTECT_VIDEO': 'Video đã được duyệt & bảo vệ',
           'REJECT_VIDEO': 'Video đã bị gỡ',
+          'APPEAL_APPROVED': 'Khiếu nại bản quyền đã được chấp nhận',
+          'APPEAL_APPROVED_WITH_EXEMPTION': 'Khiếu nại được chấp nhận (có miễn trừ)',
+          'APPEAL_REJECTED': 'Khiếu nại bản quyền bị từ chối',
           'CHANGE_ROLE': 'Quyền truy cập đã thay đổi',
         };
         logNotifs.push({
@@ -71,8 +111,68 @@ export function NotificationBell() {
       });
     });
 
-    return () => { unsubReports(); unsubLogs(); };
-  }, []);
+    // Listen to copyright_moderation_queue for real-time copyright & auto-hold alerts
+    const unsubCopyright = onSnapshot(collection(db, 'copyright_moderation_queue'), (snapshot) => {
+      const copyrightNotifs: Notification[] = [];
+      snapshot.forEach((docSnap) => {
+        const d = docSnap.data();
+        if (d.status === 'copyright_restricted' || d.moderationStatus === 'copyright_restricted') {
+          copyrightNotifs.push({
+            id: 'copyright_hold_' + docSnap.id,
+            type: 'report',
+            title: `Tạm khóa bản quyền: ${d.title || d.videoId || docSnap.id}`,
+            message: `${d.autoDecisionReason || 'Trùng khớp SHA-256 nguồn bảo vệ'} · ${d.authorUsername || d.authorId || ''}`,
+            read: false,
+            createdAt: Number(d.restrictedAtMs || d.updatedAtMs || Date.now()),
+          });
+        } else if (d.status === 'pending') {
+          const candCount = Number(d.candidateCount || 0);
+          copyrightNotifs.push({
+            id: 'copyright_' + docSnap.id,
+            type: candCount > 0 ? 'report' : 'moderation',
+            title:
+              candCount > 0
+                ? `Cảnh báo tương đồng: ${d.title || d.videoId || docSnap.id}`
+                : `Video chờ duyệt: ${d.title || d.videoId || docSnap.id}`,
+            message:
+              candCount > 0
+                ? `${candCount} ứng viên (${d.highestMethod || 'visual'}) · ${d.authorUsername || d.authorId || ''}`
+                : `Chưa thấy trùng trong kho · ${d.authorUsername || d.authorId || ''}`,
+            read: false,
+            createdAt: Number(d.updatedAtMs || d.createdAtMs || Date.now()),
+          });
+        }
+      });
+      setNotifications((prev) => {
+        const others = prev.filter((n) => !n.id.startsWith('copyright_'));
+        return [...copyrightNotifs, ...others].sort((a, b) => b.createdAt - a.createdAt);
+      });
+    });
+
+    // Listen to pending creator copyright appeals
+    const unsubAppeals = onSnapshot(collection(db, 'copyright_appeals'), (snapshot) => {
+      const appealNotifs: Notification[] = [];
+      snapshot.forEach((docSnap) => {
+        const d = docSnap.data();
+        if (d.status === 'pending') {
+          appealNotifs.push({
+            id: 'appeal_' + docSnap.id,
+            type: 'report',
+            title: `Khiếu nại bản quyền mới: ${d.videoId || docSnap.id}`,
+            message: `${d.authorUsername || d.authorId || 'Creator'} · ${String(d.reason || '').slice(0, 80)}`,
+            read: false,
+            createdAt: Number(d.createdAtMs || d.updatedAtMs || Date.now()),
+          });
+        }
+      });
+      setNotifications((prev) => {
+        const others = prev.filter((n) => !n.id.startsWith('appeal_'));
+        return [...appealNotifs, ...others].sort((a, b) => b.createdAt - a.createdAt);
+      });
+    });
+
+    return () => { unsubReports(); unsubLogs(); unsubCopyright(); unsubAppeals(); };
+  }, [authMode, localToken]);
 
   // Close panel on outside click
   useEffect(() => {
