@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/media/platform_media.dart';
+import '../models/copyright_appeal_model.dart';
 import '../repositories/upload_repository.dart';
 import 'copyright_coordinator_service.dart';
 
@@ -22,9 +23,9 @@ class FirebaseCopyrightService {
         _storage = storage,
         _uploadRepository = uploadRepository;
 
-  /// Upload video lên Storage thật (Firebase Storage nếu bucket được bật,
-  /// hoặc Cloudinary trên Spark) ở trạng thái `pending_review`, `isPublic=false`,
-  /// và tạo `analysis_requests` idempotent cho Copyright Worker.
+  /// Upload video lên Storage thật (Cloudinary trên Spark hoặc Firebase Storage nếu bật)
+  /// ở trạng thái `pending_review`, `isPublic=false`, và tạo `analysis_requests` idempotent.
+  /// [onProgress] và [onBytesProgress] luôn phản ánh chính xác tỷ lệ byte thực đã gửi.
   Future<CoordinatorUploadCompleteResult> submitVideoForCopyrightAnalysis({
     required XFile file,
     required String videoId,
@@ -35,6 +36,8 @@ class FirebaseCopyrightService {
     required List<String> hashtags,
     required bool isCopyrightProtected,
     required void Function(double progress) onProgress,
+    void Function(int bytesSent, int totalBytes)? onBytesProgress,
+    void Function()? onFinalizingMetadata,
     String? location,
     bool allowDownload = true,
     bool allowDuet = true,
@@ -55,29 +58,46 @@ class FirebaseCopyrightService {
     if (AppConstants.useFirebaseStorage) {
       storageObject = 'videos/pending/$authorId/$videoId/source_v$assetVersion.mp4';
       final ref = _storage.ref().child(storageObject);
+      final totalBytes = await file.length();
       final taskSnap = await PlatformMedia.uploadToFirebaseStorage(
         reference: ref,
         file: file,
         metadata: SettableMetadata(contentType: file.mimeType ?? 'video/mp4'),
       );
-      onProgress(0.85);
+      if (totalBytes > 0) {
+        onBytesProgress?.call(totalBytes, totalBytes);
+      }
+      onProgress(1.0);
       videoUri = await taskSnap.ref.getDownloadURL();
       mediaProvider = 'firebase_storage';
     } else {
+      final totalBytes = await file.length();
       videoUri = await _uploadRepository.uploadVideoToCloudinary(
         file: file,
-        onProgress: (p) => onProgress((p * 0.85).clamp(0.0, 0.85)),
+        onProgress: (p) {
+          if (totalBytes > 0) {
+            final sent = (p * totalBytes).round().clamp(0, totalBytes);
+            onBytesProgress?.call(sent, totalBytes);
+          }
+          onProgress(p);
+        },
       );
     }
 
-    onProgress(0.92);
+    onFinalizingMetadata?.call();
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final protectionStatus = isCopyrightProtected ? 'pending_approval' : 'none';
+    final playbackUrl = CloudinaryMediaUrlBuilder.buildPlaybackUrl(videoUri);
+    final thumbnailUrl = CloudinaryMediaUrlBuilder.buildThumbnailUrl(videoUri);
 
     final videoPayload = <String, dynamic>{
       'videoId': videoId,
       'videoUri': videoUri,
+      'sourceVideoUri': videoUri,
+      if (playbackUrl.isNotEmpty) 'playbackUrl': playbackUrl,
+      if (thumbnailUrl.isNotEmpty) 'thumbnailUrl': thumbnailUrl,
+      if (thumbnailUrl.isNotEmpty) 'thumbnailUri': thumbnailUrl,
       'authorId': authorId,
       'username': username,
       'title': title,
@@ -106,6 +126,7 @@ class FirebaseCopyrightService {
       'mediaState': 'pending_analysis',
       'analysisStatus': 'queued',
       'moderationStatus': 'pending_review',
+      'appealStatus': 'none',
       'isPublic': false,
       'totalLikes': 0,
       'totalComments': 0,
@@ -133,12 +154,11 @@ class FirebaseCopyrightService {
         'status': 'requested',
         'createdAtMs': nowMs,
       });
-    } catch (_) {
-      // Ignore already-exists or transient errors; Worker reconcile_missing_jobs()
-      // also recovers directly from videos.mediaState == 'pending_analysis'.
+    } on FirebaseException catch (e) {
+      if (e.code != 'already-exists' && e.code != 'permission-denied') {
+        rethrow;
+      }
     }
-
-    onProgress(1.0);
 
     return CoordinatorUploadCompleteResult(
       videoId: videoId,
@@ -179,6 +199,251 @@ class FirebaseCopyrightService {
     });
   }
 
+  /// Theo dõi đơn khiếu nại mới nhất của chủ sở hữu cho một video.
+  Stream<CopyrightAppealModel?> watchLatestAppeal({
+    required String videoId,
+    required String authorId,
+  }) {
+    return _firestore
+        .collection(AppConstants.copyrightAppealsCollection)
+        .where('videoId', isEqualTo: videoId)
+        .where('authorId', isEqualTo: authorId)
+        .snapshots()
+        .map((snap) {
+      if (snap.docs.isEmpty) return null;
+      final appeals = snap.docs
+          .map((d) => CopyrightAppealModel.fromMap(d.data(), d.id))
+          .toList()
+        ..sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs));
+      return appeals.first;
+    });
+  }
+
+  /// Creator gửi đơn khiếu nại + bằng chứng quyền sử dụng trực tiếp lên Firestore `copyright_appeals`.
+  Future<CopyrightAppealModel> submitCopyrightAppeal({
+    required String videoId,
+    required String authorId,
+    required String authorUsername,
+    required int assetVersion,
+    required String previousModerationStatus,
+    required String reason,
+    String evidenceNote = '',
+    String evidenceUrl = '',
+  }) async {
+    final trimmedReason = reason.trim();
+    if (trimmedReason.isEmpty) {
+      throw ArgumentError('Vui lòng nhập lý do khiếu nại.');
+    }
+    final trimmedEvidenceNote = evidenceNote.trim();
+    final trimmedEvidenceUrl = evidenceUrl.trim();
+    if (trimmedEvidenceNote.isEmpty && trimmedEvidenceUrl.isEmpty) {
+      throw ArgumentError(
+        'Vui lòng cung cấp bằng chứng quyền sử dụng (mô tả hoặc đường dẫn tài liệu).',
+      );
+    }
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final appealId = 'appeal_${videoId}_v${assetVersion}_$nowMs';
+    final logId = 'log_appeal_${videoId}_$nowMs';
+
+    final appeal = CopyrightAppealModel(
+      appealId: appealId,
+      videoId: videoId,
+      authorId: authorId,
+      authorUsername: authorUsername,
+      assetVersion: assetVersion,
+      reason: trimmedReason,
+      evidenceNote: trimmedEvidenceNote,
+      evidenceUrl: trimmedEvidenceUrl,
+      status: 'pending',
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+    );
+
+    final batch = _firestore.batch();
+    batch.set(
+      _firestore
+          .collection(AppConstants.copyrightAppealsCollection)
+          .doc(appealId),
+      appeal.toMap(),
+    );
+    batch.update(
+      _firestore.collection(AppConstants.videosCollection).doc(videoId),
+      {
+        'appealStatus': 'pending',
+        'activeAppealId': appealId,
+        'updatedAtMs': nowMs,
+      },
+    );
+    batch.set(
+      _firestore
+          .collection(AppConstants.moderationAuditLogsCollection)
+          .doc(logId),
+      {
+        'logId': logId,
+        'videoId': videoId,
+        'appealId': appealId,
+        'assetVersion': assetVersion,
+        'action': 'APPEAL_SUBMITTED',
+        'actorType': 'creator',
+        'actorUid': authorId,
+        'actorLabel': authorUsername,
+        'previousStatus': previousModerationStatus,
+        'newStatus': previousModerationStatus,
+        'reason': trimmedReason,
+        'details': {
+          'evidenceNote': trimmedEvidenceNote,
+          'evidenceUrl': trimmedEvidenceUrl,
+        },
+        'createdAtMs': nowMs,
+      },
+    );
+
+    await batch.commit();
+    return appeal;
+  }
+
+  /// Creator thay thế bằng video MP4 mới:
+  /// Tải lên bản mới -> tăng nguyên tử `assetVersion` trên `videos/{videoId}` ->
+  /// tạo `analysis_requests/{videoId}_v{assetVersion}` để Worker vô hiệu kết quả cũ và phân tích lại.
+  Future<int> replaceRestrictedVideo({
+    required XFile file,
+    required String videoId,
+    required String authorId,
+    required String authorUsername,
+    required void Function(double progress) onProgress,
+    void Function(int bytesSent, int totalBytes)? onBytesProgress,
+    int? durationSeconds,
+  }) async {
+    String newVideoUri = '';
+    String storageObject = '';
+    String mediaProvider = 'cloudinary';
+
+    if (AppConstants.useFirebaseStorage) {
+      final nowTs = DateTime.now().millisecondsSinceEpoch;
+      storageObject = 'videos/pending/$authorId/$videoId/replace_$nowTs.mp4';
+      final ref = _storage.ref().child(storageObject);
+      final totalBytes = await file.length();
+      final taskSnap = await PlatformMedia.uploadToFirebaseStorage(
+        reference: ref,
+        file: file,
+        metadata: SettableMetadata(contentType: file.mimeType ?? 'video/mp4'),
+      );
+      if (totalBytes > 0) {
+        onBytesProgress?.call(totalBytes, totalBytes);
+      }
+      onProgress(1.0);
+      newVideoUri = await taskSnap.ref.getDownloadURL();
+      mediaProvider = 'firebase_storage';
+    } else {
+      final totalBytes = await file.length();
+      newVideoUri = await _uploadRepository.uploadVideoToCloudinary(
+        file: file,
+        onProgress: (p) {
+          if (totalBytes > 0) {
+            final sent = (p * totalBytes).round().clamp(0, totalBytes);
+            onBytesProgress?.call(sent, totalBytes);
+          }
+          onProgress(p);
+        },
+      );
+    }
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final playbackUrl = CloudinaryMediaUrlBuilder.buildPlaybackUrl(newVideoUri);
+    final thumbnailUrl =
+        CloudinaryMediaUrlBuilder.buildThumbnailUrl(newVideoUri);
+
+    final videoRef =
+        _firestore.collection(AppConstants.videosCollection).doc(videoId);
+
+    final newVersion = await _firestore.runTransaction<int>((tx) async {
+      final snap = await tx.get(videoRef);
+      if (!snap.exists || snap.data() == null) {
+        throw StateError('Video không tồn tại để thay thế.');
+      }
+      final data = snap.data()!;
+      if ((data['authorId'] ?? '').toString() != authorId) {
+        throw StateError('Bạn không có quyền thay thế video này.');
+      }
+
+      final currentVersion = (data['assetVersion'] as num?)?.toInt() ?? 1;
+      final nextVersion = currentVersion + 1;
+      final prevModStatus =
+          (data['moderationStatus'] ?? 'pending_review').toString();
+
+      tx.update(videoRef, {
+        'assetVersion': nextVersion,
+        'replacedFromVersion': currentVersion,
+        'videoUri': newVideoUri,
+        'sourceVideoUri': newVideoUri,
+        if (playbackUrl.isNotEmpty) 'playbackUrl': playbackUrl,
+        if (thumbnailUrl.isNotEmpty) 'thumbnailUrl': thumbnailUrl,
+        if (thumbnailUrl.isNotEmpty) 'thumbnailUri': thumbnailUrl,
+        'mediaProvider': mediaProvider,
+        if (storageObject.isNotEmpty) 'storageObject': storageObject,
+        if (durationSeconds != null) 'durationSeconds': durationSeconds,
+        'mediaState': 'pending_analysis',
+        'analysisStatus': 'queued',
+        'moderationStatus': 'pending_review',
+        'isPublic': false,
+        'activeJobId': null,
+        'autoDecisionReason': null,
+        'restrictedAtMs': null,
+        'decisionSource': null,
+        'rejectedReason': '',
+        'reviewNote': '',
+        'appealStatus': 'none',
+        'activeAppealId': null,
+        'updatedAtMs': nowMs,
+      });
+
+      final reqId = '${videoId}_v$nextVersion';
+      tx.set(
+        _firestore
+            .collection(AppConstants.analysisRequestsCollection)
+            .doc(reqId),
+        {
+          'requestId': reqId,
+          'videoId': videoId,
+          'authorId': authorId,
+          'assetVersion': nextVersion,
+          'status': 'requested',
+          'createdAtMs': nowMs,
+        },
+      );
+
+      final logId = 'log_replace_${videoId}_v${nextVersion}_$nowMs';
+      tx.set(
+        _firestore
+            .collection(AppConstants.moderationAuditLogsCollection)
+            .doc(logId),
+        {
+          'logId': logId,
+          'videoId': videoId,
+          'appealId': null,
+          'assetVersion': nextVersion,
+          'action': 'VIDEO_REPLACED',
+          'actorType': 'creator',
+          'actorUid': authorId,
+          'actorLabel': authorUsername,
+          'previousStatus': prevModStatus,
+          'newStatus': 'pending_review',
+          'reason': 'Creator replaced video',
+          'details': {
+            'replacedFromVersion': currentVersion,
+            'newAssetVersion': nextVersion,
+          },
+          'createdAtMs': nowMs,
+        },
+      );
+
+      return nextVersion;
+    });
+
+    return newVersion;
+  }
+
   /// Lấy chi tiết kết quả phân tích (nếu đã có jobId) cho màn hình Video của tôi.
   Future<Map<String, dynamic>?> fetchAnalysisResult(String jobId) async {
     if (jobId.isEmpty) return null;
@@ -188,6 +453,12 @@ class FirebaseCopyrightService {
         .get();
     return snap.data();
   }
+
+  static CoordinatorVideoStatus mapVideoDoc(
+    String docId,
+    Map<String, dynamic> data,
+  ) =>
+      _mapVideoDoc(docId, data);
 
   static CoordinatorVideoStatus _mapVideoDoc(
     String docId,
@@ -233,18 +504,23 @@ class FirebaseCopyrightService {
         .map((e) => e.toString())
         .toList();
 
-    final topMatchId = summary['topMatchVideoId']?.toString();
-    final topMethod = summary['highestMethod']?.toString();
-    final topScore = (summary['highestScore'] as num?)?.toDouble();
-    String? reviewNote = (data['rejectedReason'] ?? data['reviewNote'])?.toString();
-    if ((reviewNote == null || reviewNote.isEmpty) &&
-        topMatchId != null &&
-        normMod == 'pending_review') {
-      final scoreStr =
-          topScore != null ? ' (${(topScore * 100).toStringAsFixed(1)}%)' : '';
-      reviewNote =
-          'Nguồn tương đồng cao nhất: $topMatchId qua ${topMethod ?? 'visual'}$scoreStr';
-    }
+    final autoDecisionReason = data['autoDecisionReason']?.toString();
+    final rejectedReason = data['rejectedReason']?.toString();
+    final rawReviewNote = data['reviewNote']?.toString();
+    final reviewNote =
+        (autoDecisionReason != null && autoDecisionReason.trim().isNotEmpty)
+            ? autoDecisionReason
+            : ((rejectedReason != null && rejectedReason.trim().isNotEmpty)
+                ? rejectedReason
+                : rawReviewNote);
+
+    final rawVideoUri = data['videoUri']?.toString() ?? '';
+    final explicitThumb =
+        (data['thumbnailUrl'] ?? data['thumbnailUri'])?.toString() ?? '';
+    final resolvedThumb = explicitThumb.isNotEmpty
+        ? explicitThumb
+        : CloudinaryMediaUrlBuilder.buildThumbnailUrl(rawVideoUri);
+    final playbackUrl = data['playbackUrl']?.toString();
 
     return CoordinatorVideoStatus(
       videoId: (data['videoId'] ?? docId).toString(),
@@ -270,9 +546,26 @@ class FirebaseCopyrightService {
       safeErrorCode: safeErr?['code']?.toString(),
       safeErrorMessage:
           (safeErr?['safeMessage'] ?? safeErr?['message'])?.toString(),
-      publicPlaybackUrl: isPublic ? data['videoUri']?.toString() : null,
+      publicPlaybackUrl: isPublic
+          ? ((playbackUrl != null && playbackUrl.isNotEmpty)
+              ? playbackUrl
+              : rawVideoUri)
+          : null,
       createdAt: (data['timestamp'] as num?)?.toInt(),
       updatedAt: (data['updatedAtMs'] as num?)?.toInt(),
+      assetVersion: (data['assetVersion'] as num?)?.toInt() ?? 1,
+      appealStatus: (data['appealStatus'] ?? 'none').toString(),
+      activeAppealId: data['activeAppealId']?.toString(),
+      autoDecisionReason: autoDecisionReason,
+      restrictedAtMs: (data['restrictedAtMs'] as num?)?.toInt(),
+      decisionSource: data['decisionSource']?.toString(),
+      rejectedReason: rejectedReason,
+      reviewedAt: (data['reviewedAt'] as num?)?.toInt(),
+      copyrightExemptionNote: data['copyrightExemptionNote']?.toString(),
+      thumbnailUrl: resolvedThumb,
+      playbackUrl: playbackUrl,
+      sourceVideoUri: data['sourceVideoUri']?.toString(),
+      ownerVideoUri: rawVideoUri.isNotEmpty ? rawVideoUri : null,
     );
   }
 }

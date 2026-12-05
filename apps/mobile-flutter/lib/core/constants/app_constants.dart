@@ -20,8 +20,20 @@ class AppConstants {
   static const String rtdbUrl =
       'https://mytiktokclone-f9789-default-rtdb.firebaseio.com/';
 
-  // Cloudinary
+  // Cloudinary (unsigned upload preset; NEVER embed Cloudinary API secret in Flutter)
   static const String cloudinaryCloudName = 'dbxinpidm';
+  static const String cloudinaryUploadPreset = 'toptopclone';
+
+  /// WP8: Đánh giá nén video phía client trước khi tải lên.
+  /// MẶC ĐỊNH TẮT (false): Nén/mã hóa lại trên thiết bị làm thay đổi byte gốc,
+  /// phá vỡ đối chiếu SHA-256 chính xác với `protected_sources` và ảnh hưởng
+  /// benchmark WP7, đồng thời gây nóng máy/tốn pin trên thiết bị cấu hình thấp.
+  /// Việc tối ưu băng thông phát lại được thực hiện qua `playbackUrl` (Cloudinary CDN)
+  /// mà vẫn giữ nguyên bản gốc `sourceVideoUri`.
+  static const bool enableClientPreCompression = bool.fromEnvironment(
+    'ENABLE_CLIENT_PRE_COMPRESSION',
+    defaultValue: false,
+  );
 
   // Gemini API Key
   static const String geminiApiKey = String.fromEnvironment(
@@ -38,6 +50,8 @@ class AppConstants {
   static const String analysisJobsCollection = 'analysis_jobs';
   static const String analysisResultsCollection = 'analysis_results';
   static const String protectedSourcesCollection = 'protected_sources';
+  static const String copyrightAppealsCollection = 'copyright_appeals';
+  static const String moderationAuditLogsCollection = 'moderation_audit_logs';
   static const String commentsCollection = 'comments';
   static const String reportsCollection = 'reports';
   static const String userInterestsCollection = 'user_interests';
@@ -87,6 +101,8 @@ class AppConstants {
   static const String localDemoTokenStorageKey = 'vf_local_demo_token';
   static const String localDemoUserStorageKey = 'vf_local_demo_user';
   static const String localDemoTrackedVideosKey = 'vf_local_demo_tracked_videos';
+  static const String uploadDraftStorageKey = 'vf_upload_draft_v1';
+  static const String pendingUploadRecoveryKey = 'vf_pending_upload_recovery_v1';
 
   /// Địa chỉ Coordinator mặc định an toàn theo nền tảng (Android Emulator dùng 10.0.2.2)
   static String get defaultLocalCopyrightApiUrl {

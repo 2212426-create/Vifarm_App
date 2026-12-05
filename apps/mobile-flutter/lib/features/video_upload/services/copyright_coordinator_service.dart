@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 
 /// Lỗi có cấu trúc trả về từ Local Demo Copyright Coordinator
 class CoordinatorApiException implements Exception {
@@ -179,6 +180,19 @@ class CoordinatorVideoStatus {
   final String? publicPlaybackUrl;
   final int? createdAt;
   final int? updatedAt;
+  final int assetVersion;
+  final String appealStatus;
+  final String? activeAppealId;
+  final String? autoDecisionReason;
+  final int? restrictedAtMs;
+  final String? decisionSource;
+  final String? rejectedReason;
+  final int? reviewedAt;
+  final String? copyrightExemptionNote;
+  final String? thumbnailUrl;
+  final String? playbackUrl;
+  final String? sourceVideoUri;
+  final String? ownerVideoUri;
 
   const CoordinatorVideoStatus({
     required this.videoId,
@@ -204,6 +218,19 @@ class CoordinatorVideoStatus {
     this.publicPlaybackUrl,
     this.createdAt,
     this.updatedAt,
+    this.assetVersion = 1,
+    this.appealStatus = 'none',
+    this.activeAppealId,
+    this.autoDecisionReason,
+    this.restrictedAtMs,
+    this.decisionSource,
+    this.rejectedReason,
+    this.reviewedAt,
+    this.copyrightExemptionNote,
+    this.thumbnailUrl,
+    this.playbackUrl,
+    this.sourceVideoUri,
+    this.ownerVideoUri,
   });
 
   factory CoordinatorVideoStatus.fromJson(Map<String, dynamic> json) {
@@ -239,6 +266,19 @@ class CoordinatorVideoStatus {
           (json['publicPlaybackUrl'] ?? json['previewUrl'])?.toString(),
       createdAt: _parseTimestampMillis(json['createdAt']),
       updatedAt: _parseTimestampMillis(json['updatedAt']),
+      assetVersion: (json['assetVersion'] as num?)?.toInt() ?? 1,
+      appealStatus: (json['appealStatus'] ?? 'none').toString(),
+      activeAppealId: json['activeAppealId']?.toString(),
+      autoDecisionReason: json['autoDecisionReason']?.toString(),
+      restrictedAtMs: _parseTimestampMillis(json['restrictedAtMs']),
+      decisionSource: json['decisionSource']?.toString(),
+      rejectedReason: json['rejectedReason']?.toString(),
+      reviewedAt: _parseTimestampMillis(json['reviewedAt']),
+      copyrightExemptionNote: json['copyrightExemptionNote']?.toString(),
+      thumbnailUrl: (json['thumbnailUrl'] ?? json['thumbnailUri'])?.toString(),
+      playbackUrl: json['playbackUrl']?.toString(),
+      sourceVideoUri: json['sourceVideoUri']?.toString(),
+      ownerVideoUri: (json['ownerVideoUri'] ?? json['videoUri'])?.toString(),
     );
   }
 
@@ -269,15 +309,91 @@ class CoordinatorVideoStatus {
       moderationStatus == 'pending_review' &&
       !isPublic;
 
+  bool get isCopyrightRestricted => moderationStatus == 'copyright_restricted';
+
+  bool get isAppealPending => appealStatus == 'pending';
+
+  bool get isRestrictedOrRejected =>
+      moderationStatus == 'copyright_restricted' ||
+      moderationStatus == 'rejected';
+
   bool get isTerminal =>
       moderationStatus == 'approved' ||
       moderationStatus == 'rejected' ||
+      moderationStatus == 'copyright_restricted' ||
       isWaitingHumanReview ||
       isWorkerError;
+
+  String? get effectiveRestrictionReason {
+    final auto = autoDecisionReason?.trim() ?? '';
+    if (auto.isNotEmpty) return auto;
+    final rej = rejectedReason?.trim() ?? '';
+    if (rej.isNotEmpty) return rej;
+    final note = reviewNote?.trim() ?? '';
+    if (note.isNotEmpty) return note;
+    return null;
+  }
+
+  int? get effectiveDecisionTimestampMs =>
+      restrictedAtMs ?? reviewedAt ?? updatedAt;
+
+  /// Nhãn trạng thái đơn giản dành cho Creator (WP4):
+  /// `Đã đăng`, `Đang xử lý`, `Chờ kiểm duyệt`, `Tạm khóa bản quyền`, `Đang khiếu nại`, `Lỗi xử lý`.
+  String get creatorStatusLabel {
+    if (moderationStatus == 'approved' && isPublic) {
+      return 'Đã đăng';
+    }
+    if (isAppealPending) {
+      return 'Đang khiếu nại';
+    }
+    if (isRestrictedOrRejected) {
+      return 'Tạm khóa bản quyền';
+    }
+    if (isWorkerError) {
+      return 'Lỗi xử lý';
+    }
+    if (isWaitingHumanReview) {
+      return 'Chờ kiểm duyệt';
+    }
+    return 'Đang xử lý';
+  }
+
+  /// Giải thích đơn giản cho Creator, KHÔNG chứa chi tiết kỹ thuật (SHA-256, pHash, DINOv2, điểm số).
+  String get creatorExplanation {
+    if (moderationStatus == 'approved' && isPublic) {
+      if (copyrightProtectionStatus == 'protected') {
+        return 'Video đã được đăng công khai và bật bảo vệ bản quyền.';
+      }
+      return 'Video đã được đăng và đang hiển thị công khai.';
+    }
+    if (isAppealPending) {
+      return 'Đơn khiếu nại và bằng chứng quyền sử dụng của bạn đã được gửi và đang chờ kiểm duyệt viên xem xét.';
+    }
+    if (isRestrictedOrRejected) {
+      final reason = effectiveRestrictionReason;
+      if (reason != null && reason.isNotEmpty) {
+        return reason;
+      }
+      return 'Video tạm thời bị hạn chế hiển thị công khai. Bạn có thể gửi khiếu nại kèm bằng chứng quyền sử dụng hoặc thay thế bằng video khác.';
+    }
+    if (isWorkerError) {
+      return 'Đã xảy ra sự cố khi xử lý video. Bạn có thể thử thay thế video để hệ thống xử lý lại.';
+    }
+    if (isWaitingHumanReview) {
+      return 'Video đã tải lên thành công và đang chờ kiểm duyệt trước khi hiển thị công khai.';
+    }
+    return 'Video đã tải lên và đang được xử lý tự động.';
+  }
 
   String get displayStatusLabel {
     if (moderationStatus == 'approved' && isPublic) {
       return 'Được duyệt & đã công khai';
+    }
+    if (isAppealPending) {
+      return 'Đang khiếu nại';
+    }
+    if (moderationStatus == 'copyright_restricted') {
+      return 'Tạm khóa bản quyền';
     }
     if (moderationStatus == 'rejected') {
       return 'Bị từ chối công khai';
@@ -292,45 +408,49 @@ class CoordinatorVideoStatus {
       return 'Hoàn tất đối chiếu · Chờ kiểm duyệt';
     }
     if (jobStatus == 'processing' || mediaState == 'analyzing') {
-      return 'Đang phân tích bản quyền';
+      return 'Đang xử lý video';
     }
     if (jobStatus == 'retry_wait') {
-      return 'Đang thử lại phân tích';
+      return 'Đang thử lại xử lý';
     }
     if (jobStatus == 'queued' || mediaState == 'pending_analysis') {
-      return 'Đang chờ phân tích';
+      return 'Đang chờ xử lý';
     }
-    return 'Đang xử lý ($mediaState)';
+    return 'Đang xử lý';
   }
 
   String get displayExplanation {
     if (moderationStatus == 'approved' && isPublic) {
       if (copyrightProtectionStatus == 'protected') {
-        return 'Video đã được kiểm duyệt viên phê duyệt công khai và kích hoạt bảo vệ bản quyền động.';
+        return 'Video đã được kiểm duyệt viên phê duyệt công khai và kích hoạt bảo vệ bản quyền.';
       }
       return 'Video đã được kiểm duyệt viên phê duyệt và đang hiển thị trên bảng tin công khai.';
     }
-    if (moderationStatus == 'rejected') {
-      final reason = (reviewNote ?? '').trim();
+    if (isAppealPending) {
+      return creatorExplanation;
+    }
+    if (moderationStatus == 'copyright_restricted' ||
+        moderationStatus == 'rejected') {
+      final reason = (effectiveRestrictionReason ?? '').trim();
       return reason.isNotEmpty
-          ? 'Video bị từ chối công khai. Lý do: $reason'
-          : 'Video bị từ chối công khai sau bước kiểm duyệt thủ công.';
+          ? 'Video bị hạn chế công khai. Lý do: $reason'
+          : 'Video bị hạn chế công khai sau bước kiểm tra bản quyền.';
     }
     if (isWorkerError) {
       return safeErrorMessage?.isNotEmpty == true
-          ? 'Không thể hoàn tất phân tích: $safeErrorMessage'
-          : 'Hệ thống gặp lỗi khi phân tích video. Video vẫn được giữ ở trạng thái chờ xử lý, không tự động công khai.';
+          ? 'Không thể hoàn tất xử lý: $safeErrorMessage'
+          : 'Hệ thống gặp lỗi khi xử lý video. Video vẫn được giữ ở trạng thái riêng tư.';
     }
     if (isWaitingHumanReview && hasSimilarityMatch) {
-      return 'Phát hiện video có nội dung tương đồng ($candidateCount ứng viên). Video của bạn sẽ được kiểm duyệt viên xem xét trước khi công khai.';
+      return 'Video của bạn đang được kiểm duyệt viên xem xét trước khi công khai.';
     }
     if (isWaitingHumanReview) {
-      return 'Không phát hiện video tương đồng trong phạm vi dữ liệu đối chiếu. Video đang chờ kiểm duyệt viên phê duyệt trước khi lên bảng tin công khai.';
+      return 'Không phát hiện trùng lặp trong phạm vi dữ liệu đối chiếu. Video đang chờ kiểm duyệt viên phê duyệt trước khi lên bảng tin công khai.';
     }
     if (jobStatus == 'processing' || mediaState == 'analyzing') {
-      return 'Worker AI đang trích xuất đặc trưng hình ảnh (SHA-256, pHash, DINOv2) để đối chiếu với kho nguồn.';
+      return 'Video đang được xử lý tự động trước khi hiển thị.';
     }
-    return 'Video đã lên hàng đợi phân tích. Video chưa được công khai trên bảng tin cho đến khi hoàn tất đối chiếu và được kiểm duyệt.';
+    return 'Video đã tải lên thành công và đang chờ xử lý trước khi công khai.';
   }
 }
 
@@ -507,6 +627,53 @@ class CopyrightCoordinatorService {
     return CoordinatorUser.fromJson(
       body['user'] as Map<String, dynamic>? ?? const {},
     );
+  }
+
+  Future<CoordinatorMediaUploadResult> uploadMediaStream({
+    required String token,
+    required XFile file,
+    void Function(int bytesSent, int totalBytes)? onBytesProgress,
+    Duration timeout = const Duration(minutes: 2),
+  }) async {
+    final totalBytes = await file.length();
+    if (totalBytes <= 0) {
+      throw const CoordinatorApiException(
+        statusCode: 400,
+        code: 'EMPTY_MEDIA',
+        message: 'Tệp video rỗng, không thể tải lên.',
+      );
+    }
+
+    final request = http.StreamedRequest('POST', _uri('/api/v1/media/upload'));
+    request.headers['Authorization'] = 'Bearer $token';
+    request.headers['Content-Type'] = 'video/mp4';
+    request.contentLength = totalBytes;
+
+    var sent = 0;
+    var lastPercent = -1;
+    final responseFuture = _client.send(request).timeout(timeout);
+
+    try {
+      await for (final chunk in file.openRead()) {
+        request.sink.add(chunk);
+        sent += chunk.length;
+        final clamped = sent.clamp(0, totalBytes);
+        final percent = ((clamped / totalBytes) * 100).round();
+        if (percent != lastPercent || clamped == totalBytes) {
+          lastPercent = percent;
+          onBytesProgress?.call(clamped, totalBytes);
+        }
+      }
+      await request.sink.close();
+    } catch (e) {
+      await request.sink.close();
+      rethrow;
+    }
+
+    final streamedResponse = await responseFuture;
+    final response = await http.Response.fromStream(streamedResponse);
+    _throwIfError(response);
+    return CoordinatorMediaUploadResult.fromJson(_decodeJson(response));
   }
 
   Future<CoordinatorMediaUploadResult> uploadMediaBytes({

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,10 +11,12 @@ import '../../auth/providers/auth_provider.dart';
 import '../../auth/providers/local_demo_auth_provider.dart';
 import '../../auth/widgets/local_demo_login_sheet.dart';
 import '../providers/upload_provider.dart';
+import '../repositories/upload_repository.dart';
 import '../services/copyright_coordinator_service.dart';
+import 'video_copyright_detail_sheet.dart';
 
-/// Màn hình theo dõi trạng thái phân tích bản quyền & kiểm duyệt của Creator (WP3).
-/// Hoạt động mặc định trực tiếp qua Firebase Auth + Firestore; hỗ trợ Local Demo nếu bật flag.
+/// Màn hình theo dõi trạng thái video & bản quyền của Creator (WP4).
+/// Hiển thị các trạng thái đơn giản, không chứa thông số kỹ thuật nội bộ.
 class MyCopyrightVideosScreen extends ConsumerStatefulWidget {
   const MyCopyrightVideosScreen({super.key});
 
@@ -68,7 +71,7 @@ class _MyCopyrightVideosScreenState
           _loading = false;
           _videos = const [];
           _error =
-              'Vui lòng đăng nhập tài khoản ViFarm để xem danh sách video và trạng thái kiểm duyệt bản quyền.';
+              'Vui lòng đăng nhập tài khoản ViFarm để xem danh sách video của bạn.';
         });
       }
       return;
@@ -96,7 +99,7 @@ class _MyCopyrightVideosScreenState
         if (!mounted) return;
         setState(() {
           _loading = false;
-          _error = 'Không thể tải danh sách video từ Firestore: $err';
+          _error = 'Không thể tải danh sách video lúc này: $err';
         });
       },
     );
@@ -110,7 +113,7 @@ class _MyCopyrightVideosScreenState
           _loading = false;
           _videos = const [];
           _error =
-              'Vui lòng đăng nhập tài khoản Local Demo để xem danh sách video và trạng thái phân tích.';
+              'Vui lòng đăng nhập tài khoản Local Demo để xem danh sách video.';
         });
       }
       return;
@@ -143,8 +146,7 @@ class _MyCopyrightVideosScreenState
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error =
-            'Không thể kết nối Copyright Coordinator (${demoAuth.baseUrl}).';
+        _error = 'Không thể kết nối máy chủ thử nghiệm.';
       });
     }
   }
@@ -153,11 +155,11 @@ class _MyCopyrightVideosScreenState
     if (v.moderationStatus == 'approved' && v.isPublic) {
       return Colors.greenAccent;
     }
-    if (v.moderationStatus == 'rejected' || v.isWorkerError) {
-      return Colors.redAccent;
+    if (v.isAppealPending) {
+      return Colors.amberAccent;
     }
-    if (v.hasSimilarityMatch) {
-      return Colors.amber;
+    if (v.isRestrictedOrRejected || v.isWorkerError) {
+      return Colors.redAccent;
     }
     if (v.isWaitingHumanReview) {
       return Colors.lightBlueAccent;
@@ -168,20 +170,35 @@ class _MyCopyrightVideosScreenState
   String _protectionLabel(CoordinatorVideoStatus v) {
     switch (v.copyrightProtectionStatus) {
       case 'protected':
-        return 'Bảo vệ bản quyền động: Đã kích hoạt';
+        return 'Bảo vệ bản quyền: Đã bật';
       case 'pending_approval':
       case 'pending_protection':
-        return 'Bảo vệ bản quyền động: Chờ Admin xác nhận';
+        return 'Bảo vệ bản quyền: Chờ xác nhận';
       case 'rejected':
       case 'denied':
-        return 'Bảo vệ bản quyền động: Không được cấp';
+        return 'Bảo vệ bản quyền: Không được cấp';
       case 'revoked':
-        return 'Bảo vệ bản quyền động: Đã thu hồi';
+        return 'Bảo vệ bản quyền: Đã thu hồi';
       default:
         return v.copyrightProtectionRequested
-            ? 'Đã yêu cầu bảo vệ bản quyền'
-            : 'Không đăng ký bảo vệ bản quyền';
+            ? 'Đã đăng ký bảo vệ bản quyền'
+            : 'Chưa đăng ký bảo vệ bản quyền';
     }
+  }
+
+  void _openDetail(
+    CoordinatorVideoStatus v, {
+    required String viewerUid,
+    required String viewerUsername,
+    required bool isLocalDemo,
+  }) {
+    showVideoCopyrightDetailSheet(
+      context,
+      video: v,
+      viewerUid: viewerUid,
+      viewerUsername: viewerUsername,
+      isLocalDemo: isLocalDemo,
+    );
   }
 
   @override
@@ -189,6 +206,17 @@ class _MyCopyrightVideosScreenState
     final isLocalDemo = ref.watch(isLocalDemoModeProvider);
     final demoAuth = ref.watch(localDemoAuthProvider);
     final firebaseUser = ref.watch(currentUserProvider);
+    final uploadState = ref.watch(uploadStateProvider);
+    final viewerUid =
+        isLocalDemo && demoAuth.isLoggedIn
+            ? demoAuth.user!.userId
+            : (firebaseUser?.uid ?? '');
+    final viewerUsername =
+        isLocalDemo && demoAuth.isLoggedIn
+            ? demoAuth.user!.username
+            : (firebaseUser?.displayName ??
+                firebaseUser?.email?.split('@').first ??
+                '');
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
@@ -234,15 +262,18 @@ class _MyCopyrightVideosScreenState
             _buildHeaderBanner(
               title:
                   '${demoAuth.user!.displayName} (@${demoAuth.user!.username})',
-              subtitle: 'Coordinator: ${demoAuth.baseUrl}',
+              subtitle: 'Tài khoản thử nghiệm',
             )
           else if (!isLocalDemo && firebaseUser != null)
             _buildHeaderBanner(
               title: firebaseUser.displayName?.isNotEmpty == true
                   ? firebaseUser.displayName!
-                  : (firebaseUser.email ?? firebaseUser.uid),
-              subtitle: 'Đồng bộ trực tiếp Firebase (${firebaseUser.uid})',
+                  : (firebaseUser.email ?? 'Tài khoản ViFarm'),
+              subtitle: 'Quản lý trạng thái đăng tải và khiếu nại bản quyền',
             ),
+          if (uploadState.simpleStage == SimpleUploadStage.uploading ||
+              uploadState.simpleStage == SimpleUploadStage.preparing)
+            _buildActiveUploadBanner(uploadState),
           Expanded(
             child: _loading
                 ? const Center(
@@ -314,8 +345,7 @@ class _MyCopyrightVideosScreenState
                                 ElevatedButton.icon(
                                   onPressed: () => context.push('/camera'),
                                   icon: const Icon(Icons.add),
-                                  label:
-                                      const Text('Tải video lên để kiểm tra'),
+                                  label: const Text('Đăng video mới'),
                                 ),
                               ],
                             ),
@@ -330,133 +360,222 @@ class _MyCopyrightVideosScreenState
                               itemBuilder: (context, index) {
                                 final v = _videos[index];
                                 final color = _statusColor(v);
-                                return Container(
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF1A1B20),
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: color.withValues(alpha: 0.45),
-                                    ),
+                                final thumbUrl = (v.thumbnailUrl ?? '').isNotEmpty
+                                    ? v.thumbnailUrl!
+                                    : CloudinaryMediaUrlBuilder
+                                        .buildThumbnailUrl(
+                                        v.ownerVideoUri ?? '',
+                                      );
+
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () => _openDetail(
+                                    v,
+                                    viewerUid: viewerUid,
+                                    viewerUsername: viewerUsername,
+                                    isLocalDemo: isLocalDemo,
                                   ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              v.title.isNotEmpty
-                                                  ? v.title
-                                                  : v.videoId,
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.w700,
-                                                fontSize: 15,
-                                              ),
-                                            ),
-                                          ),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 4,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: color.withValues(
-                                                alpha: 0.16,
-                                              ),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF1A1B20),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: color.withValues(alpha: 0.45),
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            ClipRRect(
                                               borderRadius:
                                                   BorderRadius.circular(8),
-                                            ),
-                                            child: Text(
-                                              v.isPublic
-                                                  ? 'Công khai'
-                                                  : 'Chưa công khai',
-                                              style: TextStyle(
-                                                color: color,
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w700,
+                                              child: Container(
+                                                width: 54,
+                                                height: 74,
+                                                color: Colors.white10,
+                                                child: thumbUrl.isNotEmpty
+                                                    ? CachedNetworkImage(
+                                                        imageUrl: thumbUrl,
+                                                        fit: BoxFit.cover,
+                                                        errorWidget: (_, __, ___) =>
+                                                            const Icon(
+                                                          Icons.videocam_outlined,
+                                                          color: Colors.white38,
+                                                        ),
+                                                      )
+                                                    : const Icon(
+                                                        Icons.videocam_outlined,
+                                                        color: Colors.white38,
+                                                      ),
                                               ),
                                             ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        v.displayStatusLabel,
-                                        style: TextStyle(
-                                          color: color,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13,
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      Expanded(
+                                                        child: Text(
+                                                          v.title.isNotEmpty
+                                                              ? v.title
+                                                              : 'Video của tôi',
+                                                          maxLines: 2,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              const TextStyle(
+                                                            color: Colors.white,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            fontSize: 15,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 8),
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 8,
+                                                          vertical: 4,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: color
+                                                              .withValues(
+                                                            alpha: 0.16,
+                                                          ),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(8),
+                                                        ),
+                                                        child: Text(
+                                                          v.creatorStatusLabel,
+                                                          style: TextStyle(
+                                                            color: color,
+                                                            fontSize: 11,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 6),
+                                                  Text(
+                                                    v.creatorExplanation,
+                                                    maxLines: 3,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      color: Colors.white70,
+                                                      fontSize: 12.5,
+                                                      height: 1.4,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        v.displayExplanation,
-                                        style: const TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 12.5,
-                                          height: 1.4,
-                                        ),
-                                      ),
-                                      if (v.reviewNote != null &&
-                                          v.reviewNote!.isNotEmpty &&
-                                          v.moderationStatus != 'rejected') ...[
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          v.reviewNote!,
-                                          style: const TextStyle(
-                                            color: Colors.amberAccent,
-                                            fontSize: 11.5,
-                                          ),
+                                        const SizedBox(height: 10),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 6,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.05),
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                ),
+                                                child: Text(
+                                                  _protectionLabel(v),
+                                                  style: const TextStyle(
+                                                    color: Colors.white70,
+                                                    fontSize: 11.5,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            TextButton(
+                                              onPressed: () => _openDetail(
+                                                v,
+                                                viewerUid: viewerUid,
+                                                viewerUsername: viewerUsername,
+                                                isLocalDemo: isLocalDemo,
+                                              ),
+                                              style: TextButton.styleFrom(
+                                                foregroundColor:
+                                                    AppTheme.primaryColor,
+                                              ),
+                                              child: Text(
+                                                v.isRestrictedOrRejected
+                                                    ? 'Khiếu nại / Thay thế'
+                                                    : 'Chi tiết',
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ],
-                                      const SizedBox(height: 10),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.05,
-                                          ),
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                        ),
-                                        child: Text(
-                                          _protectionLabel(v),
-                                          style: const TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 11.5,
-                                          ),
-                                        ),
-                                      ),
-                                      if (v.limitations.isNotEmpty) ...[
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          'Lưu ý kỹ thuật: ${v.limitations.join(', ')}',
-                                          style: const TextStyle(
-                                            color: Colors.amberAccent,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      ],
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        'Video: ${v.videoId}${v.jobId != null ? ' · Job: ${v.jobId}' : ''}',
-                                        style: const TextStyle(
-                                          color: Colors.white38,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                    ],
+                                    ),
                                   ),
                                 );
                               },
                             ),
                           ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActiveUploadBanner(UploadState uploadState) {
+    final pct = uploadState.realUploadPercent;
+    final isUploading =
+        uploadState.simpleStage == SimpleUploadStage.uploading;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.primaryColor.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: AppTheme.primaryColor.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isUploading ? 'Đang tải — $pct%' : 'Đang tải',
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(
+            value: isUploading ? uploadState.progress.clamp(0.0, 1.0) : null,
+            color: AppTheme.primaryColor,
+            backgroundColor: Colors.white12,
           ),
         ],
       ),

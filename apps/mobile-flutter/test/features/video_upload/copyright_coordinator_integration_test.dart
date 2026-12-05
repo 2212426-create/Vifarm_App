@@ -428,8 +428,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Kỹ thuật chăm sầu riêng'), findsOneWidget);
-      expect(find.text('Được duyệt & đã công khai'), findsOneWidget);
-      expect(find.text('Bảo vệ bản quyền động: Đã kích hoạt'), findsOneWidget);
+      expect(find.text('Đã đăng'), findsOneWidget);
+      expect(find.text('Bảo vệ bản quyền: Đã bật'), findsOneWidget);
     });
   });
 

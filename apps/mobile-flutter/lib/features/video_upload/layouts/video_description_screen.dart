@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../video_feed/providers/video_provider.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import '../../../core/constants/app_constants.dart';
@@ -56,6 +58,12 @@ class _VideoDescriptionScreenState
   bool _isCopyrightProtected = false;
   bool _isDalatCampaign = false;
 
+  // Bản nháp & khôi phục tải lên gián đoạn (WP2)
+  Timer? _draftSaveTimer;
+  bool _draftRestoredBanner = false;
+  PendingUploadRecovery? _pendingRecovery;
+  bool _publishedSuccessfully = false;
+
   @override
   void initState() {
     super.initState();
@@ -63,13 +71,105 @@ class _VideoDescriptionScreenState
 
     if (_isEditMode) {
       _loadVideoDetails();
-    } else if (widget.videoFile != null) {
-      _initLocalVideoPlayer();
+    } else {
+      if (widget.videoFile != null) {
+        _initLocalVideoPlayer();
+      }
+      _attachDraftListeners();
+      _restoreDraftAndRecovery();
     }
+  }
+
+  void _attachDraftListeners() {
+    _descController.addListener(_scheduleDraftSave);
+    _cropController.addListener(_scheduleDraftSave);
+    _growthStageController.addListener(_scheduleDraftSave);
+    _regionController.addListener(_scheduleDraftSave);
+    _journalIdController.addListener(_scheduleDraftSave);
+    _productIdController.addListener(_scheduleDraftSave);
+  }
+
+  void _scheduleDraftSave() {
+    if (_isEditMode || _publishedSuccessfully) return;
+    _draftSaveTimer?.cancel();
+    _draftSaveTimer = Timer(const Duration(milliseconds: 350), _saveDraftNow);
+  }
+
+  Future<void> _saveDraftNow() async {
+    if (_isEditMode || _publishedSuccessfully) return;
+    await UploadDraftPersistence.saveDraft(
+      UploadDraft(
+        description: _descController.text,
+        topic: _selectedTopic,
+        isCopyrightProtected: _isCopyrightProtected,
+        isSponsored: _isSponsored,
+        allowDownload: _allowDownload,
+        isDalatCampaign: _isDalatCampaign,
+        crop: _cropController.text,
+        growthStage: _growthStageController.text,
+        region: _regionController.text,
+        relatedJournalId: _journalIdController.text,
+        productId: _productIdController.text,
+        videoPath: widget.videoFile?.path,
+        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+  }
+
+  Future<void> _restoreDraftAndRecovery() async {
+    final draft = await UploadDraftPersistence.loadDraft();
+    final recovery = await UploadDraftPersistence.loadPendingRecovery();
+    if (!mounted) return;
+
+    if (draft != null && _descController.text.isEmpty) {
+      setState(() {
+        _descController.text = draft.description;
+        _selectedTopic = draft.topic;
+        _isCopyrightProtected = draft.isCopyrightProtected;
+        _isSponsored = draft.isSponsored;
+        _allowDownload = draft.allowDownload;
+        _isDalatCampaign = draft.isDalatCampaign;
+        _cropController.text = draft.crop;
+        _growthStageController.text = draft.growthStage;
+        _regionController.text = draft.region;
+        _journalIdController.text = draft.relatedJournalId;
+        _productIdController.text = draft.productId;
+        _draftRestoredBanner = true;
+      });
+    }
+
+    if (recovery != null) {
+      setState(() {
+        _pendingRecovery = recovery;
+      });
+    }
+  }
+
+  Future<void> _discardDraft() async {
+    await UploadDraftPersistence.clearDraft();
+    if (!mounted) return;
+    setState(() {
+      _descController.clear();
+      _selectedTopic = null;
+      _isCopyrightProtected = false;
+      _isSponsored = false;
+      _allowDownload = true;
+      _isDalatCampaign = false;
+      _cropController.clear();
+      _growthStageController.clear();
+      _regionController.clear();
+      _journalIdController.clear();
+      _productIdController.clear();
+      _draftRestoredBanner = false;
+    });
   }
 
   @override
   void dispose() {
+    _draftSaveTimer?.cancel();
+    if (!_isEditMode && !_publishedSuccessfully) {
+      _saveDraftNow();
+    }
     _descController.dispose();
     _focusNode.dispose();
     _cropController.dispose();
@@ -298,9 +398,13 @@ class _VideoDescriptionScreenState
     }
   }
 
-  /// Xử lý đăng tải video mới
-  Future<void> _handlePublish() async {
-    if (widget.videoFile == null) return;
+  /// Xử lý đăng tải video mới (luồng WP2 đơn giản, không chặn chờ Worker)
+  Future<void> _handlePublish({
+    String? idempotentVideoId,
+    XFile? overrideFile,
+  }) async {
+    final targetFile = overrideFile ?? widget.videoFile;
+    if (targetFile == null) return;
 
     final demoAuth = ref.read(localDemoAuthProvider);
     final firebaseUser = ref.read(currentUserProvider);
@@ -367,7 +471,7 @@ class _VideoDescriptionScreenState
     _showUploadProgressDialog();
 
     final success = await uploadNotifier.uploadAndSaveVideo(
-      file: widget.videoFile!,
+      file: targetFile,
       title: description.isNotEmpty
           ? description.split('\n').first
           : 'Video nông nghiệp mới',
@@ -401,6 +505,8 @@ class _VideoDescriptionScreenState
           ? [_productIdController.text.trim()]
           : const [],
       durationSeconds: durationSec,
+      idempotentVideoId: idempotentVideoId,
+      waitForAnalysis: false,
     );
 
     if (mounted) {
@@ -408,49 +514,53 @@ class _VideoDescriptionScreenState
     }
 
     final finalState = ref.read(uploadStateProvider);
+    if (success && mounted) {
+      setState(() {
+        _publishedSuccessfully = true;
+        _draftRestoredBanner = false;
+        _pendingRecovery = null;
+      });
+    }
     if (mounted) {
-      await _showUploadOutcomeDialog(finalState, success);
+      await _showUploadOutcomeDialog(
+        finalState,
+        success,
+        overrideFile: targetFile,
+      );
     }
   }
 
   Future<void> _showUploadOutcomeDialog(
     UploadState uploadState,
-    bool success,
-  ) async {
-    String headline = 'Trạng thái tải lên';
-    Color badgeColor = AppTheme.primaryColor;
-    IconData iconData = Icons.hourglass_top_rounded;
+    bool success, {
+    XFile? overrideFile,
+  }) async {
+    final stage = uploadState.simpleStage;
+    final String headline = !success || stage == SimpleUploadStage.failed
+        ? 'Tải lên thất bại — Thử lại'
+        : uploadState.simpleUserStatusLabel;
 
-    if (!success || uploadState.status == UploadStatus.error) {
-      headline = 'Không thể hoàn tất tải lên';
+    Color badgeColor = AppTheme.primaryColor;
+    IconData iconData = Icons.hourglass_bottom_rounded;
+    String bodyText =
+        'Video của bạn đã được tải lên thành công và đang được xử lý. Bạn có thể quay về bảng tin ngay bây giờ.';
+
+    if (!success || stage == SimpleUploadStage.failed) {
       badgeColor = Colors.redAccent;
       iconData = Icons.error_outline;
-    } else if (uploadState.status == UploadStatus.matchedPendingReview) {
-      headline = 'Phát hiện nội dung tương đồng';
-      badgeColor = Colors.amber;
-      iconData = Icons.policy_outlined;
-    } else if (uploadState.status == UploadStatus.noMatchPendingReview) {
-      headline = 'Hoàn tất đối chiếu · Chờ kiểm duyệt';
-      badgeColor = Colors.lightBlueAccent;
-      iconData = Icons.verified_outlined;
-    } else if (uploadState.status == UploadStatus.approved) {
-      headline = 'Video đã được duyệt & công khai';
+      bodyText =
+          uploadState.errorMessage ??
+          'Không thể tải video lên lúc này. Vui lòng kiểm tra kết nối mạng và thử lại.';
+    } else if (stage == SimpleUploadStage.published) {
       badgeColor = Colors.greenAccent;
       iconData = Icons.check_circle_outline;
-    } else if (uploadState.status == UploadStatus.rejected) {
-      headline = 'Video bị từ chối công khai';
-      badgeColor = Colors.redAccent;
-      iconData = Icons.block;
-    } else {
-      headline = 'Đã gửi yêu cầu phân tích bản quyền';
-      badgeColor = AppTheme.primaryColor;
-      iconData = Icons.hourglass_bottom;
+      bodyText = 'Video của bạn đã được đăng công khai trên ViFarm.';
+    } else if (stage == SimpleUploadStage.restricted) {
+      badgeColor = Colors.orangeAccent;
+      iconData = Icons.lock_outline;
+      bodyText =
+          'Video tạm thời bị hạn chế hiển thị công khai. Bạn có thể xem chi tiết hoặc gửi khiếu nại trong mục Video của tôi.';
     }
-
-    final defaultBody = !success
-        ? (uploadState.errorMessage ?? 'Đã xảy ra lỗi khi gửi video.')
-        : (uploadState.statusMessage ??
-              'Video đã được gửi tới hệ thống kiểm duyệt và chưa tự động công khai.');
 
     await showDialog<void>(
       context: context,
@@ -469,47 +579,36 @@ class _VideoDescriptionScreenState
             ),
           ],
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              defaultBody,
-              style: const TextStyle(color: Colors.white70, fontSize: 13.5, height: 1.4),
-            ),
-            if (_isCopyrightProtected && success) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.blueGrey.withValues(alpha: 0.25),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'Yêu cầu Bảo vệ bản quyền động (${uploadState.copyrightProtectionStatus ?? 'pending_approval'}): chỉ kích hoạt nếu kiểm duyệt viên phê duyệt và xác nhận cấp bảo vệ.',
-                  style: const TextStyle(color: Colors.lightBlueAccent, fontSize: 12),
-                ),
-              ),
-            ],
-            if (uploadState.videoId != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                'Video ID: ${uploadState.videoId}${uploadState.jobId != null ? '\nJob ID: ${uploadState.jobId}' : ''}',
-                style: const TextStyle(color: Colors.white38, fontSize: 11),
-              ),
-            ],
-          ],
+        content: Text(
+          bodyText,
+          style: const TextStyle(
+            color: Colors.white70,
+            fontSize: 13.5,
+            height: 1.4,
+          ),
         ),
         actions: [
           if (!success)
             TextButton(
               onPressed: () {
                 Navigator.of(ctx).pop();
-                _handlePublish();
+                _handlePublish(
+                  idempotentVideoId: uploadState.videoId,
+                  overrideFile: overrideFile,
+                );
               },
-              child: const Text('Thử lại cùng Video ID'),
+              child: const Text('Thử lại'),
             ),
           TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              ref.read(uploadStateProvider.notifier).reset();
+              ref.invalidate(videoFeedProvider);
+              context.go('/my-videos');
+            },
+            child: const Text('Video của tôi'),
+          ),
+          ElevatedButton(
             onPressed: () {
               Navigator.of(ctx).pop();
               ref.read(uploadStateProvider.notifier).reset();
@@ -518,20 +617,11 @@ class _VideoDescriptionScreenState
               ref.invalidate(followingVideoFeedProvider);
               context.go('/home');
             },
-            child: const Text('Về bảng tin'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              ref.read(uploadStateProvider.notifier).reset();
-              ref.invalidate(videoFeedProvider);
-              context.go('/my-videos');
-            },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.primaryColor,
               foregroundColor: Colors.white,
             ),
-            child: const Text('Theo dõi Video của tôi'),
+            child: const Text('Về bảng tin'),
           ),
         ],
       ),
@@ -546,18 +636,10 @@ class _VideoDescriptionScreenState
         return Consumer(
           builder: (context, ref, _) {
             final uploadState = ref.watch(uploadStateProvider);
-            final percent = (uploadState.progress * 100).toInt();
-
-            String statusText = uploadState.statusMessage ?? 'Đang chuẩn bị...';
-            if (uploadState.status == UploadStatus.uploading) {
-              statusText = 'Đang tải video thật lên máy chủ ($percent%)...';
-            } else if (uploadState.status == UploadStatus.queued) {
-              statusText = 'Đang chờ Copyright Worker xử lý...';
-            } else if (uploadState.status == UploadStatus.analyzing) {
-              statusText = 'Đang phân tích bản quyền (SHA-256 / pHash / DINOv2)...';
-            } else if (uploadState.status == UploadStatus.saving) {
-              statusText = 'Đang lưu dữ liệu ở trạng thái chờ duyệt...';
-            }
+            final stage = uploadState.simpleStage;
+            final statusText = uploadState.simpleUserStatusLabel.isNotEmpty
+                ? uploadState.simpleUserStatusLabel
+                : 'Đang chuẩn bị video';
 
             return PopScope(
               canPop: false,
@@ -573,16 +655,21 @@ class _VideoDescriptionScreenState
                     Text(
                       statusText,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                    const SizedBox(height: 10),
-                    if (uploadState.status == UploadStatus.uploading ||
-                        uploadState.status == UploadStatus.queued ||
-                        uploadState.status == UploadStatus.analyzing)
+                    const SizedBox(height: 12),
+                    if (stage == SimpleUploadStage.uploading)
                       LinearProgressIndicator(
-                        value: uploadState.status == UploadStatus.uploading
-                            ? uploadState.progress
-                            : null,
+                        value: uploadState.progress.clamp(0.0, 1.0),
+                        color: AppTheme.primaryColor,
+                        backgroundColor: Colors.white10,
+                      )
+                    else
+                      const LinearProgressIndicator(
                         color: AppTheme.primaryColor,
                         backgroundColor: Colors.white10,
                       ),
@@ -629,6 +716,10 @@ class _VideoDescriptionScreenState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (!_isEditMode && _pendingRecovery != null)
+                          _buildInterruptedUploadBanner(_pendingRecovery!),
+                        if (!_isEditMode && _draftRestoredBanner)
+                          _buildDraftRestoredBanner(),
                         // Hộp xem trước và mô tả
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -762,8 +853,10 @@ class _VideoDescriptionScreenState
                                 'Đánh dấu nếu bạn được trả tiền hoặc tặng quà để giới thiệu trong video.',
                             icon: Icons.campaign_outlined,
                             value: _isSponsored,
-                            onChanged: (val) =>
-                                setState(() => _isSponsored = val),
+                            onChanged: (val) {
+                              setState(() => _isSponsored = val);
+                              _scheduleDraftSave();
+                            },
                           ),
                         ]),
 
@@ -785,18 +878,22 @@ class _VideoDescriptionScreenState
                             subtitle: 'Người xem có thể lưu video này',
                             icon: Icons.download_rounded,
                             value: _allowDownload,
-                            onChanged: (val) =>
-                                setState(() => _allowDownload = val),
+                            onChanged: (val) {
+                              setState(() => _allowDownload = val);
+                              _scheduleDraftSave();
+                            },
                           ),
                           const Divider(color: Colors.white10, height: 1),
                           _buildSwitchTile(
                             title: 'Bảo vệ bản quyền',
                             subtitle:
-                                'Đăng ký đưa video vào kho bảo vệ bản quyền động (kích hoạt sau khi Admin duyệt)',
+                                'Bảo vệ video khỏi bị đăng lại (kích hoạt sau khi được duyệt)',
                             icon: Icons.copyright_rounded,
                             value: _isCopyrightProtected,
-                            onChanged: (val) =>
-                                setState(() => _isCopyrightProtected = val),
+                            onChanged: (val) {
+                              setState(() => _isCopyrightProtected = val);
+                              _scheduleDraftSave();
+                            },
                           ),
                         ]),
 
@@ -820,8 +917,10 @@ class _VideoDescriptionScreenState
                               icon: Icons.eco_rounded,
                               iconColor: const Color(0xFF4CAF50),
                               value: _isDalatCampaign,
-                              onChanged: (val) =>
-                                  setState(() => _isDalatCampaign = val),
+                              onChanged: (val) {
+                                setState(() => _isDalatCampaign = val);
+                                _scheduleDraftSave();
+                              },
                               activeColor: const Color(0xFF4CAF50),
                             ),
                           ],
@@ -911,7 +1010,10 @@ class _VideoDescriptionScreenState
             ),
             if (_selectedTopic != null)
               TextButton(
-                onPressed: () => setState(() => _selectedTopic = null),
+                onPressed: () {
+                  setState(() => _selectedTopic = null);
+                  _scheduleDraftSave();
+                },
                 child: const Text(
                   'Bỏ chọn',
                   style: TextStyle(color: Colors.grey, fontSize: 12),
@@ -940,11 +1042,143 @@ class _VideoDescriptionScreenState
                 setState(() {
                   _selectedTopic = selected ? id : null;
                 });
+                _scheduleDraftSave();
               },
             );
           }).toList(),
         ),
       ],
+    );
+  }
+
+  Widget _buildDraftRestoredBanner() {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppTheme.primaryColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.edit_note, color: AppTheme.primaryColor, size: 18),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'Đã khôi phục bản nháp chưa đăng',
+              style: TextStyle(color: Colors.white, fontSize: 12.5),
+            ),
+          ),
+          TextButton(
+            onPressed: _discardDraft,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text(
+              'Xóa nháp',
+              style: TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInterruptedUploadBanner(PendingUploadRecovery recovery) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.amber.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.amber.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.refresh, color: Colors.amber, size: 18),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Phát hiện bản tải lên chưa hoàn tất trước đó',
+                  style: TextStyle(
+                    color: Colors.amber,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Bạn có thể thử tải lại ngay (vui lòng giữ ứng dụng mở trong lúc tải).',
+            style: TextStyle(color: Colors.white70, fontSize: 12),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () async {
+                  await UploadDraftPersistence.clearPendingRecovery();
+                  if (mounted) {
+                    setState(() => _pendingRecovery = null);
+                  }
+                },
+                child: const Text(
+                  'Bỏ qua',
+                  style: TextStyle(color: Colors.white60, fontSize: 12),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton(
+                onPressed: () async {
+                  final retryFile =
+                      widget.videoFile ??
+                      (recovery.filePath.isNotEmpty
+                          ? XFile(recovery.filePath)
+                          : null);
+                  if (retryFile == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Vui lòng chọn lại tệp video để thử lại.'),
+                      ),
+                    );
+                    return;
+                  }
+                  if (_descController.text.isEmpty &&
+                      recovery.description.isNotEmpty) {
+                    _descController.text = recovery.description;
+                  }
+                  await _handlePublish(
+                    idempotentVideoId: recovery.videoId,
+                    overrideFile: retryFile,
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.amber,
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  minimumSize: Size.zero,
+                ),
+                child: const Text(
+                  'Thử lại',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

@@ -7,6 +7,9 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/media/platform_media.dart';
 import '../../auth/models/profile_model.dart';
 import '../../video_feed/models/video_summary_model.dart';
+import '../../video_upload/repositories/upload_repository.dart';
+import '../../video_upload/services/copyright_coordinator_service.dart';
+import '../../video_upload/services/firebase_copyright_service.dart';
 
 /// Repository xử lý thông tin hồ sơ, chỉnh sửa avatar/bio/username, theo dõi (follow/unfollow)
 class ProfileRepository {
@@ -158,8 +161,20 @@ class ProfileRepository {
 
           for (final doc in limitedDocs) {
             final data = doc.data();
-            final modStatus = data['moderationStatus'] as String?;
-            if (modStatus == 'rejected') continue;
+            final modStatus = (data['moderationStatus'] ?? '')
+                .toString()
+                .trim()
+                .toLowerCase();
+            final isPublic = data['isPublic'] as bool?;
+
+            // Hồ sơ công khai: chỉ hiển thị video đã duyệt và công khai (tuyệt đối ẩn copyright_restricted/private).
+            if (!isOwnProfile) {
+              if (modStatus != 'approved' || isPublic == false) {
+                continue;
+              }
+            } else if (modStatus == 'rejected') {
+              continue;
+            }
 
             String thumb = data['thumbnailUri'] as String? ?? '';
             if (thumb.isEmpty) {
@@ -167,14 +182,11 @@ class ProfileRepository {
             }
             if (thumb.isEmpty) {
               final videoUri = data['videoUri'] as String? ?? '';
-              if (videoUri.contains('cloudinary.com')) {
-                thumb = videoUri.replaceAll('.mp4', '.jpg');
-                if (thumb.contains('/upload/')) {
-                  thumb = thumb.replaceAll('/upload/', '/upload/so_0/');
-                }
-              } else {
-                thumb = 'https://picsum.photos/200/300';
-              }
+              final derived =
+                  CloudinaryMediaUrlBuilder.buildThumbnailUrl(videoUri);
+              thumb = derived.isNotEmpty
+                  ? derived
+                  : 'https://picsum.photos/200/300';
             }
 
             final vId = data['videoId'] as String? ?? '';
@@ -188,6 +200,29 @@ class ProfileRepository {
           }
           return list;
         });
+  }
+
+  /// Danh sách video đầy đủ trạng thái dành RIÊNG cho chủ sở hữu (`viewerUid == uid`).
+  /// Người xem khác không bao giờ nhận được video `copyright_restricted` hoặc chưa công khai.
+  Stream<List<CoordinatorVideoStatus>> watchCreatorVideos(
+    String uid, {
+    required String? viewerUid,
+  }) {
+    if (uid.isEmpty || viewerUid == null || viewerUid != uid) {
+      return Stream.value(const []);
+    }
+
+    return _firestore
+        .collection(AppConstants.videosCollection)
+        .where('authorId', isEqualTo: uid)
+        .snapshots()
+        .map((snapshot) {
+      final list = snapshot.docs
+          .map((d) => FirebaseCopyrightService.mapVideoDoc(d.id, d.data()))
+          .toList()
+        ..sort((a, b) => (b.createdAt ?? 0).compareTo(a.createdAt ?? 0));
+      return list.take(50).toList();
+    });
   }
 
   Stream<bool> watchFollowStatus({

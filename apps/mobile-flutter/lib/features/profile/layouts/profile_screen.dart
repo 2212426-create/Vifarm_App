@@ -15,6 +15,10 @@ import '../../farm_journal/repositories/journal_repository.dart';
 import '../../saved_techniques/repositories/saved_techniques_repository.dart';
 import '../../store/providers/app_mode_provider.dart';
 import '../../store/repositories/store_repository.dart';
+import '../../video_upload/layouts/video_copyright_detail_sheet.dart';
+import '../../video_upload/providers/upload_provider.dart';
+import '../../video_upload/repositories/upload_repository.dart';
+import '../../video_upload/services/copyright_coordinator_service.dart';
 import '../providers/profile_provider.dart';
 import '../widgets/avatar_preview_dialog.dart';
 
@@ -240,7 +244,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
     }
 
     final profileState = ref.watch(userProfileStreamProvider(profileId));
-    final videosState = ref.watch(userVideosStreamProvider(profileId));
+    final videosState = isMe ? null : ref.watch(userVideosStreamProvider(profileId));
+    final creatorVideosState =
+        isMe ? ref.watch(creatorVideosStreamProvider(profileId)) : null;
+    final uploadState = isMe ? ref.watch(uploadStateProvider) : null;
     final storeState = ref.watch(userStoreStreamProvider(profileId));
 
     final followCompositeKey = "${currentUser?.uid}_$profileId";
@@ -620,53 +627,62 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
                     child: TabBarView(
                       controller: _tabController,
                       children: [
-                        // Tab 1: Video Grid
-                        videosState.when(
-                          data: (videos) {
-                            if (videos.isEmpty) {
-                              return const Center(child: Text('Chưa có video nào.', style: TextStyle(color: Colors.grey)));
-                            }
-                            return GridView.builder(
-                              padding: const EdgeInsets.all(8),
-                              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 3,
-                                childAspectRatio: 3 / 4,
-                                crossAxisSpacing: 4,
-                                mainAxisSpacing: 4,
-                              ),
-                              itemCount: videos.length,
-                              itemBuilder: (context, index) {
-                                final video = videos[index];
-                                return GestureDetector(
-                                  onTap: () => context.push('/video/${video.videoId}'),
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      CachedNetworkImage(
-                                        imageUrl: video.thumbnailUri,
-                                        fit: BoxFit.cover,
-                                        placeholder: (ctx, url) => Container(color: Colors.grey[900]),
-                                        errorWidget: (ctx, url, err) => Container(color: Colors.grey[900]),
-                                      ),
-                                      Positioned(
-                                        left: 6,
-                                        bottom: 6,
-                                        child: Row(
-                                          children: [
-                                            const Icon(Icons.play_arrow, color: Colors.white, size: 14),
-                                            Text('${video.watchCount}', style: const TextStyle(color: Colors.white, fontSize: 11)),
-                                          ],
+                        // Tab 1: Video Grid (chủ sở hữu thấy đầy đủ trạng thái WP4; khách chỉ thấy video công khai)
+                        if (isMe && creatorVideosState != null)
+                          _buildCreatorVideoGrid(
+                            context,
+                            creatorVideosState: creatorVideosState,
+                            uploadState: uploadState,
+                            viewerUid: currentUser?.uid ?? '',
+                            viewerUsername: profile.username,
+                          )
+                        else
+                          videosState!.when(
+                            data: (videos) {
+                              if (videos.isEmpty) {
+                                return const Center(child: Text('Chưa có video nào.', style: TextStyle(color: Colors.grey)));
+                              }
+                              return GridView.builder(
+                                padding: const EdgeInsets.all(8),
+                                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 3,
+                                  childAspectRatio: 3 / 4,
+                                  crossAxisSpacing: 4,
+                                  mainAxisSpacing: 4,
+                                ),
+                                itemCount: videos.length,
+                                itemBuilder: (context, index) {
+                                  final video = videos[index];
+                                  return GestureDetector(
+                                    onTap: () => context.push('/video/${video.videoId}'),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        CachedNetworkImage(
+                                          imageUrl: video.thumbnailUri,
+                                          fit: BoxFit.cover,
+                                          placeholder: (ctx, url) => Container(color: Colors.grey[900]),
+                                          errorWidget: (ctx, url, err) => Container(color: Colors.grey[900]),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                          loading: () => const ShimmerVideoGrid(),
-                          error: (err, stack) => Center(child: Text('Lỗi: $err')),
-                        ),
+                                        Positioned(
+                                          left: 6,
+                                          bottom: 6,
+                                          child: Row(
+                                            children: [
+                                              const Icon(Icons.play_arrow, color: Colors.white, size: 14),
+                                              Text('${video.watchCount}', style: const TextStyle(color: Colors.white, fontSize: 11)),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                            loading: () => const ShimmerVideoGrid(),
+                            error: (err, stack) => Center(child: Text('Lỗi: $err')),
+                          ),
 
                         // Tab 2: Farm Journals
                         Consumer(
@@ -752,6 +768,176 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
         error: (err, stack) => Center(child: Text('Lỗi: $err')),
       ),
     );
+  }
+
+  Widget _buildCreatorVideoGrid(
+    BuildContext context, {
+    required AsyncValue<List<CoordinatorVideoStatus>> creatorVideosState,
+    required UploadState? uploadState,
+    required String viewerUid,
+    required String viewerUsername,
+  }) {
+    final hasActiveUpload = uploadState != null &&
+        (uploadState.simpleStage == SimpleUploadStage.uploading ||
+            uploadState.simpleStage == SimpleUploadStage.preparing);
+
+    return creatorVideosState.when(
+      data: (videos) {
+        if (videos.isEmpty && !hasActiveUpload) {
+          return const Center(
+            child: Text(
+              'Chưa có video nào.',
+              style: TextStyle(color: Colors.grey),
+            ),
+          );
+        }
+
+        final totalCount = videos.length + (hasActiveUpload ? 1 : 0);
+        return GridView.builder(
+          padding: const EdgeInsets.all(8),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            childAspectRatio: 3 / 4,
+            crossAxisSpacing: 4,
+            mainAxisSpacing: 4,
+          ),
+          itemCount: totalCount,
+          itemBuilder: (context, index) {
+            if (hasActiveUpload && index == 0) {
+              return Container(
+                color: const Color(0xFF1E2028),
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Đang tải',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (uploadState.simpleStage == SimpleUploadStage.uploading)
+                      Text(
+                        '${uploadState.realUploadPercent}%',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            }
+
+            final video = videos[hasActiveUpload ? index - 1 : index];
+            final thumb = (video.thumbnailUrl ?? '').isNotEmpty
+                ? video.thumbnailUrl!
+                : CloudinaryMediaUrlBuilder.buildThumbnailUrl(
+                    video.ownerVideoUri ?? '',
+                  );
+            final badgeColor = _creatorBadgeColor(video);
+            final isPublicApproved =
+                video.moderationStatus == 'approved' && video.isPublic;
+
+            return GestureDetector(
+              onTap: () {
+                if (isPublicApproved) {
+                  context.push('/video/${video.videoId}');
+                } else {
+                  showVideoCopyrightDetailSheet(
+                    context,
+                    video: video,
+                    viewerUid: viewerUid,
+                    viewerUsername: viewerUsername,
+                  );
+                }
+              },
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (thumb.isNotEmpty)
+                    CachedNetworkImage(
+                      imageUrl: thumb,
+                      fit: BoxFit.cover,
+                      placeholder: (ctx, url) =>
+                          Container(color: Colors.grey[900]),
+                      errorWidget: (ctx, url, err) =>
+                          Container(color: Colors.grey[900]),
+                    )
+                  else
+                    Container(
+                      color: Colors.grey[900],
+                      child: const Icon(
+                        Icons.videocam_outlined,
+                        color: Colors.white38,
+                      ),
+                    ),
+                  Positioned(
+                    top: 5,
+                    left: 5,
+                    right: 5,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: badgeColor.withValues(alpha: 0.7),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Text(
+                        video.creatorStatusLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: badgeColor,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+      loading: () => const ShimmerVideoGrid(),
+      error: (err, stack) => Center(child: Text('Lỗi: $err')),
+    );
+  }
+
+  Color _creatorBadgeColor(CoordinatorVideoStatus v) {
+    if (v.moderationStatus == 'approved' && v.isPublic) {
+      return Colors.greenAccent;
+    }
+    if (v.isAppealPending) {
+      return Colors.amberAccent;
+    }
+    if (v.isRestrictedOrRejected || v.isWorkerError) {
+      return Colors.redAccent;
+    }
+    if (v.isWaitingHumanReview) {
+      return Colors.lightBlueAccent;
+    }
+    return Colors.white70;
   }
 
   Widget _buildStoreCardTile({

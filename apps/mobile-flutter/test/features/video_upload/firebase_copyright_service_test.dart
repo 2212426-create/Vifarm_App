@@ -47,6 +47,8 @@ class _FakeFirebaseCopyrightService extends FirebaseCopyrightService {
     required List<String> hashtags,
     required bool isCopyrightProtected,
     required void Function(double progress) onProgress,
+    void Function(int bytesSent, int totalBytes)? onBytesProgress,
+    void Function()? onFinalizingMetadata,
     String? location,
     bool allowDownload = true,
     bool allowDuet = true,
