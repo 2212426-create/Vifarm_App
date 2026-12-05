@@ -109,10 +109,17 @@ service cloud.firestore {
         request.resource.data.get('mediaState', 'pending_analysis') in ['uploaded', 'pending_analysis'] &&
         request.resource.data.get('analysisStatus', 'queued') == 'queued' &&
         request.resource.data.get('copyrightProtectionStatus', 'none') in ['none', 'pending_approval'] &&
+        request.resource.data.get('appealStatus', 'none') == 'none' &&
+        request.resource.data.get('activeAppealId', null) == null &&
+        request.resource.data.get('copyrightExemptionGranted', false) == false &&
         !request.resource.data.keys().hasAny([
           'activeJobId', 'analysisSummary', 'reviewedBy', 'reviewedByUid',
           'reviewedAt', 'rejectedReason', 'reviewNote', 'sha256',
-          'aiFlagged', 'aiConfidence', 'aiReviewed'
+          'aiFlagged', 'aiConfidence', 'aiReviewed',
+          'decisionSource', 'autoDecisionReason', 'restrictedAtMs',
+          'autoMatchedSourceVideoId', 'autoMatchedSourceAuthorId',
+          'autoMatchedSourceTitle', 'autoMatchedSha256',
+          'copyrightExemptionSha256', 'copyrightExemptionNote'
         ]);
 
       allow update: if
@@ -130,8 +137,47 @@ service cloud.firestore {
             'activeJobId', 'analysisSummary', 'aiFlagged', 'aiConfidence',
             'aiReviewed', 'reviewedBy', 'reviewedByUid', 'reviewedAt',
             'rejectedReason', 'reviewNote', 'sha256', 'mediaState',
-            'analysisStatus', 'authorId', 'videoId'
+            'analysisStatus', 'authorId', 'videoId', 'assetVersion',
+            'decisionSource', 'autoDecisionReason', 'restrictedAtMs',
+            'copyrightExemptionGranted', 'copyrightExemptionSha256',
+            'copyrightExemptionNote'
           ])) ||
+        (isOwner(resource.data.authorId) &&
+          resource.data.moderationStatus in ['copyright_restricted', 'rejected'] &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'appealStatus', 'activeAppealId', 'updatedAtMs'
+          ]) &&
+          request.resource.data.appealStatus == 'pending' &&
+          request.resource.data.activeAppealId is string &&
+          request.resource.data.activeAppealId.size() > 0) ||
+        (isOwner(resource.data.authorId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'videoUri', 'sourceVideoUri', 'playbackUrl', 'thumbnailUrl', 'thumbnailUri',
+            'storageObject', 'mediaProvider', 'durationSeconds',
+            'assetVersion', 'replacedFromVersion',
+            'mediaState', 'analysisStatus', 'moderationStatus', 'isPublic',
+            'activeJobId', 'autoDecisionReason', 'restrictedAtMs', 'decisionSource',
+            'autoMatchedSourceVideoId', 'autoMatchedSourceAuthorId',
+            'autoMatchedSourceTitle', 'autoMatchedSha256',
+            'rejectedReason', 'reviewNote', 'appealStatus', 'activeAppealId',
+            'safeError', 'updatedAtMs'
+          ]) &&
+          request.resource.data.assetVersion is int &&
+          request.resource.data.assetVersion == resource.data.get('assetVersion', 1) + 1 &&
+          request.resource.data.videoUri is string &&
+          request.resource.data.videoUri.size() > 0 &&
+          request.resource.data.moderationStatus == 'pending_review' &&
+          request.resource.data.isPublic == false &&
+          request.resource.data.mediaState == 'pending_analysis' &&
+          request.resource.data.analysisStatus == 'queued' &&
+          request.resource.data.get('activeJobId', null) == null &&
+          request.resource.data.get('decisionSource', null) == null &&
+          request.resource.data.get('autoDecisionReason', null) == null &&
+          request.resource.data.get('restrictedAtMs', null) == null &&
+          request.resource.data.get('rejectedReason', '') in ['', null] &&
+          request.resource.data.get('reviewNote', '') in ['', null] &&
+          request.resource.data.get('appealStatus', 'none') in ['none', resource.data.get('appealStatus', 'none')] &&
+          request.resource.data.get('activeAppealId', null) in [null, resource.data.get('activeAppealId', null)]) ||
         (isSignedIn() &&
           resource.data.moderationStatus == 'approved' &&
           resource.data.get('isPublic', true) == true &&
@@ -397,7 +443,8 @@ service cloud.firestore {
         request.resource.data.authorId == request.auth.uid &&
         request.resource.data.status == 'requested' &&
         request.resource.data.videoId is string &&
-        request.resource.data.assetVersion is int;
+        request.resource.data.assetVersion is int &&
+        getAfter(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.authorId == request.auth.uid;
       allow update, delete: if false;
     }
     match /analysis_jobs/{jobId} {
@@ -418,6 +465,65 @@ service cloud.firestore {
     match /video_fingerprints/{id} {
       allow read: if isAdminOrModerator() || (isSignedIn() && resource.data.get('authorId', '') == request.auth.uid);
       allow write: if false;
+    }
+
+    // 21. Copyright Appeals & Immutable Moderation Audit Logs (WP3/WP4)
+    match /copyright_appeals/{appealId} {
+      allow read: if isSignedIn() && (
+        resource.data.authorId == request.auth.uid || isAdminOrModerator()
+      );
+      allow create: if isSignedIn() &&
+        request.resource.data.appealId == appealId &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.videoId is string &&
+        request.resource.data.videoId.size() > 0 &&
+        get(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.authorId == request.auth.uid &&
+        get(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.moderationStatus in ['copyright_restricted', 'rejected'] &&
+        request.resource.data.assetVersion is int &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() > 0 &&
+        request.resource.data.reason.size() <= 2000 &&
+        request.resource.data.get('evidenceNote', '') is string &&
+        request.resource.data.get('evidenceNote', '').size() <= 2000 &&
+        request.resource.data.get('evidenceUrl', '') is string &&
+        request.resource.data.get('evidenceUrl', '').size() <= 2048 &&
+        request.resource.data.get('reviewedBy', null) == null &&
+        request.resource.data.get('reviewedByUid', null) == null &&
+        request.resource.data.get('reviewedAtMs', null) == null &&
+        request.resource.data.get('decisionReason', null) == null;
+      allow update: if isAdminOrModerator() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'decisionReason', 'exemptionNote',
+          'reviewedBy', 'reviewedByUid', 'reviewedAtMs', 'updatedAtMs'
+        ]) &&
+        request.resource.data.status in ['pending', 'approved', 'rejected'] &&
+        (request.resource.data.status == 'pending' || (
+          request.resource.data.reviewedByUid == request.auth.uid &&
+          request.resource.data.decisionReason is string &&
+          request.resource.data.decisionReason.size() > 0
+        ));
+      allow delete: if false;
+    }
+
+    match /moderation_audit_logs/{logId} {
+      allow read: if isAdminOrModerator() || (
+        isSignedIn() && resource.data.get('actorUid', '') == request.auth.uid
+      );
+      allow create: if (
+        isAdminOrModerator() &&
+        request.resource.data.actorUid == request.auth.uid &&
+        request.resource.data.videoId is string &&
+        request.resource.data.action is string
+      ) || (
+        isSignedIn() &&
+        request.resource.data.actorType == 'creator' &&
+        request.resource.data.actorUid == request.auth.uid &&
+        request.resource.data.action in ['APPEAL_SUBMITTED', 'VIDEO_REPLACED'] &&
+        request.resource.data.videoId is string &&
+        getAfter(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.authorId == request.auth.uid
+      );
+      allow update, delete: if false;
     }
   }
 }

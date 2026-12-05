@@ -367,7 +367,189 @@ def run_suite() -> int:
     )
     check("SEC-25", "storage.rules", "Block client uploading directly to videos/public/", False, r)
 
-    csv_path = Path(r"d:\Vifarm_App\FIREBASE_SECURITY_RESULTS.csv")
+    # Seed a copyright_restricted video owned by Creator A for WP1/WP3/WP4 rule tests
+    fs_set_owner("videos/vid_restricted_a", {
+        "videoId": "vid_restricted_a",
+        "authorId": uid_a,
+        "username": "creator_a",
+        "videoUri": "https://res.cloudinary.com/dbxinpidm/video/upload/v1/raw.mp4",
+        "sourceVideoUri": "https://res.cloudinary.com/dbxinpidm/video/upload/v1/raw.mp4",
+        "assetVersion": 1,
+        "moderationStatus": "copyright_restricted",
+        "isPublic": False,
+        "decisionSource": "backend_auto_hold",
+        "autoDecisionReason": "Exact SHA-256 match",
+        "restrictedAtMs": 1796410000100,
+        "appealStatus": "none",
+    })
+
+    # SEC-26/27/28: copyright_restricted isolation
+    r = fs_request("GET", "videos/vid_restricted_a", tok_b)
+    check("SEC-26", "firestore.restricted", "Block other user reading copyright_restricted video", False, r)
+
+    r = fs_request("GET", "videos/vid_restricted_a", None)
+    check("SEC-27", "firestore.restricted", "Block guest reading copyright_restricted video", False, r)
+
+    r = fs_request("GET", "videos/vid_restricted_a", tok_a)
+    check("SEC-28", "firestore.restricted", "Owner can read own copyright_restricted video", True, r)
+
+    # SEC-29/30/31/32: copyright_appeals creation, ownership & read isolation
+    r = fs_request("CREATE", "copyright_appeals/app_a_1", tok_a, {
+        "appealId": "app_a_1",
+        "videoId": "vid_restricted_a",
+        "authorId": uid_a,
+        "authorUsername": "creator_a",
+        "assetVersion": 1,
+        "reason": "Day la video toi tu quay tai vuon nha",
+        "evidenceNote": "File goc quay ngay 05/12/2026",
+        "evidenceUrl": "https://example.com/proof.jpg",
+        "status": "pending",
+        "createdAtMs": 1796410000200,
+        "updatedAtMs": 1796410000200,
+    })
+    check("SEC-29", "firestore.appeals", "Owner can create pending appeal for copyright_restricted video", True, r)
+
+    r = fs_request("CREATE", "copyright_appeals/app_evil_b", tok_b, {
+        "appealId": "app_evil_b",
+        "videoId": "vid_restricted_a",
+        "authorId": uid_b,
+        "assetVersion": 1,
+        "reason": "Hijack appeal",
+        "status": "pending",
+    })
+    check("SEC-30", "firestore.appeals", "Block non-owner filing appeal on another user's video", False, r)
+
+    r = fs_request("PATCH", "copyright_appeals/app_a_1", tok_a, {
+        "status": "approved",
+        "decisionReason": "Self approve",
+    }, update_mask=["status", "decisionReason"])
+    check("SEC-31", "firestore.appeals", "Block creator self-approving appeal", False, r)
+
+    r = fs_request("GET", "copyright_appeals/app_a_1", tok_b)
+    check("SEC-32", "firestore.appeals", "Block other user reading creator appeal", False, r)
+
+    # SEC-33/34: Creator appeal marker on video & creator/admin audit log rules
+    r = fs_request("PATCH", "videos/vid_restricted_a", tok_a, {
+        "appealStatus": "pending",
+        "activeAppealId": "app_a_1",
+        "updatedAtMs": 1796410000250,
+    }, update_mask=["appealStatus", "activeAppealId", "updatedAtMs"])
+    check("SEC-33", "firestore.appeals", "Owner can set appealStatus=pending & activeAppealId on restricted video", True, r)
+
+    r = fs_request("CREATE", "moderation_audit_logs/log_creator_1", tok_a, {
+        "logId": "log_creator_1",
+        "videoId": "vid_restricted_a",
+        "appealId": "app_a_1",
+        "assetVersion": 1,
+        "action": "APPEAL_SUBMITTED",
+        "actorType": "creator",
+        "actorUid": uid_a,
+        "actorLabel": "creator_a",
+        "reason": "Creator submitted appeal",
+        "createdAtMs": 1796410000260,
+    })
+    check("SEC-34A", "firestore.audit", "Owner can log APPEAL_SUBMITTED", True, r)
+
+    r = fs_request("CREATE", "moderation_audit_logs/log_forged_admin", tok_a, {
+        "logId": "log_forged_admin",
+        "videoId": "vid_restricted_a",
+        "action": "APPEAL_APPROVED",
+        "actorType": "admin",
+        "actorUid": uid_a,
+        "reason": "Forged",
+        "createdAtMs": 1796410000270,
+    })
+    check("SEC-34B", "firestore.audit", "Block creator forging admin audit log", False, r)
+
+    # SEC-35/36: Replacement (assetVersion + 1) rules
+    r = fs_request("PATCH", "videos/vid_restricted_a", tok_a, {
+        "videoUri": "https://res.cloudinary.com/dbxinpidm/video/upload/v2/new.mp4",
+        "assetVersion": 2,
+        "mediaState": "pending_analysis",
+        "analysisStatus": "queued",
+        "moderationStatus": "approved",
+        "isPublic": True,
+        "updatedAtMs": 1796410000300,
+    }, update_mask=["videoUri", "assetVersion", "mediaState", "analysisStatus", "moderationStatus", "isPublic", "updatedAtMs"])
+    check("SEC-35A", "firestore.replacement", "Block creator self-approving via assetVersion replacement", False, r)
+
+    r = fs_request("PATCH", "videos/vid_restricted_a", tok_a, {
+        "videoUri": "https://res.cloudinary.com/dbxinpidm/video/upload/v2/new.mp4",
+        "assetVersion": 3,
+        "mediaState": "pending_analysis",
+        "analysisStatus": "queued",
+        "moderationStatus": "pending_review",
+        "isPublic": False,
+        "updatedAtMs": 1796410000300,
+    }, update_mask=["videoUri", "assetVersion", "mediaState", "analysisStatus", "moderationStatus", "isPublic", "updatedAtMs"])
+    check("SEC-35B", "firestore.replacement", "Block skipping assetVersion (1 -> 3)", False, r)
+
+    r = fs_request("PATCH", "videos/vid_restricted_a", tok_a, {
+        "videoUri": "https://res.cloudinary.com/dbxinpidm/video/upload/v2/new.mp4",
+        "sourceVideoUri": "https://res.cloudinary.com/dbxinpidm/video/upload/v2/new.mp4",
+        "assetVersion": 2,
+        "replacedFromVersion": 1,
+        "mediaState": "pending_analysis",
+        "analysisStatus": "queued",
+        "moderationStatus": "pending_review",
+        "isPublic": False,
+        "activeJobId": None,
+        "autoDecisionReason": None,
+        "restrictedAtMs": None,
+        "decisionSource": None,
+        "rejectedReason": "",
+        "reviewNote": "",
+        "appealStatus": "none",
+        "activeAppealId": None,
+        "updatedAtMs": 1796410000310,
+    }, update_mask=[
+        "videoUri", "sourceVideoUri", "assetVersion", "replacedFromVersion",
+        "mediaState", "analysisStatus", "moderationStatus", "isPublic",
+        "activeJobId", "autoDecisionReason", "restrictedAtMs", "decisionSource",
+        "rejectedReason", "reviewNote", "appealStatus", "activeAppealId", "updatedAtMs",
+    ])
+    check("SEC-36A", "firestore.replacement", "Owner can replace video by incrementing assetVersion (+1) & resetting to pending", True, r)
+
+    r = fs_request("CREATE", "analysis_requests/vid_restricted_a_v2", tok_a, {
+        "requestId": "vid_restricted_a_v2",
+        "videoId": "vid_restricted_a",
+        "authorId": uid_a,
+        "assetVersion": 2,
+        "status": "requested",
+        "createdAtMs": 1796410000320,
+    })
+    check("SEC-36B", "firestore.replacement", "Owner can create v2 analysis_requests", True, r)
+
+    # SEC-37/38: Admin resolves appeal & writes immutable audit log
+    r = fs_request("PATCH", "copyright_appeals/app_a_1", tok_admin, {
+        "status": "approved",
+        "decisionReason": "Verified original farmer footage",
+        "exemptionNote": "Approved whitelist for creator_a",
+        "reviewedBy": "admin@vifarm.test",
+        "reviewedByUid": uid_admin,
+        "reviewedAtMs": 1796410000400,
+        "updatedAtMs": 1796410000400,
+    }, update_mask=["status", "decisionReason", "exemptionNote", "reviewedBy", "reviewedByUid", "reviewedAtMs", "updatedAtMs"])
+    check("SEC-37A", "firestore.admin", "Admin can approve copyright appeal", True, r)
+
+    r = fs_request("CREATE", "moderation_audit_logs/log_admin_1", tok_admin, {
+        "logId": "log_admin_1",
+        "videoId": "vid_restricted_a",
+        "appealId": "app_a_1",
+        "assetVersion": 1,
+        "action": "APPEAL_APPROVED",
+        "actorType": "admin",
+        "actorUid": uid_admin,
+        "actorLabel": "admin@vifarm.test",
+        "reason": "Verified original farmer footage",
+        "createdAtMs": 1796410000410,
+    })
+    check("SEC-37B", "firestore.admin", "Admin can write moderation_audit_logs", True, r)
+
+    r = fs_request("DELETE", "moderation_audit_logs/log_admin_1", tok_admin)
+    check("SEC-38", "firestore.audit", "Block deleting moderation_audit_logs even by admin", False, r)
+
+    csv_path = Path(__file__).resolve().parents[2] / "FIREBASE_SECURITY_RESULTS.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=["gate_id", "category", "description", "expected", "actual", "status", "detail"])
         writer.writeheader()

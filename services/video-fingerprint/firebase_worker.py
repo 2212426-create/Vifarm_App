@@ -289,6 +289,7 @@ def build_default_firebase_worker(
         storage_bucket=storage_bucket,
         credentials_path=credentials_path,
         runtime_dir=runtime_dir,
+        warm_cloudinary=True,
     )
     return FirebaseCopyrightWorker(
         adapter,

@@ -21,12 +21,26 @@ if str(SERVICE_DIR) not in sys.path:
     sys.path.insert(0, str(SERVICE_DIR))
 
 from config import DEFAULT_MODEL_DIR, DEFAULT_RUNTIME_DIR, PIPELINE_VERSION  # noqa: E402
-from firebase_adapter import FirebaseCopyrightAdapter, now_ms  # noqa: E402
+from firebase_adapter import (  # noqa: E402
+    FirebaseCopyrightAdapter,
+    build_cloudinary_delivery_urls,
+    now_ms,
+)
 from firebase_worker import FirebaseCopyrightWorker  # noqa: E402
 from pipeline import sha256_file  # noqa: E402
 
 
-DEMO_LIVE_DIR = Path(__file__).resolve().parents[3] / "DEMO_LIVE"
+_LOCAL_DEMO_LIVE_DIR = Path(__file__).resolve().parents[3] / "DEMO_LIVE"
+DEMO_LIVE_DIR = Path(
+    os.environ.get(
+        "VF_DEMO_LIVE_DIR",
+        str(
+            _LOCAL_DEMO_LIVE_DIR
+            if (_LOCAL_DEMO_LIVE_DIR / "A_original.mp4").exists()
+            else Path(r"D:\Vifarm_App\DEMO_LIVE")
+        ),
+    )
+)
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):
@@ -250,6 +264,220 @@ class TestFirebaseAdapterAndWorker(unittest.TestCase):
         job_doc = self.db.collection("analysis_jobs").document(job_id).get().to_dict()
         self.assertEqual(job_doc["status"], "completed")
         self.assertEqual(job_doc["leaseEpoch"], 2)
+
+    def test_04_wp1_auto_hold_exact_sha256_and_exemptions(self) -> None:
+        self.worker.preload_all()
+        vid_src = "test_vid_ah_src"
+        # 1. Seed approved & active protected_sources item by creator_a
+        self.db.collection("videos").document(vid_src).set({
+            "videoId": vid_src,
+            "authorId": "creator_a",
+            "username": "nongsach_a",
+            "title": "A Original Protected",
+            "videoUri": self._media_url("A_original.mp4"),
+            "assetVersion": 1,
+            "analysisGeneration": 1,
+            "moderationStatus": "pending_review",
+            "mediaState": "pending_analysis",
+            "analysisStatus": "queued",
+            "isPublic": False,
+            "copyrightProtectionRequested": True,
+            "copyrightProtectionStatus": "pending_approval",
+            "timestamp": now_ms(),
+        })
+        self.adapter.reconcile_missing_jobs()
+        out_src = self.worker.process_one()
+        self.assertIsNotNone(out_src)
+        src_doc = self.db.collection("videos").document(vid_src).get().to_dict()
+
+        self.db.collection("videos").document(vid_src).update({
+            "moderationStatus": "approved",
+            "isPublic": True,
+            "copyrightProtectionStatus": "protected",
+        })
+        self.db.collection("protected_sources").document(vid_src).set({
+            "videoId": vid_src,
+            "authorId": "creator_a",
+            "authorUsername": "nongsach_a",
+            "title": "A Original Protected",
+            "videoUri": self._media_url("A_original.mp4"),
+            "sha256": src_doc["sha256"],
+            "assetVersion": 1,
+            "status": "active",
+            "rightsVerified": True,
+            "updatedAtMs": now_ms(),
+        })
+
+        # 2. Different creator_b uploads exact SHA-256 copy -> Auto Hold (copyright_restricted)
+        vid_dup = "test_vid_ah_dup_b"
+        self.db.collection("videos").document(vid_dup).set({
+            "videoId": vid_dup,
+            "authorId": "creator_b",
+            "username": "nhavuon_b",
+            "title": "Exact Copy By B",
+            "videoUri": self._media_url("A_original.mp4"),
+            "assetVersion": 1,
+            "analysisGeneration": 1,
+            "moderationStatus": "pending_review",
+            "mediaState": "pending_analysis",
+            "analysisStatus": "queued",
+            "isPublic": False,
+            "timestamp": now_ms(),
+        })
+        # Pre-seed stale summary to prove Auto Hold cleans it up
+        self.db.collection("video_summaries").document(vid_dup).set({"videoId": vid_dup})
+
+        self.adapter.reconcile_missing_jobs()
+        out_dup = self.worker.process_one()
+        self.assertTrue(out_dup["commit"]["ok"])
+        self.assertTrue(out_dup["commit"]["autoHoldTriggered"])
+        self.assertEqual(out_dup["commit"]["moderationStatus"], "copyright_restricted")
+
+        dup_v = self.db.collection("videos").document(vid_dup).get().to_dict()
+        self.assertEqual(dup_v["moderationStatus"], "copyright_restricted")
+        self.assertFalse(dup_v["isPublic"])
+        self.assertEqual(dup_v["decisionSource"], "backend_auto_hold")
+        self.assertIsNotNone(dup_v["restrictedAtMs"])
+        self.assertIn("SHA-256", dup_v["autoDecisionReason"])
+        self.assertIn("không phải bằng chứng sở hữu pháp lý", dup_v["autoDecisionReason"])
+        self.assertEqual(dup_v["autoMatchedSourceVideoId"], vid_src)
+        self.assertFalse(self.db.collection("video_summaries").document(vid_dup).get().exists)
+
+        dup_q = self.db.collection("copyright_moderation_queue").document(vid_dup).get().to_dict()
+        self.assertEqual(dup_q["status"], "copyright_restricted")
+        self.assertEqual(dup_q["decisionSource"], "backend_auto_hold")
+
+        logs = list(
+            self.db.collection("moderation_audit_logs")
+            .where(filter=gcf.FieldFilter("videoId", "==", vid_dup))
+            .stream()
+        )
+        self.assertEqual(len(logs), 1)
+        self.assertEqual(logs[0].to_dict()["action"], "AUTO_HOLD_COPYRIGHT_RESTRICTED")
+
+        # 3. Same owner (creator_a) re-upload -> exempt, stays pending_review
+        vid_same = "test_vid_ah_same_owner"
+        self.db.collection("videos").document(vid_same).set({
+            "videoId": vid_same,
+            "authorId": "creator_a",
+            "username": "nongsach_a",
+            "title": "Same Owner Reupload",
+            "videoUri": self._media_url("A_original.mp4"),
+            "assetVersion": 1,
+            "analysisGeneration": 1,
+            "moderationStatus": "pending_review",
+            "mediaState": "pending_analysis",
+            "analysisStatus": "queued",
+            "isPublic": False,
+            "timestamp": now_ms(),
+        })
+        self.adapter.reconcile_missing_jobs()
+        out_same = self.worker.process_one()
+        self.assertFalse(out_same["commit"]["autoHoldTriggered"])
+        same_v = self.db.collection("videos").document(vid_same).get().to_dict()
+        self.assertEqual(same_v["moderationStatus"], "pending_review")
+        self.assertIsNone(same_v.get("decisionSource"))
+
+        # 4. Exempt author -> stays pending_review even on exact SHA-256 match
+        self.db.collection("protected_sources").document(vid_src).update({
+            "exemptAuthorIds": ["creator_exempt"],
+            "updatedAtMs": now_ms(),
+        })
+        vid_ex = "test_vid_ah_exempt_author"
+        self.db.collection("videos").document(vid_ex).set({
+            "videoId": vid_ex,
+            "authorId": "creator_exempt",
+            "username": "exempt_user",
+            "title": "Exempt Creator Copy",
+            "videoUri": self._media_url("A_original.mp4"),
+            "assetVersion": 1,
+            "analysisGeneration": 1,
+            "moderationStatus": "pending_review",
+            "mediaState": "pending_analysis",
+            "analysisStatus": "queued",
+            "isPublic": False,
+            "timestamp": now_ms(),
+        })
+        self.adapter.reconcile_missing_jobs()
+        out_ex = self.worker.process_one()
+        self.assertFalse(out_ex["commit"]["autoHoldTriggered"])
+        self.assertEqual(
+            self.db.collection("videos").document(vid_ex).get().to_dict()["moderationStatus"],
+            "pending_review",
+        )
+
+    def test_05_asset_version_replacement_invalidates_stale_and_reanalyzes(self) -> None:
+        self.worker.preload_all()
+        vid = "test_vid_replace_1"
+        self.db.collection("videos").document(vid).set({
+            "videoId": vid,
+            "authorId": "creator_b",
+            "username": "nhavuon_b",
+            "title": "Replace Flow",
+            "videoUri": self._media_url("A_original.mp4"),
+            "assetVersion": 1,
+            "analysisGeneration": 1,
+            "moderationStatus": "pending_review",
+            "mediaState": "pending_analysis",
+            "analysisStatus": "queued",
+            "isPublic": False,
+            "timestamp": now_ms(),
+        })
+        self.adapter.reconcile_missing_jobs()
+
+        # Simulate assetVersion bump to v2 right before v1 job commits -> MUST reject ASSET_VERSION_STALE!
+        def _bump_to_v2(_ctx) -> None:
+            self.db.collection("videos").document(vid).update({
+                "videoUri": self._media_url("C_unrelated.mp4"),
+                "assetVersion": 2,
+                "mediaState": "pending_analysis",
+                "analysisStatus": "queued",
+                "moderationStatus": "pending_review",
+                "isPublic": False,
+                "activeJobId": None,
+                "updatedAtMs": now_ms(),
+            })
+
+        out_v1 = self.worker.process_one(before_commit_hook=_bump_to_v2)
+        self.assertFalse(out_v1["commit"]["ok"])
+        self.assertEqual(out_v1["commit"]["code"], "ASSET_VERSION_STALE")
+
+        # Reconcile & process v2 -> succeeds and sets assetVersion=2 cleanly
+        created = self.adapter.reconcile_missing_jobs()
+        self.assertGreaterEqual(created, 1)
+        out_v2 = self.worker.process_one()
+        self.assertTrue(out_v2["commit"]["ok"])
+        self.assertEqual(out_v2["conclusion"], "no_match_above_threshold")
+
+        v_doc = self.db.collection("videos").document(vid).get().to_dict()
+        self.assertEqual(v_doc["assetVersion"], 2)
+        self.assertEqual(v_doc["moderationStatus"], "pending_review")
+        self.assertIsNone(v_doc.get("decisionSource"))
+        q_doc = self.db.collection("copyright_moderation_queue").document(vid).get().to_dict()
+        self.assertEqual(q_doc["assetVersion"], 2)
+        self.assertEqual(q_doc["status"], "pending")
+
+    def test_06_wp7_cloudinary_delivery_urls_non_destructive(self) -> None:
+        raw = "https://res.cloudinary.com/dbxinpidm/video/upload/v1792120406/n2zih969pa2ngh0ko918.mp4"
+        urls = build_cloudinary_delivery_urls(raw)
+        self.assertEqual(urls["sourceVideoUri"], raw)
+        self.assertEqual(
+            urls["playbackUrl"],
+            "https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1792120406/n2zih969pa2ngh0ko918.mp4",
+        )
+        self.assertEqual(
+            urls["thumbnailUrl"],
+            "https://res.cloudinary.com/dbxinpidm/video/upload/so_0,f_jpg,q_auto:good,w_480,c_limit/v1792120406/n2zih969pa2ngh0ko918.jpg",
+        )
+        # Idempotent if playbackUrl is passed accidentally
+        urls2 = build_cloudinary_delivery_urls(urls["playbackUrl"])
+        self.assertEqual(urls2["playbackUrl"], urls["playbackUrl"])
+        # Non-Cloudinary URL passes through untouched
+        other = "https://assets.mixkit.co/videos/sample.mp4"
+        self.assertEqual(
+            build_cloudinary_delivery_urls(other),
+            {"sourceVideoUri": other, "playbackUrl": other, "thumbnailUrl": ""},
+        )
 
 
 if __name__ == "__main__":

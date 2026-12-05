@@ -75,3 +75,7 @@ DEFAULT_GALLERY_INDEX_VERSION = os.environ.get(
     "VF_GALLERY_INDEX_VERSION",
     "vf-gallery-v1.0-521bfa20896f",
 )
+
+# WP7 Cloudinary Non-Destructive Delivery Transformations (raw sourceUri preserved for SHA-256)
+CLOUDINARY_PLAYBACK_TRANSFORM = "f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit"
+CLOUDINARY_THUMBNAIL_TRANSFORM = "so_0,f_jpg,q_auto:good,w_480,c_limit"

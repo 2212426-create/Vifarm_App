@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -24,6 +25,8 @@ from firebase_admin import credentials, firestore
 from google.cloud import firestore as gcf
 
 from config import (
+    CLOUDINARY_PLAYBACK_TRANSFORM,
+    CLOUDINARY_THUMBNAIL_TRANSFORM,
     DEFAULT_FIREBASE_PROJECT_ID,
     DEFAULT_FIREBASE_STORAGE_BUCKET,
     DEFAULT_GALLERY_INDEX_VERSION,
@@ -49,6 +52,101 @@ from store import CoordinatorStore, PrivateBlobStore, compute_job_id, utc_iso
 
 def now_ms() -> int:
     return int(time.time() * 1000)
+
+
+_CLOUDINARY_VIDEO_RE = re.compile(
+    r"^(https?://res\.cloudinary\.com/[^/]+/video/upload/)(.+)$",
+    re.IGNORECASE,
+)
+
+
+def build_cloudinary_delivery_urls(source_uri: str) -> dict[str, str]:
+    """Derive non-destructive Cloudinary CDN playback & thumbnail URLs.
+
+    Preserves ``sourceVideoUri`` untouched so exact SHA-256 and visual
+    fingerprinting always operate on raw uploaded bytes. Non-Cloudinary URLs
+    pass through unchanged with an empty ``thumbnailUrl``.
+    """
+    raw = str(source_uri or "").strip()
+    if not raw:
+        return {"sourceVideoUri": "", "playbackUrl": "", "thumbnailUrl": ""}
+
+    match = _CLOUDINARY_VIDEO_RE.match(raw)
+    if not match:
+        return {"sourceVideoUri": raw, "playbackUrl": raw, "thumbnailUrl": ""}
+
+    prefix, rest = match.group(1), match.group(2)
+    # Strip any existing leading transformation segment so derivation is idempotent
+    if "/" in rest:
+        first_seg, tail = rest.split("/", 1)
+        if not re.match(r"^v\d+$", first_seg) and (
+            "," in first_seg
+            or first_seg.startswith(("f_", "vc_", "q_", "so_", "br_", "h_", "w_", "c_"))
+        ):
+            rest = tail
+
+    path_only = rest.split("?", 1)[0].split("#", 1)[0]
+    if re.search(r"\.(mp4|mov|webm|mkv|avi|m4v)$", path_only, re.IGNORECASE):
+        stem = path_only.rsplit(".", 1)[0]
+    else:
+        stem = path_only
+
+    return {
+        "sourceVideoUri": raw,
+        "playbackUrl": f"{prefix}{CLOUDINARY_PLAYBACK_TRANSFORM}/{stem}.mp4",
+        "thumbnailUrl": f"{prefix}{CLOUDINARY_THUMBNAIL_TRANSFORM}/{stem}.jpg",
+    }
+
+
+def evaluate_auto_hold(
+    *,
+    video_id: str,
+    upload_author_id: str,
+    upload_sha256: str,
+    video_doc: dict[str, Any],
+    enriched_candidates: list[dict[str, Any]],
+    ref_lookup: dict[str, dict[str, Any]],
+) -> dict[str, Any] | None:
+    """WP1 Auto Hold eligibility: ONLY exact SHA-256 byte match vs active, verified, non-exempt protected_sources.
+
+    Never auto-restricts on pHash or DINOv2 similarity alone, never claims legal
+    ownership, and preserves same-owner and explicit Admin exemptions.
+    """
+    if bool(video_doc.get("copyrightExemptionGranted")):
+        exempt_sha = str(video_doc.get("copyrightExemptionSha256") or "").strip()
+        if not exempt_sha or exempt_sha == upload_sha256:
+            return None
+
+    for cand in enriched_candidates:
+        if cand.get("exactByteMatch") is not True:
+            continue
+        if cand.get("sourceKind") != "dynamic_protected":
+            continue
+        src_id = str(cand.get("sourceVideoId") or "")
+        ref = ref_lookup.get(src_id, {})
+        if ref.get("rights_verified", True) is not True:
+            continue
+        if ref.get("allow_auto_hold", True) is not True:
+            continue
+
+        src_author_id = str(ref.get("author_id") or cand.get("sourceAuthorId") or "").strip()
+        if (
+            upload_author_id
+            and src_author_id
+            and upload_author_id == src_author_id
+            and not bool(ref.get("block_same_owner_reupload", False))
+        ):
+            continue
+
+        if upload_author_id and upload_author_id in (ref.get("exempt_author_ids") or ()):
+            continue
+        if video_id in (ref.get("exempt_video_ids") or ()):
+            continue
+        if upload_sha256 and upload_sha256 in (ref.get("exempt_sha256s") or ()):
+            continue
+
+        return cand
+    return None
 
 
 @dataclass
@@ -148,6 +246,7 @@ class FirebaseCopyrightAdapter:
         max_bytes: int = DEFAULT_UPLOAD_MAX_BYTES,
         max_duration_seconds: float = DEFAULT_UPLOAD_MAX_DURATION_SECONDS,
         db_client: Any = None,
+        warm_cloudinary: bool = False,
     ):
         self.project_id = project_id
         self.runtime_dir = Path(runtime_dir).resolve()
@@ -160,6 +259,7 @@ class FirebaseCopyrightAdapter:
         self.gallery_index_version = gallery_index_version
         self.max_bytes = int(max_bytes)
         self.max_duration_seconds = float(max_duration_seconds)
+        self.warm_cloudinary = bool(warm_cloudinary)
 
         if db_client is not None:
             self.app = None
@@ -277,6 +377,12 @@ class FirebaseCopyrightAdapter:
                     int(pdata.get("assetVersion", 1)),
                     int(pdata.get("updatedAtMs", 0) or 0),
                     str(pdata.get("sha256") or vdata.get("sha256") or ""),
+                    pdata.get("rightsVerified") is not False,
+                    pdata.get("allowAutoHold") is not False,
+                    bool(pdata.get("blockSameOwnerReupload", False)),
+                    tuple(sorted(str(x) for x in (pdata.get("exemptAuthorIds") or []))),
+                    tuple(sorted(str(x) for x in (pdata.get("exemptVideoIds") or []))),
+                    tuple(sorted(str(x) for x in (pdata.get("exemptSha256s") or []))),
                 )
                 for vid, pdata, vdata in valid_entries
             )
@@ -322,6 +428,7 @@ class FirebaseCopyrightAdapter:
                     "assetVersion": av,
                     "storageObject": pdata.get("storageObject") or vdata.get("storageObject") or "",
                     "storageBucket": pdata.get("storageBucket") or vdata.get("storageBucket") or self.init_info.storage_bucket,
+                    "sourceVideoUri": pdata.get("sourceVideoUri") or vdata.get("sourceVideoUri") or "",
                     "videoUri": pdata.get("videoUri") or vdata.get("videoUri") or "",
                     "expectedSha256": sha or None,
                 }
@@ -385,8 +492,14 @@ class FirebaseCopyrightAdapter:
                     "author_id": entry.get("authorId") or vdata.get("authorId") or "",
                     "author_username": entry.get("authorUsername") or vdata.get("username") or "",
                     "title": entry.get("title") or vdata.get("title") or vdata.get("description") or "",
-                    "video_uri": vdata.get("videoUri") or entry.get("videoUri") or "",
+                    "video_uri": vdata.get("sourceVideoUri") or vdata.get("videoUri") or entry.get("videoUri") or "",
                     "storage_object": vdata.get("storageObject") or entry.get("storageObject") or "",
+                    "rights_verified": pdata.get("rightsVerified") is not False,
+                    "allow_auto_hold": pdata.get("allowAutoHold") is not False,
+                    "block_same_owner_reupload": bool(pdata.get("blockSameOwnerReupload", False)),
+                    "exempt_author_ids": tuple(str(x) for x in (pdata.get("exemptAuthorIds") or [])),
+                    "exempt_video_ids": tuple(str(x) for x in (pdata.get("exemptVideoIds") or [])),
+                    "exempt_sha256s": tuple(str(x) for x in (pdata.get("exemptSha256s") or [])),
                     "features": feat,
                 }
             )
@@ -404,9 +517,10 @@ class FirebaseCopyrightAdapter:
         return list(frozen) + list(dynamic)
 
     def _ensure_job_for_video_doc(self, video_id: str, vdata: dict[str, Any], req_ref: Any = None) -> str | None:
-        video_uri = str(vdata.get("videoUri") or "").strip()
+        raw_source_uri = str(vdata.get("sourceVideoUri") or vdata.get("videoUri") or "").strip()
+        video_uri = str(vdata.get("videoUri") or raw_source_uri).strip()
         storage_obj = str(vdata.get("storageObject") or "").strip()
-        if not video_uri and not storage_obj:
+        if not raw_source_uri and not storage_obj:
             return None
 
         mod_status = str(vdata.get("moderationStatus") or "").strip().lower()
@@ -418,12 +532,27 @@ class FirebaseCopyrightAdapter:
         job_id = compute_job_id(video_id, av, PIPELINE_VERSION, ag)
         job_ref = self.db.collection("analysis_jobs").document(job_id)
         video_ref = self.db.collection("videos").document(video_id)
+        old_job_id = str(vdata.get("activeJobId") or "").strip()
+        old_job_ref = (
+            self.db.collection("analysis_jobs").document(old_job_id)
+            if old_job_id and old_job_id != job_id
+            else None
+        )
+        author_id = str(vdata.get("authorId") or "").strip()
+        summary_ref = self.db.collection("video_summaries").document(video_id)
+        public_ref = (
+            self.db.collection("profiles").document(author_id).collection("public_videos").document(video_id)
+            if author_id
+            else None
+        )
 
+        delivery = build_cloudinary_delivery_urls(raw_source_uri)
         tx = self.db.transaction()
 
         @gcf.transactional
         def _create_tx(transaction: gcf.Transaction) -> bool:
             j_snap = job_ref.get(transaction=transaction)
+            old_snap = old_job_ref.get(transaction=transaction) if old_job_ref is not None else None
             if j_snap.exists:
                 if req_ref is not None:
                     transaction.set(
@@ -434,12 +563,29 @@ class FirebaseCopyrightAdapter:
                 return False
 
             ts = now_ms()
+            if old_snap is not None and old_snap.exists:
+                old_d = old_snap.to_dict() or {}
+                if old_d.get("status") in ("queued", "failed", "processing"):
+                    transaction.update(
+                        old_job_ref,
+                        {
+                            "status": "superseded",
+                            "updatedAtMs": ts,
+                            "error": {
+                                "code": "ASSET_VERSION_STALE",
+                                "retryable": False,
+                                "phase": "reconcile",
+                                "safeMessage": f"Superseded by assetVersion {av}",
+                            },
+                        },
+                    )
+
             transaction.set(
                 job_ref,
                 {
                     "jobId": job_id,
                     "videoId": video_id,
-                    "authorId": str(vdata.get("authorId") or ""),
+                    "authorId": author_id,
                     "authorUsername": str(vdata.get("username") or ""),
                     "title": str(vdata.get("title") or vdata.get("description") or ""),
                     "assetVersion": av,
@@ -449,6 +595,7 @@ class FirebaseCopyrightAdapter:
                     "dynamicIndexVersion": DYNAMIC_INDEX_VERSION,
                     "storageBucket": vdata.get("storageBucket") or self.init_info.storage_bucket,
                     "storageObject": storage_obj,
+                    "sourceVideoUri": delivery["sourceVideoUri"],
                     "videoUri": video_uri,
                     "expectedSha256": vdata.get("expectedSha256"),
                     "maxDurationSeconds": float(
@@ -472,17 +619,22 @@ class FirebaseCopyrightAdapter:
                     "createdAtIso": utc_iso(),
                 },
             )
-            transaction.set(
-                video_ref,
-                {
-                    "activeJobId": job_id,
-                    "analysisStatus": "queued",
-                    "mediaState": "pending_analysis",
-                    "isPublic": False,
-                    "updatedAtMs": ts,
-                },
-                merge=True,
-            )
+            video_updates: dict[str, Any] = {
+                "activeJobId": job_id,
+                "analysisStatus": "queued",
+                "mediaState": "pending_analysis",
+                "isPublic": False,
+                "updatedAtMs": ts,
+            }
+            if delivery["sourceVideoUri"]:
+                video_updates["sourceVideoUri"] = delivery["sourceVideoUri"]
+                video_updates["playbackUrl"] = delivery["playbackUrl"]
+                if delivery["thumbnailUrl"]:
+                    video_updates["thumbnailUrl"] = delivery["thumbnailUrl"]
+            transaction.set(video_ref, video_updates, merge=True)
+            transaction.delete(summary_ref)
+            if public_ref is not None:
+                transaction.delete(public_ref)
             if req_ref is not None:
                 transaction.set(
                     req_ref,
@@ -515,12 +667,18 @@ class FirebaseCopyrightAdapter:
             if not v_snap.exists:
                 req_snap.reference.set({"status": "orphaned", "updatedAtMs": now_ms()}, merge=True)
                 continue
+            vdata = v_snap.to_dict() or {}
+            req_av = int(rdata.get("assetVersion", 1))
+            vid_av = int(vdata.get("assetVersion", 1))
+            if req_av < vid_av:
+                req_snap.reference.set({"status": "superseded", "updatedAtMs": now_ms()}, merge=True)
+                continue
             seen_videos.add(vid)
-            jid = self._ensure_job_for_video_doc(vid, v_snap.to_dict() or {}, req_ref=req_snap.reference)
+            jid = self._ensure_job_for_video_doc(vid, vdata, req_ref=req_snap.reference)
             if jid:
                 created += 1
 
-        # 2. Missing-job recovery directly from videos collection
+        # 2. Missing-job recovery directly from videos collection (including assetVersion replacements)
         vid_snaps = list(
             self.db.collection("videos")
             .where(filter=gcf.FieldFilter("mediaState", "==", "pending_analysis"))
@@ -531,8 +689,10 @@ class FirebaseCopyrightAdapter:
             if v_snap.id in seen_videos:
                 continue
             vdata = v_snap.to_dict() or {}
-            if not vdata.get("activeJobId"):
-                av = int(vdata.get("assetVersion", 1))
+            av = int(vdata.get("assetVersion", 1))
+            ag = int(vdata.get("analysisGeneration", 1))
+            expected_job_id = compute_job_id(v_snap.id, av, PIPELINE_VERSION, ag)
+            if vdata.get("activeJobId") != expected_job_id:
                 req_ref = self.db.collection("analysis_requests").document(f"{v_snap.id}_v{av}")
                 jid = self._ensure_job_for_video_doc(v_snap.id, vdata, req_ref=req_ref)
                 if jid:
@@ -687,7 +847,8 @@ class FirebaseCopyrightAdapter:
 
         storage_obj = str(job.get("storageObject") or "").strip()
         storage_bucket = str(job.get("storageBucket") or self.init_info.storage_bucket or "").strip()
-        video_uri = str(job.get("videoUri") or "").strip()
+        # Always download raw original asset for SHA-256 & fingerprinting (never playbackUrl)
+        video_uri = str(job.get("sourceVideoUri") or job.get("videoUri") or "").strip()
 
         if storage_obj and self.init_info.storage_available and storage_bucket:
             try:
@@ -908,6 +1069,9 @@ class FirebaseCopyrightAdapter:
         @gcf.transactional
         def _commit_tx(transaction: gcf.Transaction) -> dict[str, Any]:
             j_snap = job_ref.get(transaction=transaction)
+            v_snap = video_ref.get(transaction=transaction)
+            q_snap = queue_ref.get(transaction=transaction)
+
             if not j_snap.exists:
                 return {"ok": False, "code": "JOB_NOT_FOUND"}
             jd = j_snap.to_dict() or {}
@@ -918,10 +1082,80 @@ class FirebaseCopyrightAdapter:
             ):
                 return {"ok": False, "code": "LEASE_LOST"}
 
-            v_snap = video_ref.get(transaction=transaction)
-            vd = (v_snap.to_dict() or {}) if v_snap.exists else {}
-            q_snap = queue_ref.get(transaction=transaction)
+            if not v_snap.exists:
+                transaction.update(
+                    job_ref,
+                    {
+                        "status": "superseded",
+                        "updatedAtMs": ts,
+                        "error": {
+                            "code": "ASSET_NOT_FOUND",
+                            "retryable": False,
+                            "phase": "commit",
+                            "safeMessage": "Video document no longer exists",
+                        },
+                    },
+                )
+                return {"ok": False, "code": "ASSET_NOT_FOUND"}
+
+            vd = v_snap.to_dict() or {}
+            if int(vd.get("assetVersion", 1)) != av:
+                transaction.update(
+                    job_ref,
+                    {
+                        "status": "superseded",
+                        "updatedAtMs": ts,
+                        "error": {
+                            "code": "ASSET_VERSION_STALE",
+                            "retryable": False,
+                            "phase": "commit",
+                            "safeMessage": f"Asset version {av} superseded by {vd.get('assetVersion')}",
+                        },
+                    },
+                )
+                return {"ok": False, "code": "ASSET_VERSION_STALE"}
+
+            if int(vd.get("analysisGeneration", 1)) != ag:
+                transaction.update(
+                    job_ref,
+                    {
+                        "status": "superseded",
+                        "updatedAtMs": ts,
+                        "error": {
+                            "code": "ANALYSIS_SUPERSEDED",
+                            "retryable": False,
+                            "phase": "commit",
+                            "safeMessage": f"Analysis generation {ag} superseded by {vd.get('analysisGeneration')}",
+                        },
+                    },
+                )
+                return {"ok": False, "code": "ANALYSIS_SUPERSEDED"}
+
             qd = (q_snap.to_dict() or {}) if q_snap.exists else {}
+            author_id = str(vd.get("authorId") or job.get("authorId") or "").strip()
+            raw_source_uri = str(
+                vd.get("sourceVideoUri")
+                or vd.get("videoUri")
+                or job.get("sourceVideoUri")
+                or job.get("videoUri")
+                or ""
+            ).strip()
+            delivery = build_cloudinary_delivery_urls(raw_source_uri)
+
+            prev_mod = str(vd.get("moderationStatus") or "pending_review").strip().lower()
+            if prev_mod == "pending":
+                prev_mod = "pending_review"
+
+            auto_hold_cand: dict[str, Any] | None = None
+            if prev_mod not in ("approved", "rejected"):
+                auto_hold_cand = evaluate_auto_hold(
+                    video_id=video_id,
+                    upload_author_id=author_id,
+                    upload_sha256=extracted["sha256"],
+                    video_doc=vd,
+                    enriched_candidates=enriched_candidates,
+                    ref_lookup=ref_lookup,
+                )
 
             transaction.update(
                 job_ref,
@@ -937,7 +1171,7 @@ class FirebaseCopyrightAdapter:
                 fp_ref,
                 {
                     "videoId": video_id,
-                    "authorId": str(job.get("authorId") or vd.get("authorId") or ""),
+                    "authorId": author_id,
                     "assetVersion": av,
                     "sha256": extracted["sha256"],
                     "phashVersion": PHASH_VERSION,
@@ -950,11 +1184,6 @@ class FirebaseCopyrightAdapter:
                 },
             )
 
-            # Never auto-approve/reject or auto-publish; keep pending_review + isPublic=False
-            curr_mod = str(vd.get("moderationStatus") or "pending_review")
-            if curr_mod not in ("approved", "rejected"):
-                curr_mod = "pending_review"
-            curr_public = bool(vd.get("isPublic", False)) and curr_mod == "approved"
             prot_req = bool(
                 vd.get("copyrightProtectionRequested") or vd.get("isCopyrightProtected")
             )
@@ -963,72 +1192,221 @@ class FirebaseCopyrightAdapter:
                 or ("pending_approval" if prot_req else "none")
             )
 
-            transaction.set(
-                video_ref,
-                {
-                    "activeJobId": job_id,
-                    "mediaState": "validated",
-                    "analysisStatus": "completed",
-                    "moderationStatus": curr_mod,
-                    "isPublic": curr_public,
-                    "sha256": extracted["sha256"],
-                    "mediaMeta": extracted["media"],
-                    "analysisSummary": analysis_summary,
-                    "aiFlagged": bool(enriched_candidates),
-                    "aiConfidence": round(highest_score * 100.0, 2),
-                    "aiReviewed": True,
-                    "copyrightProtectionRequested": prot_req,
-                    "copyrightProtectionStatus": curr_prot_status,
-                    "safeError": None,
-                    "updatedAtMs": ts,
-                },
-                merge=True,
-            )
+            video_updates: dict[str, Any] = {
+                "activeJobId": job_id,
+                "mediaState": "validated",
+                "analysisStatus": "completed",
+                "sha256": extracted["sha256"],
+                "mediaMeta": extracted["media"],
+                "analysisSummary": analysis_summary,
+                "aiFlagged": bool(enriched_candidates),
+                "aiConfidence": round(highest_score * 100.0, 2),
+                "aiReviewed": True,
+                "copyrightProtectionRequested": prot_req,
+                "copyrightProtectionStatus": curr_prot_status,
+                "safeError": None,
+                "updatedAtMs": ts,
+            }
+            if delivery["sourceVideoUri"]:
+                video_updates["sourceVideoUri"] = delivery["sourceVideoUri"]
+                video_updates["playbackUrl"] = delivery["playbackUrl"]
+            if delivery["thumbnailUrl"]:
+                video_updates["thumbnailUrl"] = delivery["thumbnailUrl"]
 
-            # Preserve moderation status if moderator already decided this same assetVersion
-            q_status = "pending"
-            if qd.get("assetVersion") == av and qd.get("status") in ("approved", "rejected"):
-                q_status = str(qd.get("status"))
+            queue_updates: dict[str, Any] = {
+                "videoId": video_id,
+                "jobId": job_id,
+                "authorId": author_id,
+                "authorUsername": str(vd.get("username") or job.get("authorUsername") or ""),
+                "title": str(vd.get("title") or vd.get("description") or job.get("title") or ""),
+                "description": str(vd.get("description") or ""),
+                "videoUri": str(vd.get("videoUri") or job.get("videoUri") or ""),
+                "sourceVideoUri": delivery["sourceVideoUri"],
+                "playbackUrl": delivery["playbackUrl"],
+                "thumbnailUrl": delivery["thumbnailUrl"],
+                "storageObject": str(vd.get("storageObject") or job.get("storageObject") or ""),
+                "assetVersion": av,
+                "analysisGeneration": ag,
+                "sha256": extracted["sha256"],
+                "media": extracted["media"],
+                "conclusion": conclusion,
+                "reviewSignal": "candidate_only",
+                "candidateCount": len(enriched_candidates),
+                "highestMethod": highest_method,
+                "highestScore": round(highest_score, 6),
+                "candidates": enriched_candidates,
+                "limitations": list(REQUIRED_LIMITATIONS),
+                "copyrightProtectionRequested": prot_req,
+                "copyrightProtectionStatus": curr_prot_status,
+                "createdAtMs": int(qd.get("createdAtMs") or ts),
+                "updatedAtMs": ts,
+            }
 
-            transaction.set(
-                queue_ref,
-                {
-                    "videoId": video_id,
-                    "jobId": job_id,
-                    "authorId": str(vd.get("authorId") or job.get("authorId") or ""),
-                    "authorUsername": str(vd.get("username") or job.get("authorUsername") or ""),
-                    "title": str(vd.get("title") or vd.get("description") or job.get("title") or ""),
-                    "description": str(vd.get("description") or ""),
-                    "videoUri": str(vd.get("videoUri") or job.get("videoUri") or ""),
-                    "storageObject": str(vd.get("storageObject") or job.get("storageObject") or ""),
-                    "assetVersion": av,
-                    "analysisGeneration": ag,
-                    "sha256": extracted["sha256"],
-                    "media": extracted["media"],
-                    "conclusion": conclusion,
-                    "reviewSignal": "candidate_only",
-                    "candidateCount": len(enriched_candidates),
-                    "highestMethod": highest_method,
-                    "highestScore": round(highest_score, 6),
-                    "candidates": enriched_candidates,
-                    "limitations": list(REQUIRED_LIMITATIONS),
-                    "copyrightProtectionRequested": prot_req,
-                    "copyrightProtectionStatus": curr_prot_status,
-                    "status": q_status,
-                    "createdAtMs": int(qd.get("createdAtMs") or ts),
-                    "updatedAtMs": ts,
-                },
-                merge=True,
-            )
+            if auto_hold_cand is not None:
+                curr_mod = "copyright_restricted"
+                curr_public = False
+                src_id = str(auto_hold_cand["sourceVideoId"])
+                src_author_id = str(auto_hold_cand.get("sourceAuthorId") or "")
+                src_title = str(auto_hold_cand.get("sourceTitle") or src_id)
+                auto_reason = (
+                    f"Video trùng khớp chính xác từng byte (SHA-256) với nội dung đang được bảo vệ ({src_title}). "
+                    "Video tạm thời bị hạn chế công khai để chờ xác minh quyền sử dụng hoặc thay thế video mới. "
+                    "Lưu ý: trùng khớp SHA-256 không phải bằng chứng sở hữu pháp lý."
+                )
+                curr_appeal_status = str(vd.get("appealStatus") or "none")
+                if curr_appeal_status not in ("none", "pending", "approved", "rejected"):
+                    curr_appeal_status = "none"
+
+                video_updates.update(
+                    {
+                        "moderationStatus": curr_mod,
+                        "isPublic": False,
+                        "decisionSource": "backend_auto_hold",
+                        "autoDecisionReason": auto_reason,
+                        "restrictedAtMs": ts,
+                        "rejectedReason": auto_reason,
+                        "autoMatchedSourceVideoId": src_id,
+                        "autoMatchedSourceAuthorId": src_author_id,
+                        "autoMatchedSourceTitle": src_title,
+                        "autoMatchedSha256": extracted["sha256"],
+                        "appealStatus": curr_appeal_status,
+                    }
+                )
+                queue_updates.update(
+                    {
+                        "status": "copyright_restricted",
+                        "moderationStatus": curr_mod,
+                        "isPublic": False,
+                        "decisionSource": "backend_auto_hold",
+                        "autoDecisionReason": auto_reason,
+                        "restrictedAtMs": ts,
+                        "autoMatchedSourceVideoId": src_id,
+                        "autoMatchedSourceTitle": src_title,
+                    }
+                )
+
+                log_id = f"auto_hold_{video_id}_v{av}_{ts}"
+                log_ref = self.db.collection("moderation_audit_logs").document(log_id)
+                transaction.set(
+                    log_ref,
+                    {
+                        "logId": log_id,
+                        "videoId": video_id,
+                        "appealId": None,
+                        "assetVersion": av,
+                        "action": "AUTO_HOLD_COPYRIGHT_RESTRICTED",
+                        "actorType": "system_worker",
+                        "actorUid": "backend_worker",
+                        "actorLabel": "Copyright Worker (backend_auto_hold)",
+                        "previousStatus": prev_mod,
+                        "newStatus": curr_mod,
+                        "reason": auto_reason,
+                        "details": {
+                            "decisionSource": "backend_auto_hold",
+                            "matchedSourceVideoId": src_id,
+                            "matchedSourceAuthorId": src_author_id,
+                            "matchedSourceTitle": src_title,
+                            "sha256": extracted["sha256"],
+                            "jobId": job_id,
+                        },
+                        "createdAtMs": ts,
+                    },
+                )
+            else:
+                # Never auto-approve/reject or auto-restrict on pHash/DINOv2 similarity alone
+                if prev_mod in ("approved", "rejected"):
+                    curr_mod = prev_mod
+                    curr_public = bool(vd.get("isPublic", False)) and curr_mod == "approved"
+                else:
+                    curr_mod = "pending_review"
+                    curr_public = False
+
+                video_updates.update(
+                    {
+                        "moderationStatus": curr_mod,
+                        "isPublic": curr_public,
+                        "decisionSource": None,
+                        "autoDecisionReason": None,
+                        "restrictedAtMs": None,
+                        "autoMatchedSourceVideoId": None,
+                        "autoMatchedSourceAuthorId": None,
+                        "autoMatchedSourceTitle": None,
+                        "autoMatchedSha256": None,
+                    }
+                )
+                if prev_mod == "copyright_restricted":
+                    video_updates["rejectedReason"] = ""
+
+                q_status = "pending"
+                if qd.get("assetVersion") == av and qd.get("status") in ("approved", "rejected"):
+                    q_status = str(qd.get("status"))
+                queue_updates.update(
+                    {
+                        "status": q_status,
+                        "moderationStatus": curr_mod,
+                        "isPublic": curr_public,
+                    }
+                )
+                if q_status == "pending":
+                    queue_updates.update(
+                        {
+                            "decisionSource": None,
+                            "autoDecisionReason": None,
+                            "restrictedAtMs": None,
+                            "autoMatchedSourceVideoId": None,
+                            "autoMatchedSourceTitle": None,
+                        }
+                    )
+
+            transaction.set(video_ref, video_updates, merge=True)
+            transaction.set(queue_ref, queue_updates, merge=True)
             transaction.set(
                 req_ref,
                 {"status": "completed", "jobId": job_id, "updatedAtMs": ts},
                 merge=True,
             )
-            return {"ok": True, "conclusion": conclusion, "candidateCount": len(enriched_candidates)}
+
+            if curr_mod != "approved":
+                transaction.delete(self.db.collection("video_summaries").document(video_id))
+                if author_id:
+                    transaction.delete(
+                        self.db.collection("profiles")
+                        .document(author_id)
+                        .collection("public_videos")
+                        .document(video_id)
+                    )
+
+            return {
+                "ok": True,
+                "conclusion": conclusion,
+                "candidateCount": len(enriched_candidates),
+                "moderationStatus": curr_mod,
+                "autoHoldTriggered": auto_hold_cand is not None,
+                "delivery": delivery,
+            }
 
         res = _commit_tx(tx)
         res["resultPayload"] = result_payload
+
+        if (
+            res.get("ok")
+            and self.warm_cloudinary
+            and not res.get("autoHoldTriggered")
+        ):
+            delivery = res.get("delivery") or {}
+            pb_url = str(delivery.get("playbackUrl") or "")
+            th_url = str(delivery.get("thumbnailUrl") or "")
+            if pb_url and pb_url != delivery.get("sourceVideoUri") and "res.cloudinary.com" in pb_url:
+                try:
+                    requests.get(pb_url, headers={"Range": "bytes=0-1023"}, timeout=(3, 10))
+                except Exception:
+                    pass
+            if th_url and "res.cloudinary.com" in th_url:
+                try:
+                    requests.head(th_url, timeout=(3, 8))
+                except Exception:
+                    pass
+
         return res
 
     def commit_failure(
