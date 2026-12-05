@@ -1,0 +1,93 @@
+section,build_mode,item,metric,value,unit,notes
+build,debug,app-debug.apk,apk_built,PASS,bool,"merged feat/copyright-firebase-integration + 3b42db0; ABIs=arm64-v8a,armeabi-v7a,x86_64"
+build,profile,app-profile.apk,apk_size_mb,120.7,MB,merged feat/copyright-firebase-integration + 3b42db0; LDPlayer primaryCpuAbi=x86_64
+cold_start,debug,am_start_MainActivity,launch_am_total_ms,4412,ms,Baseline=11092ms (-60.2%)
+cold_start,debug,RecSysService,recsys_resolve_ms,4941.0,ms,Baseline=12724ms (-61.2%)
+cold_start,debug,VideoPlayer,first_exo_init_ms,7008.0,ms,Baseline=16346ms (-57.1%)
+cold_start,debug,VideoPlayer,first_frame_surface_ms,8763.0,ms,Baseline=19137ms (-54.2%)
+cold_start,debug,netstats_uid_10080,launch_rx_mb,8.286,MB,Baseline=22.351MB (-62.9%)
+swipe_summary,debug,16_swipes,swipes_with_first_frame,14,count,14/16 new inits rendered; swipes 15-16 already preloaded in pool (0 errors)
+swipe_summary,debug,16_swipes,exo_init_p50_ms,356.5,ms,p95=480.6ms
+swipe_summary,debug,16_swipes,decoder_init_p50_ms,607.5,ms,p95=1426.9ms (Baseline p50=1251.5ms p95=3342.6ms)
+swipe_summary,debug,16_swipes,swipe_to_first_frame_p50_ms,711.0,ms,Baseline=1534.0ms (-53.7%)
+swipe_summary,debug,16_swipes,swipe_to_first_frame_p95_ms,1535.3,ms,Baseline=2768.6ms (-44.5%)
+swipe_summary,debug,16_swipes,total_session_rx_mb,162.085,MB,"Baseline=603.1MB (-73.1%, 3.72x reduction)"
+swipe_summary,debug,16_swipes,peak_pss_mb,365.0,MB,"Baseline=451.8MB (-19.2%, -86.8MB)"
+swipe_summary,debug,16_swipes,peak_active_exo,4,controllers,VideoControllerPool maxPoolControllers=4 enforced
+swipe_detail,debug,swipe_01,swipe_to_first_frame_ms,949.0,ms,exo=428.0ms; dec=879.0ms; rx=13.067MB; pss=365.0MB; activeExo=3; audioTracks=0; err=
+swipe_detail,debug,swipe_02,swipe_to_first_frame_ms,598.0,ms,exo=322.0ms; dec=545.0ms; rx=7.738MB; pss=331.7MB; activeExo=3; audioTracks=1; err=
+swipe_detail,debug,swipe_03,swipe_to_first_frame_ms,711.0,ms,exo=445.0ms; dec=623.0ms; rx=5.276MB; pss=322.0MB; activeExo=3; audioTracks=1; err=
+swipe_detail,debug,swipe_04,swipe_to_first_frame_ms,595.0,ms,exo=331.0ms; dec=493.0ms; rx=11.568MB; pss=334.4MB; activeExo=3; audioTracks=1; err=
+swipe_detail,debug,swipe_05,swipe_to_first_frame_ms,584.0,ms,exo=339.0ms; dec=540.0ms; rx=19.658MB; pss=329.1MB; activeExo=4; audioTracks=0; err=
+swipe_detail,debug,swipe_06,swipe_to_first_frame_ms,715.0,ms,exo=308.0ms; dec=673.0ms; rx=9.142MB; pss=341.0MB; activeExo=4; audioTracks=0; err=
+swipe_detail,debug,swipe_07,swipe_to_first_frame_ms,623.0,ms,exo=330.0ms; dec=563.0ms; rx=11.08MB; pss=348.3MB; activeExo=4; audioTracks=1; err=
+swipe_detail,debug,swipe_08,swipe_to_first_frame_ms,706.0,ms,exo=364.0ms; dec=592.0ms; rx=11.791MB; pss=343.1MB; activeExo=4; audioTracks=1; err=
+swipe_detail,debug,swipe_09,swipe_to_first_frame_ms,628.0,ms,exo=299.0ms; dec=531.0ms; rx=8.363MB; pss=340.0MB; activeExo=4; audioTracks=0; err=
+swipe_detail,debug,swipe_10,swipe_to_first_frame_ms,1388.0,ms,exo=515.0ms; dec=1281.0ms; rx=12.539MB; pss=340.1MB; activeExo=4; audioTracks=1; err=
+swipe_detail,debug,swipe_11,swipe_to_first_frame_ms,1809.0,ms,exo=462.0ms; dec=1698.0ms; rx=10.982MB; pss=343.9MB; activeExo=4; audioTracks=1; err=
+swipe_detail,debug,swipe_12,swipe_to_first_frame_ms,1305.0,ms,exo=392.0ms; dec=1179.0ms; rx=13.555MB; pss=345.3MB; activeExo=4; audioTracks=1; err=
+swipe_detail,debug,swipe_13,swipe_to_first_frame_ms,711.0,ms,exo=349.0ms; dec=586.0ms; rx=9.375MB; pss=341.7MB; activeExo=4; audioTracks=1; err=
+swipe_detail,debug,swipe_14,swipe_to_first_frame_ms,1240.0,ms,exo=422.0ms; dec=1152.0ms; rx=6.737MB; pss=340.3MB; activeExo=4; audioTracks=1; err=
+swipe_detail,debug,swipe_15,swipe_to_first_frame_ms,PRELOADED_END,ms,exo=Nonems; dec=Nonems; rx=2.752MB; pss=329.3MB; activeExo=3; audioTracks=1; err=
+swipe_detail,debug,swipe_16,swipe_to_first_frame_ms,PRELOADED_END,ms,exo=Nonems; dec=Nonems; rx=0.178MB; pss=317.5MB; activeExo=2; audioTracks=1; err=
+cold_start,profile,am_start_MainActivity,launch_am_total_ms,1844,ms,Baseline=4141ms (-55.5%)
+cold_start,profile,RecSysService,recsys_resolve_ms,2579.0,ms,Baseline=5774ms (-55.3%)
+cold_start,profile,VideoPlayer,first_exo_init_ms,6401.0,ms,Baseline=8138ms
+cold_start,profile,VideoPlayer,first_frame_surface_ms,7611.0,ms,Baseline=9765ms (-22.1%)
+cold_start,profile,netstats_uid_10080,launch_rx_mb,24.414,MB,pss_mb=217.9
+swipe_summary,profile,30_swipes,swipes_ready,8,count,total=30; pooled_instant_hits=3; swipes 5..15 hit AdPlayerWidget/feed boundary in profile run
+swipe_summary,profile,30_swipes,swipe_to_first_frame_p50_ms,258.5,ms,Baseline=853.0ms (-69.7%)
+swipe_summary,profile,30_swipes,swipe_to_first_frame_p95_ms,617.6,ms,Baseline=3046.4ms (-79.7%)
+swipe_summary,profile,30_swipes,max_audio_tracks,1,tracks,Zero audio overlap across 30 swipes
+swipe_summary,profile,30_swipes,peak_active_exo,3,controllers,Bounded <= 4
+swipe_summary,profile,30_swipes,start_pss_mb,232.4,MB,end_pss_mb=233.3MB; peak_pss_mb=247.8MB (+0.9MB delta across 30 swipes)
+swipe_summary,profile,30_swipes,total_session_rx_mb,101.472,MB,Baseline 16-swipe profile=669.996MB (-84.9%)
+swipe_summary,profile,30_swipes,error_count,0,errors,0 NoSupport / ExoPlaybackException errors
+swipe_detail,profile,swipe_01_forward,swipe_to_ready_ms,269.0,ms,exo=327.0ms; pooled=False; activeExo=3; audio=1; rx=9.133MB; pss=232.4MB
+swipe_detail,profile,swipe_02_forward,swipe_to_ready_ms,244.0,ms,exo=357.0ms; pooled=False; activeExo=3; audio=1; rx=18.239MB; pss=247.8MB
+swipe_detail,profile,swipe_03_forward,swipe_to_ready_ms,240.0,ms,exo=Nonems; pooled=True; activeExo=2; audio=1; rx=1.181MB; pss=242.1MB
+swipe_detail,profile,swipe_04_forward,swipe_to_ready_ms,248.0,ms,exo=Nonems; pooled=True; activeExo=2; audio=1; rx=0.003MB; pss=227.0MB
+swipe_detail,profile,swipe_05_forward,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=2; audio=1; rx=1.804MB; pss=216.5MB
+swipe_detail,profile,swipe_06_forward,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=2; audio=1; rx=0.914MB; pss=216.5MB
+swipe_detail,profile,swipe_07_forward,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=2; audio=1; rx=0.0MB; pss=216.5MB
+swipe_detail,profile,swipe_08_forward,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=2; audio=1; rx=1.096MB; pss=216.6MB
+swipe_detail,profile,swipe_09_forward,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=2; audio=1; rx=1.036MB; pss=216.7MB
+swipe_detail,profile,swipe_10_forward,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=2; audio=1; rx=0.0MB; pss=216.8MB
+swipe_detail,profile,swipe_11_forward,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=2; audio=1; rx=1.034MB; pss=216.6MB
+swipe_detail,profile,swipe_12_forward,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=2; audio=1; rx=0.0MB; pss=216.7MB
+swipe_detail,profile,swipe_13_forward,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=2; audio=1; rx=0.007MB; pss=216.7MB
+swipe_detail,profile,swipe_14_forward,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=2; audio=1; rx=0.919MB; pss=216.8MB
+swipe_detail,profile,swipe_15_forward,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=2; audio=1; rx=0.902MB; pss=216.7MB
+swipe_detail,profile,swipe_16_back,swipe_to_ready_ms,235.0,ms,exo=Nonems; pooled=True; activeExo=2; audio=1; rx=0.969MB; pss=217.6MB
+swipe_detail,profile,swipe_17_back,swipe_to_ready_ms,456.0,ms,exo=254.0ms; pooled=False; activeExo=3; audio=1; rx=10.009MB; pss=229.0MB
+swipe_detail,profile,swipe_18_back,swipe_to_ready_ms,625.0,ms,exo=232.0ms; pooled=False; activeExo=3; audio=1; rx=13.478MB; pss=245.8MB
+swipe_detail,profile,swipe_19_back,swipe_to_ready_ms,604.0,ms,exo=267.0ms; pooled=False; activeExo=3; audio=1; rx=11.144MB; pss=240.5MB
+swipe_detail,profile,swipe_20_back,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=3; audio=1; rx=0.022MB; pss=233.3MB
+swipe_detail,profile,swipe_21_back,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=3; audio=1; rx=0.981MB; pss=232.9MB
+swipe_detail,profile,swipe_22_back,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=3; audio=1; rx=0.002MB; pss=232.8MB
+swipe_detail,profile,swipe_23_back,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=3; audio=1; rx=0.995MB; pss=232.7MB
+swipe_detail,profile,swipe_24_back,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=3; audio=1; rx=1.061MB; pss=232.7MB
+swipe_detail,profile,swipe_25_back,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=3; audio=1; rx=0.002MB; pss=232.8MB
+swipe_detail,profile,swipe_26_back,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=3; audio=1; rx=0.002MB; pss=232.9MB
+swipe_detail,profile,swipe_27_back,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=3; audio=1; rx=1.082MB; pss=233.0MB
+swipe_detail,profile,swipe_28_back,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=3; audio=1; rx=0.002MB; pss=233.0MB
+swipe_detail,profile,swipe_29_back,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=3; audio=1; rx=1.043MB; pss=233.0MB
+swipe_detail,profile,swipe_30_back,swipe_to_ready_ms,NO_NEW_PLAY_BOUNDARY,ms,exo=Nonems; pooled=False; activeExo=3; audio=1; rx=0.001MB; pss=233.3MB
+cloudinary_summary,wp7_playback,17_public_videos,total_playback_size_mb,90.994,MB,raw=521.685MB; reduction=5.73x smaller; all 17 HTTP 206
+cloudinary_video,wp7_playback,1794641749290,playback_mb,3.33,MB,"raw=5.324MB; status=206; thumb=44.3KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1794641768/woidpnrx8twr1ma6nfrr.mp4"
+cloudinary_video,wp7_playback,1794641672839,playback_mb,6.658,MB,"raw=11.55MB; status=206; thumb=46.7KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1794641678/c6oyfzbvhvetpnc8fflp.mp4"
+cloudinary_video,wp7_playback,1794641506337,playback_mb,10.221,MB,"raw=22.218MB; status=206; thumb=95.2KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1794641553/a7jlxsonoovjhqadegv9.mp4"
+cloudinary_video,wp7_playback,1794641434583,playback_mb,6.228,MB,"raw=10.653MB; status=206; thumb=52.8KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1794641452/o9q5vq6kbeeeyyphsjgc.mp4"
+cloudinary_video,wp7_playback,1794641341049,playback_mb,7.396,MB,"raw=15.287MB; status=206; thumb=42.6KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1794641376/krxuvpo8lxo53rtlnc4f.mp4"
+cloudinary_video,wp7_playback,1794633525808,playback_mb,2.976,MB,"raw=76.758MB; status=206; thumb=26.7KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1794633537/f0t4miqkejhfj9i4tlae.mp4"
+cloudinary_video,wp7_playback,1794633459435,playback_mb,2.968,MB,"raw=86.459MB; status=206; thumb=14.1KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1794633473/jjx7kktextlk55iixrlt.mp4"
+cloudinary_video,wp7_playback,1794633363217,playback_mb,2.1,MB,"raw=12.085MB; status=206; thumb=27.4KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1794633364/ibfmu9oznwgjges54qyt.mp4"
+cloudinary_video,wp7_playback,1794632788052,playback_mb,4.203,MB,"raw=55.798MB; status=206; thumb=27.6KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1794632796/qqyvan7mjqgpipf6pylt.mp4"
+cloudinary_video,wp7_playback,1794632732065,playback_mb,4.224,MB,"raw=83.712MB; status=206; thumb=43.5KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1794632745/ogxxsdotbd6wjzep8oho.mp4"
+cloudinary_video,wp7_playback,1794632452665,playback_mb,1.178,MB,"raw=40.714MB; status=206; thumb=55.5KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1794632458/sj7ym1uqjrqd8wzxxsn1.mp4"
+cloudinary_video,wp7_playback,1794280256266,playback_mb,7.476,MB,"raw=29.305MB; status=206; thumb=38.9KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1794280253/hyzpy1sbdbxsjorubuxk.mp4"
+cloudinary_video,wp7_playback,1794279995476,playback_mb,5.67,MB,"raw=10.64MB; status=206; thumb=22.1KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1794280029/cy9ou5hm3iafzm86grll.mp4"
+cloudinary_video,wp7_playback,1793879553916,playback_mb,7.991,MB,"raw=16.868MB; status=206; thumb=116.9KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1793879574/kspa6eskayqctbvyys4z.mp4"
+cloudinary_video,wp7_playback,1793879423209,playback_mb,15.534,MB,"raw=36.397MB; status=206; thumb=71.2KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1793879430/vzt7mfdktixpu9qmitxk.mp4"
+cloudinary_video,wp7_playback,1793692755705,playback_mb,1.917,MB,"raw=3.981MB; status=206; thumb=37.9KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1793692762/ifqdij9u3dnlwvuf4oei.mp4"
+cloudinary_video,wp7_playback,1792120394822,playback_mb,0.924,MB,"raw=3.936MB; status=206; thumb=21.9KB; playbackUrl=https://res.cloudinary.com/dbxinpidm/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/v1792120406/n2zih969pa2ngh0ko918.mp4"

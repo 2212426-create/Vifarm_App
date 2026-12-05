@@ -1,0 +1,88 @@
+section,build_mode,item,metric,value,unit,notes
+build,debug,app-debug.apk,apk_size_bytes,203479492,bytes,"commit=f20e30b; ABIs=arm64-v8a,armeabi-v7a,x86_64"
+build,profile,app-profile.apk,apk_size_bytes,97816168,bytes,"commit=f20e30b; ABIs=arm64-v8a,armeabi-v7a,x86_64; LDPlayer primaryCpuAbi=x86_64"
+firebase_query,admin_sdk,videos_approved_run1_ms,latency_ms,662.1,ms,project=mytiktokclone-f9789
+firebase_query,admin_sdk,videos_approved_run2_ms,latency_ms,1008.8,ms,project=mytiktokclone-f9789
+firebase_query,admin_sdk,videos_approved_run3_ms,latency_ms,428.3,ms,project=mytiktokclone-f9789
+firebase_query,admin_sdk,ads_active_ms,latency_ms,381.1,ms,project=mytiktokclone-f9789
+firebase_query,rest,rtdb_server_config_recsys_url,latency_ms,659.4,ms,value=https://test.trycloudflare.com; health=ERR:ConnectionError (49.0ms)
+firebase_query,admin_sdk,videos_collection,public_feed_count,17,videos,"status_counts={'approved|isPublic=None': 9, 'approved|isPublic=True': 8, 'pending|isPublic=True': 1, 'pending_review|isPublic=False': 1}"
+firebase_query,admin_sdk,ads_collection,ads_active_count,3,ads,all 3 use assets.mixkit.co
+cold_start,debug,am_start_MainActivity,launch_am_total_ms,11092,ms,LDPlayer 127.0.0.1:5555 SM-S928B Android 14
+cold_start,debug,RecSysService,recsys_resolve_ms,12724.0,ms,"⚠️ Tunnel RTDB SDK (https://test.trycloudflare.com) không phản hồi /health, bỏ qua."
+cold_start,debug,VideoPlayer,first_exo_init_ms,16346.0,ms,
+cold_start,debug,VideoPlayer,first_decoder_init_ms,18485.0,ms,
+cold_start,debug,VideoPlayer,first_frame_surface_ms,19137.0,ms,
+cold_start,debug,netstats_uid_10080,launch_rx_mb,22.351,MB,tx_mb=0.051
+swipe_summary,debug,16_swipes,swipes_with_first_frame,13,count,attempted=16; failed_or_timeout=3
+swipe_summary,debug,16_swipes,exo_init_p50_ms,327.0,ms,p95=1262.5ms
+swipe_summary,debug,16_swipes,decoder_init_p50_ms,1251.5,ms,p95=3342.6ms
+swipe_summary,debug,16_swipes,swipe_to_first_frame_p50_ms,1534.0,ms,surface dataspace after ExoPlayer Init
+swipe_summary,debug,16_swipes,swipe_to_first_frame_p95_ms,2768.6,ms,excluding timeouts/errors >4500ms
+swipe_summary,debug,16_swipes,total_session_rx_mb,603.1,MB,tx_mb=0.959
+swipe_summary,debug,16_swipes,peak_pss_mb,451.8,MB,dumpsys meminfo TOTAL PSS
+swipe_summary,debug,16_swipes,peak_active_exo,1,controllers,no preload pool in f20e30b
+swipe_detail,debug,swipe_01,swipe_to_first_frame_ms,TIMEOUT_OR_ERR,ms,exo=Nonems; dec=Nonems; rx=65.295MB; pss=451.8MB; activeExo=1; audioTracks=1; err=
+swipe_detail,debug,swipe_02,swipe_to_first_frame_ms,2216.0,ms,exo=1006.0ms; dec=1638.0ms; rx=106.154MB; pss=436.4MB; activeExo=1; audioTracks=0; err=
+swipe_detail,debug,swipe_03,swipe_to_first_frame_ms,1543.0,ms,exo=318.0ms; dec=1240.0ms; rx=52.148MB; pss=401.8MB; activeExo=1; audioTracks=1; err=
+swipe_detail,debug,swipe_04,swipe_to_first_frame_ms,937.0,ms,exo=327.0ms; dec=817.0ms; rx=54.914MB; pss=428.1MB; activeExo=1; audioTracks=1; err=
+swipe_detail,debug,swipe_05,swipe_to_first_frame_ms,2214.0,ms,exo=1171.0ms; dec=1865.0ms; rx=50.186MB; pss=400.5MB; activeExo=1; audioTracks=1; err=
+swipe_detail,debug,swipe_06,swipe_to_first_frame_ms,891.0,ms,exo=355.0ms; dec=796.0ms; rx=7.374MB; pss=408.3MB; activeExo=1; audioTracks=1; err=
+swipe_detail,debug,swipe_07,swipe_to_first_frame_ms,TIMEOUT_OR_ERR,ms,exo=222.0ms; dec=4837.0ms; rx=7.932MB; pss=391.1MB; activeExo=1; audioTracks=0; err=
+swipe_detail,debug,swipe_08,swipe_to_first_frame_ms,1733.0,ms,exo=227.0ms; dec=1345.0ms; rx=53.025MB; pss=396.9MB; activeExo=1; audioTracks=1; err=
+swipe_detail,debug,swipe_09,swipe_to_first_frame_ms,1534.0,ms,"exo=264.0ms; dec=1062.0ms; rx=36.214MB; pss=413.0MB; activeExo=1; audioTracks=0; err=12-05 10:58:27.223  6410  6954 D MediaCodecInfo: NoSupport [codec.profileLevel, hvc1.1.6.L186.B0, video/hevc] [OMX.qcom. | 12-05 10:58:27.223  6410  6954 D MediaCodecInfo: NoSupport [codec.profileLevel, hvc1.1.6.L186.B0, video/hevc] [OMX.googl"
+swipe_detail,debug,swipe_10,swipe_to_first_frame_ms,937.0,ms,exo=418.0ms; dec=810.0ms; rx=18.572MB; pss=425.9MB; activeExo=1; audioTracks=1; err=
+swipe_detail,debug,swipe_11,swipe_to_first_frame_ms,2739.0,ms,exo=250.0ms; dec=2538.0ms; rx=35.012MB; pss=403.0MB; activeExo=1; audioTracks=0; err=
+swipe_detail,debug,swipe_12,swipe_to_first_frame_ms,1371.0,ms,exo=339.0ms; dec=1263.0ms; rx=28.451MB; pss=394.1MB; activeExo=1; audioTracks=1; err=
+swipe_detail,debug,swipe_13,swipe_to_first_frame_ms,TIMEOUT_OR_ERR,ms,exo=755.0ms; dec=Nonems; rx=2.89MB; pss=394.9MB; activeExo=1; audioTracks=1; err=12-05 10:58:56.085  6410  7108 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: MediaCodecVide
+swipe_detail,debug,swipe_14,swipe_to_first_frame_ms,2813.0,ms,exo=1476.0ms; dec=2106.0ms; rx=22.518MB; pss=385.9MB; activeExo=1; audioTracks=1; err=
+swipe_detail,debug,swipe_15,swipe_to_first_frame_ms,735.0,ms,exo=214.0ms; dec=650.0ms; rx=25.992MB; pss=390.3MB; activeExo=1; audioTracks=1; err=
+swipe_detail,debug,swipe_16,swipe_to_first_frame_ms,1313.0,ms,exo=226.0ms; dec=953.0ms; rx=14.072MB; pss=403.2MB; activeExo=1; audioTracks=1; err=
+cold_start,profile,am_start_MainActivity,launch_am_total_ms,4141,ms,LDPlayer 127.0.0.1:5555 SM-S928B Android 14
+cold_start,profile,RecSysService,recsys_resolve_ms,5774.0,ms,"⚠️ Tunnel RTDB SDK (https://test.trycloudflare.com) không phản hồi /health, bỏ qua."
+cold_start,profile,VideoPlayer,first_exo_init_ms,8138.0,ms,
+cold_start,profile,VideoPlayer,first_decoder_init_ms,9583.0,ms,
+cold_start,profile,VideoPlayer,first_frame_surface_ms,9765.0,ms,
+cold_start,profile,netstats_uid_10080,launch_rx_mb,15.928,MB,tx_mb=0.046
+swipe_summary,profile,16_swipes,swipes_with_first_frame,15,count,attempted=16; failed_or_timeout=1
+swipe_summary,profile,16_swipes,exo_init_p50_ms,143.0,ms,p95=387.8ms
+swipe_summary,profile,16_swipes,decoder_init_p50_ms,626.0,ms,p95=2019.2ms
+swipe_summary,profile,16_swipes,swipe_to_first_frame_p50_ms,853.0,ms,surface dataspace after ExoPlayer Init
+swipe_summary,profile,16_swipes,swipe_to_first_frame_p95_ms,3046.4,ms,excluding timeouts/errors >4500ms
+swipe_summary,profile,16_swipes,total_session_rx_mb,669.996,MB,tx_mb=1.066
+swipe_summary,profile,16_swipes,peak_pss_mb,255.5,MB,dumpsys meminfo TOTAL PSS
+swipe_summary,profile,16_swipes,peak_active_exo,1,controllers,no preload pool in f20e30b
+swipe_detail,profile,swipe_01,swipe_to_first_frame_ms,597.0,ms,exo=138.0ms; dec=500.0ms; rx=11.176MB; pss=206.9MB; activeExo=1; audioTracks=1; err=
+swipe_detail,profile,swipe_02,swipe_to_first_frame_ms,839.0,ms,"exo=99.0ms; dec=520.0ms; rx=45.844MB; pss=210.2MB; activeExo=1; audioTracks=0; err=12-05 11:05:18.615  7719  7944 D MediaCodecInfo: NoSupport [codec.profileLevel, hvc1.1.6.L186.B0, video/hevc] [OMX.qcom. | 12-05 11:05:18.615  7719  7944 D MediaCodecInfo: NoSupport [codec.profileLevel, hvc1.1.6.L186.B0, video/hevc] [OMX.googl"
+swipe_detail,profile,swipe_03,swipe_to_first_frame_ms,977.0,ms,"exo=123.0ms; dec=532.0ms; rx=91.502MB; pss=230.9MB; activeExo=1; audioTracks=0; err=12-05 11:05:23.644  7719  7944 D MediaCodecInfo: NoSupport [codec.profileLevel, hvc1.1.6.L186.B0, video/hevc] [OMX.qcom. | 12-05 11:05:23.644  7719  7944 D MediaCodecInfo: NoSupport [codec.profileLevel, hvc1.1.6.L186.B0, video/hevc] [OMX.googl"
+swipe_detail,profile,swipe_04,swipe_to_first_frame_ms,TIMEOUT_OR_ERR,ms,exo=133.0ms; dec=804.0ms; rx=42.649MB; pss=255.5MB; activeExo=1; audioTracks=1; err=
+swipe_detail,profile,swipe_05,swipe_to_first_frame_ms,605.0,ms,exo=132.0ms; dec=494.0ms; rx=29.856MB; pss=187.2MB; activeExo=1; audioTracks=1; err=
+swipe_detail,profile,swipe_06,swipe_to_first_frame_ms,598.0,ms,exo=116.0ms; dec=435.0ms; rx=22.37MB; pss=180.4MB; activeExo=1; audioTracks=1; err=
+swipe_detail,profile,swipe_07,swipe_to_first_frame_ms,574.0,ms,exo=122.0ms; dec=480.0ms; rx=24.643MB; pss=184.2MB; activeExo=1; audioTracks=1; err=
+swipe_detail,profile,swipe_08,swipe_to_first_frame_ms,1082.0,ms,exo=174.0ms; dec=993.0ms; rx=72.026MB; pss=226.4MB; activeExo=1; audioTracks=1; err=
+swipe_detail,profile,swipe_09,swipe_to_first_frame_ms,4662.0,ms,exo=370.0ms; dec=4183.0ms; rx=51.821MB; pss=177.4MB; activeExo=1; audioTracks=1; err=
+swipe_detail,profile,swipe_10,swipe_to_first_frame_ms,1264.0,ms,exo=441.0ms; dec=1115.0ms; rx=81.949MB; pss=191.1MB; activeExo=1; audioTracks=0; err=
+swipe_detail,profile,swipe_11,swipe_to_first_frame_ms,1004.0,ms,exo=278.0ms; dec=766.0ms; rx=49.643MB; pss=175.6MB; activeExo=1; audioTracks=1; err=
+swipe_detail,profile,swipe_12,swipe_to_first_frame_ms,585.0,ms,exo=170.0ms; dec=494.0ms; rx=13.867MB; pss=169.8MB; activeExo=1; audioTracks=1; err=
+swipe_detail,profile,swipe_13,swipe_to_first_frame_ms,682.0,ms,exo=227.0ms; dec=522.0ms; rx=22.903MB; pss=178.1MB; activeExo=1; audioTracks=1; err=
+swipe_detail,profile,swipe_14,swipe_to_first_frame_ms,2354.0,ms,exo=122.0ms; dec=1298.0ms; rx=40.29MB; pss=193.3MB; activeExo=1; audioTracks=0; err=
+swipe_detail,profile,swipe_15,swipe_to_first_frame_ms,853.0,ms,exo=346.0ms; dec=722.0ms; rx=28.719MB; pss=217.8MB; activeExo=1; audioTracks=1; err=
+swipe_detail,profile,swipe_16,swipe_to_first_frame_ms,1196.0,ms,exo=148.0ms; dec=720.0ms; rx=24.81MB; pss=172.6MB; activeExo=1; audioTracks=1; err=
+cloudinary_summary,raw_live,17_public_videos,total_raw_size_mb,521.685,MB,playbackUrl_present=0; thumbnailUrl_present=0
+cloudinary_video,raw_live,1794641749290,size_mb,5.324,MB,576x1024@30.0fps; codec=h264; bitrate=777.7kbps; dur=57.43s; faststart=True; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1794641768/woidpnrx8twr1ma6nfrr.mp4
+cloudinary_video,raw_live,1794641672839,size_mb,11.55,MB,576x1024@30.0fps; codec=h264; bitrate=1415.8kbps; dur=68.43s; faststart=True; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1794641678/c6oyfzbvhvetpnc8fflp.mp4
+cloudinary_video,raw_live,1794641506337,size_mb,22.218,MB,576x1024@30.0fps; codec=h264; bitrate=2906.3kbps; dur=64.13s; faststart=True; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1794641553/a7jlxsonoovjhqadegv9.mp4
+cloudinary_video,raw_live,1794641434583,size_mb,10.653,MB,576x1024@30.0fps; codec=h264; bitrate=1663.2kbps; dur=53.73s; faststart=True; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1794641452/o9q5vq6kbeeeyyphsjgc.mp4
+cloudinary_video,raw_live,1794641341049,size_mb,15.287,MB,576x1024@30.0fps; codec=h264; bitrate=2044.3kbps; dur=62.73s; faststart=True; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1794641376/krxuvpo8lxo53rtlnc4f.mp4
+cloudinary_video,raw_live,1794633525808,size_mb,76.758,MB,3840x2160@25.0fps; codec=h264; bitrate=28490.9kbps; dur=22.6s; faststart=False; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1794633537/f0t4miqkejhfj9i4tlae.mp4
+cloudinary_video,raw_live,1794633459435,size_mb,86.459,MB,1920x1080@25.0fps; codec=h264; bitrate=20146.4kbps; dur=36.0s; faststart=True; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1794633473/jjx7kktextlk55iixrlt.mp4
+cloudinary_video,raw_live,1794633363217,size_mb,12.085,MB,1920x1080@60.0fps; codec=h264; bitrate=8947.9kbps; dur=11.33s; faststart=False; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1794633364/ibfmu9oznwgjges54qyt.mp4
+cloudinary_video,raw_live,1794632788052,size_mb,55.798,MB,3840x2160@24.0fps; codec=h264; bitrate=18326.9kbps; dur=25.54s; faststart=False; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1794632796/qqyvan7mjqgpipf6pylt.mp4
+cloudinary_video,raw_live,1794632732065,size_mb,83.712,MB,3840x2160@29.95fps; codec=h264; bitrate=29869.3kbps; dur=23.51s; faststart=False; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1794632745/ogxxsdotbd6wjzep8oho.mp4
+cloudinary_video,raw_live,1794632452665,size_mb,40.714,MB,2160x3840@30.0fps; codec=hevc; bitrate=14658.1kbps; dur=23.3s; faststart=False; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1794632458/sj7ym1uqjrqd8wzxxsn1.mov
+cloudinary_video,raw_live,1794280256266,size_mb,29.305,MB,1080x1080@50.0fps; codec=VP90; bitrate=2792.8kbps; dur=88.02s; faststart=True; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1794280253/hyzpy1sbdbxsjorubuxk.mp4
+cloudinary_video,raw_live,1794279995476,size_mb,10.64,MB,1280x720@25.0fps; codec=h264; bitrate=3060.8kbps; dur=29.16s; faststart=True; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1794280029/cy9ou5hm3iafzm86grll.mp4
+cloudinary_video,raw_live,1793879553916,size_mb,16.868,MB,576x1024@29.97fps; codec=h264; bitrate=2557.8kbps; dur=55.32s; faststart=True; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1793879574/kspa6eskayqctbvyys4z.mp4
+cloudinary_video,raw_live,1793879423209,size_mb,36.397,MB,576x1024@29.97fps; codec=h264; bitrate=3412.9kbps; dur=89.46s; faststart=True; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1793879430/vzt7mfdktixpu9qmitxk.mp4
+cloudinary_video,raw_live,1793692755705,size_mb,3.981,MB,480x640@30.02fps; codec=h264; bitrate=2631.7kbps; dur=12.69s; faststart=True; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1793692762/ifqdij9u3dnlwvuf4oei.mp4
+cloudinary_video,raw_live,1792120394822,size_mb,3.936,MB,720x1280@30.02fps; codec=h264; bitrate=2838.8kbps; dur=11.63s; faststart=True; range=206; url=https://res.cloudinary.com/dbxinpidm/video/upload/v1792120406/n2zih969pa2ngh0ko918.mp4

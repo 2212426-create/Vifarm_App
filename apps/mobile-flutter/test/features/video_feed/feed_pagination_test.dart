@@ -272,5 +272,49 @@ void main() {
       await tester.pump();
       expect(pool.debugPlayingVideoIds(), ['v_tab']);
     });
+
+    test('pool notifyListeners does not rebuild feedMetadataCacheProvider or videoFeedProvider', () async {
+      final repo = _PaginatedFakeVideoRepository(
+        recommendedPages: [
+          [_v('v1'), _v('v2')],
+        ],
+        lamDongPages: const [],
+      );
+      final pool = VideoControllerPool(
+        preloadDebounce: Duration.zero,
+        controllerFactory: (url) => _StubController(url),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          isLocalDemoModeProvider.overrideWithValue(false),
+          currentUserProvider.overrideWithValue(null),
+          videoControllerPoolProvider.overrideWith((ref) => pool),
+          videoRepositoryProvider.overrideWithValue(repo),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final cache1 = container.read(feedMetadataCacheProvider);
+      await container.read(videoFeedProvider.future);
+      expect(repo.recommendedCallCount, 1);
+
+      // Trigger multiple pool notifications across swipes
+      pool.updateFeedPosition(
+        items: [VideoItem(_v('v1')), VideoItem(_v('v2'))],
+        currentIndex: 0,
+      );
+      await Future<void>.delayed(Duration.zero);
+      pool.updateFeedPosition(
+        items: [VideoItem(_v('v1')), VideoItem(_v('v2'))],
+        currentIndex: 1,
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      final cache2 = container.read(feedMetadataCacheProvider);
+      expect(identical(cache1, cache2), isTrue);
+      expect(repo.recommendedCallCount, 1);
+      expect(container.read(videoFeedProvider).isLoading, isFalse);
+    });
   });
 }
