@@ -1,3 +1,4 @@
+import '../../auth/providers/auth_provider.dart';
 import 'dart:async';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
@@ -36,24 +37,24 @@ final groupDetailsProvider = StreamProvider.autoDispose
           .map((snapshot) => snapshot.data());
     });
 
-// Chat needs display identity, never the private profile (birthdate, etc.).
+// Reuse the canonical profile stream; public_profiles has no writer in this app.
 final chatProfileProvider = StreamProvider.family<ProfileModel, String>((
   ref,
   uid,
 ) {
+  if (uid.isEmpty) return Stream.value(ProfileModel(userId: '', username: ''));
   return ref
-      .watch(firestoreProvider)
-      .collection('public_profiles')
-      .doc(uid)
-      .snapshots()
-      .map((snapshot) {
-        final data = snapshot.data();
-        return ProfileModel(
+      .watch(profileRepositoryProvider)
+      .watchProfile(uid)
+      .map(
+        (profile) => ProfileModel(
           userId: uid,
-          username: data?['username'] as String? ?? 'Người dùng',
-          avatarUrl: data?['avatarUrl'] as String? ?? '',
-        );
-      });
+          username: profile?.fullname.isNotEmpty == true
+              ? profile!.fullname
+              : (profile?.username ?? ''),
+          avatarUrl: profile?.avatarUrl ?? '',
+        ),
+      );
 });
 
 /// StreamProvider theo dõi danh sách tin nhắn theo Room ID
@@ -64,16 +65,14 @@ final chatMessagesProvider =
 
 /// StreamProvider cho 1-1 chats từ RTDB
 final directChatsProvider = StreamProvider<List<Map<String, dynamic>>>((ref) {
-  final authState = ref.watch(authStateProvider);
-  final currentUid = authState.valueOrNull?.uid;
+  final currentUid = ref.watch(currentUserProvider)?.uid;
   if (currentUid == null) return Stream.value([]);
   return ref.watch(chatRepositoryProvider).watchChatList(currentUid);
 });
 
 /// StreamProvider cho Group chats từ Firestore
 final groupChatsProvider = StreamProvider<List<Map<String, dynamic>>>((ref) {
-  final authState = ref.watch(authStateProvider);
-  final currentUid = authState.valueOrNull?.uid;
+  final currentUid = ref.watch(currentUserProvider)?.uid;
   if (currentUid == null) return Stream.value([]);
   return ref.watch(chatRepositoryProvider).watchGroupChats(currentUid);
 });
@@ -133,8 +132,7 @@ final typingStatusProvider = StreamProvider.family<bool, String>((ref, key) {
 
 /// StreamProvider theo dõi danh sách thông báo của user hiện tại
 final notificationsProvider = StreamProvider<List<NotificationModel>>((ref) {
-  final authState = ref.watch(authStateProvider);
-  final currentUid = authState.valueOrNull?.uid;
+  final currentUid = ref.watch(currentUserProvider)?.uid;
 
   if (currentUid == null) {
     return Stream.value([]);
@@ -265,7 +263,7 @@ final inboxProfilesProvider = FutureProvider<List<ProfileModel>>((ref) async {
 final selectableFriendsProvider = FutureProvider<List<ProfileModel>>((
   ref,
 ) async {
-  final currentUid = ref.watch(authStateProvider).valueOrNull?.uid ?? '';
+  final currentUid = ref.watch(currentUserProvider)?.uid ?? '';
   if (currentUid.isEmpty) return [];
 
   // 1. Lấy danh sách Following
@@ -310,37 +308,38 @@ class AsyncStreamController<T> {
 /// Provider quản lý timestamp thời điểm cuối cùng người dùng xem thông báo
 final lastReadNotificationTimestampProvider =
     StateNotifierProvider<LastReadTimestampNotifier, int>((ref) {
-      return LastReadTimestampNotifier();
+      return LastReadTimestampNotifier(ref.watch(currentUserProvider)?.uid);
     });
 
 class LastReadTimestampNotifier extends StateNotifier<int> {
-  LastReadTimestampNotifier() : super(0) {
-    _load();
+  final String? uid;
+  LastReadTimestampNotifier(this.uid) : super(0) {
+    if (uid != null) _load();
   }
 
-  static const _key = 'last_read_notification_timestamp';
+  String get _key => 'last_read_notification_timestamp_$uid';
 
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      state = prefs.getInt(_key) ?? 0;
+      if (mounted) state = prefs.getInt(_key) ?? 0;
     } catch (_) {}
   }
 
   Future<void> updateTimestamp() async {
+    if (uid == null || !mounted) return;
     try {
       final now = DateTime.now().millisecondsSinceEpoch;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_key, now);
-      state = now;
+      if (mounted) state = now;
     } catch (_) {}
   }
 }
 
 /// Provider tự động quản lý sự hiện diện (Presence) của người dùng hiện tại
 final currentUserPresenceProvider = Provider<void>((ref) {
-  final authState = ref.watch(authStateProvider);
-  final user = authState.valueOrNull;
+  final user = ref.watch(currentUserProvider);
   if (user == null) return;
 
   final database = ref.watch(realtimeDbProvider);

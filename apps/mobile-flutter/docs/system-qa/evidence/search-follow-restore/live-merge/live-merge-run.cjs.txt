@@ -1,0 +1,11 @@
+﻿const fs=require('node:fs'),cp=require('node:child_process'),crypto=require('node:crypto'),path=require('node:path');
+const root=process.cwd(),out='docs/system-qa/evidence/search-follow-restore/live-merge';
+console.log('LOCAL DEMO EMULATOR ONLY; no deploy; FIRESTORE_EMULATOR_HOST='+process.env.FIRESTORE_EMULATOR_HOST+' VIFARM_FOLLOW_RULES='+process.env.VIFARM_FOLLOW_RULES);
+for(const f of ['firestore.live.rules','firestore.published.rules','firestore.production-candidate.rules'])console.log(path.resolve(f)+' SHA256='+crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'));
+for(const mode of ['follow','search','auth']){
+ console.log('REPLAY existing '+mode+' contracts on complete candidate (backup phase explicit in Follow suite)');
+ const r=cp.spawnSync(process.execPath,['.dart_tool/live-merge-replay.cjs',mode],{stdio:'inherit',env:process.env});
+ if(r.status!==0)process.exit(r.status||1);
+}
+const r=cp.spawnSync(process.execPath,['test/firestore/live_follow_rules_gate_test.cjs'],{stdio:'inherit',env:process.env});
+process.exit(r.status||0);

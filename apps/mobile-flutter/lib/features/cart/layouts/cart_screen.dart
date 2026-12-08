@@ -1,337 +1,408 @@
+import 'package:toptop_flutter/core/router/auth_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-
-import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/safe_image.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../models/cart_model.dart';
 import '../providers/cart_provider.dart';
 
-/// Màn hình Giỏ Hàng Nông Nghiệp
+String cartMoney(int price) =>
+    '${price.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => '.')}đ';
+String cartQuantity(double value) => value == value.roundToDouble()
+    ? value.toInt().toString()
+    : value.toString();
+
 class CartScreen extends ConsumerWidget {
   const CartScreen({super.key});
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final currentUser = ref.watch(currentUserProvider);
-    final cartItems = ref.watch(cartProvider);
-    final cartGroups = ref.watch(cartGroupsProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    if (currentUser == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Giỏ hàng')),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.shopping_cart_outlined, size: 64, color: AppColors.primary),
-              const SizedBox(height: 16),
-              const Text('Vui lòng đăng nhập để xem giỏ hàng!'),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: () => context.go('/auth'),
-                child: const Text('Đăng nhập'),
+    final user = ref.watch(currentUserProvider);
+    final items = ref.watch(cartProvider);
+    final groups = ref.watch(cartGroupsProvider);
+    final status =
+        ref.watch(cartStatusProvider).valueOrNull ??
+        const CartStatus(loading: true);
+    final selected = items
+        .where((item) => item.isSelected && item.canCheckout)
+        .toList();
+    final total = selected.fold<int>(0, (sum, item) => sum + item.totalPrice);
+    Future<void> change(Future<void> Function() action) async {
+      try {
+        await action();
+      } catch (error) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                error is StateError
+                    ? error.message.toString()
+                    : 'Chưa lưu được thay đổi. Vui lòng thử lại.',
               ),
-            ],
-          ),
-        ),
-      );
+            ),
+          );
+        }
+      }
     }
 
-    if (cartItems.isEmpty) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Giỏ hàng nông sản')),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.remove_shopping_cart_outlined,
-                size: 72,
-                color: isDark ? AppColors.darkTextHint : AppColors.lightTextHint,
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Giỏ hàng của bạn đang trống!',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: () => context.go('/home'),
-                child: const Text('Khám phá sản phẩm'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    // Grand total calculation for selected fixed_price items
-    final grandTotal = cartGroups.fold<int>(
-      0,
-      (sum, group) => sum + group.selectedFixedPriceTotal,
-    );
-
-    final selectedItemsCount = cartItems.where((i) => i.isSelected && i.saleType == 'fixed_price').length;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Giỏ hàng (${cartItems.length})'),
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.all(12),
-              itemCount: cartGroups.length,
-              itemBuilder: (context, groupIndex) {
-                final group = cartGroups[groupIndex];
-                return _CartGroupCard(group: group);
-              },
-            ),
-          ),
-
-          // Bottom Bar (Checkout Total)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-              boxShadow: const [
-                BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, -2)),
-              ],
-            ),
-            child: Row(
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Tổng thanh toán (Giá cố định):', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                    const SizedBox(height: 2),
-                    Text(
-                      _formatVND(grandTotal),
-                      style: const TextStyle(
-                        color: AppColors.primary,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                const Spacer(),
-
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                  ),
-                  onPressed: selectedItemsCount > 0
-                      ? () {
-                          context.push('/checkout');
-                        }
-                      : null,
-                  child: Text(
-                    'Đặt Hàng ($selectedItemsCount)',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _formatVND(int price) {
-    if (price <= 0) return '0đ';
-    return '${price.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => '.')}đ';
-  }
-}
-
-class _CartGroupCard extends ConsumerWidget {
-  final CartGroupModel group;
-
-  const _CartGroupCard({required this.group});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+    Widget retry(String message) => Center(
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(24),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Seller Header with Checkbox
-            Row(
-              children: [
-                Checkbox(
-                  value: group.isAllSelected,
-                  activeColor: AppColors.primary,
-                  onChanged: (val) {
-                    if (val != null) {
-                      ref.read(cartProvider.notifier).toggleGroupSelection(group.sellerId, val);
-                    }
-                  },
-                ),
-                const Icon(Icons.store, size: 18, color: AppColors.primary),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    group.sellerName,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                ),
-              ],
-            ),
-            const Divider(),
-
-            // Items List
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: group.items.length,
-              separatorBuilder: (context, index) => const Divider(height: 12),
-              itemBuilder: (context, index) {
-                final item = group.items[index];
-                return _CartItemTile(item: item);
-              },
+            Text(message),
+            TextButton(
+              onPressed: () => ref.read(cartProvider.notifier).reload(),
+              child: const Text('Thử lại'),
             ),
           ],
         ),
       ),
     );
-  }
-}
-
-class _CartItemTile extends ConsumerWidget {
-  final CartItemModel item;
-
-  const _CartItemTile({required this.item});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isFixed = item.saleType == 'fixed_price';
-
-    return Row(
-      children: [
-        Checkbox(
-          value: item.isSelected,
-          activeColor: AppColors.primary,
-          onChanged: (val) {
-            ref.read(cartProvider.notifier).toggleItemSelection(item.cartItemId);
-          },
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Giỏ hàng (${items.length})'),
+        leading: BackButton(
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go('/marketplace'),
         ),
-
-        // Thumbnail
-        Container(
-          width: 60,
-          height: 60,
-          decoration: BoxDecoration(
-            color: AppColors.primary.withAlpha(20),
-            borderRadius: BorderRadius.circular(6),
+        actions: [
+          IconButton(
+            tooltip: 'Tải lại giỏ hàng',
+            icon: const Icon(Icons.refresh),
+            onPressed: status.loading || status.saving
+                ? null
+                : () => ref.read(cartProvider.notifier).reload(),
           ),
-          child: item.productImage.isNotEmpty
-              ? Image.network(
-                  item.productImage,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) =>
-                      const Icon(Icons.image, color: Colors.grey),
-                )
-              : const Icon(Icons.grass, color: AppColors.primary),
-        ),
-        const SizedBox(width: 10),
-
-        // Details
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                item.productName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-              ),
-              if (item.variantName != null && item.variantName!.isNotEmpty)
-                Text(
-                  'Quy cách: ${item.variantName}',
-                  style: const TextStyle(fontSize: 11, color: Colors.grey),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: user == null
+            ? Center(
+                child: TextButton(
+                  onPressed: () => requestAuthentication(context),
+                  child: const Text('Đăng nhập để xem giỏ hàng'),
                 ),
-              const SizedBox(height: 4),
-
-              Row(
+              )
+            : Column(
                 children: [
-                  Text(
-                    isFixed ? _formatVND(item.unitPrice) : 'Báo giá tham khảo: ${_formatVND(item.unitPrice)}',
-                    style: TextStyle(
-                      color: isFixed ? AppColors.primary : AppColors.accentBrown,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                  Text(' / ${item.unit}', style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                ],
-              ),
-              const SizedBox(height: 6),
-
-              // Quantity Controls
-              Row(
-                children: [
-                  Container(
-                    height: 30,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey.shade400),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          iconSize: 14,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-                          icon: const Icon(Icons.remove),
-                          onPressed: () {
-                            ref.read(cartProvider.notifier).updateQuantity(item.cartItemId, item.quantity - 1.0);
-                          },
-                        ),
-                        Text(
-                          item.quantity.toInt().toString(),
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                        ),
-                        IconButton(
-                          iconSize: 14,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-                          icon: const Icon(Icons.add),
-                          onPressed: () {
-                            ref.read(cartProvider.notifier).updateQuantity(item.cartItemId, item.quantity + 1.0);
-                          },
+                  if (status.loading || status.saving)
+                    const LinearProgressIndicator(),
+                  if (status.error != null && items.isNotEmpty)
+                    MaterialBanner(
+                      content: Text(status.error!),
+                      actions: [
+                        TextButton(
+                          onPressed: () =>
+                              ref.read(cartProvider.notifier).reload(),
+                          child: const Text('Thử lại'),
                         ),
                       ],
                     ),
+                  Expanded(
+                    child: items.isEmpty
+                        ? status.loading
+                              ? const Center(child: CircularProgressIndicator())
+                              : status.error != null
+                              ? retry(status.error!)
+                              : Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.shopping_cart_outlined,
+                                        size: 64,
+                                      ),
+                                      const SizedBox(height: 16),
+                                      const Text(
+                                        'Giỏ hàng của bạn đang trống!',
+                                      ),
+                                      TextButton(
+                                        onPressed: () => context.canPop()
+                                            ? context.pop()
+                                            : context.go('/marketplace'),
+                                        child: const Text('Khám phá sản phẩm'),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(12),
+                            itemCount: groups.length,
+                            itemBuilder: (context, index) {
+                              final group = groups[index];
+                              return Card(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Column(
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Checkbox(
+                                            value:
+                                                group.items.any(
+                                                  (item) => item.canCheckout,
+                                                ) &&
+                                                group.items
+                                                    .where(
+                                                      (item) =>
+                                                          item.canCheckout,
+                                                    )
+                                                    .every(
+                                                      (item) => item.isSelected,
+                                                    ),
+                                            onChanged:
+                                                status.saving || status.loading
+                                                ? null
+                                                : (value) => change(
+                                                    () => ref
+                                                        .read(
+                                                          cartProvider.notifier,
+                                                        )
+                                                        .toggleGroupSelection(
+                                                          group.sellerId,
+                                                          value == true,
+                                                        ),
+                                                  ),
+                                          ),
+                                          const Icon(
+                                            Icons.storefront,
+                                            size: 20,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              group.sellerName,
+                                              style: Theme.of(
+                                                context,
+                                              ).textTheme.titleSmall,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const Divider(),
+                                      for (final item in group.items)
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              Row(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Checkbox(
+                                                    value:
+                                                        item.isSelected &&
+                                                        item.canCheckout,
+                                                    onChanged:
+                                                        status.saving ||
+                                                            !item.canCheckout
+                                                        ? null
+                                                        : (_) => change(
+                                                            () => ref
+                                                                .read(
+                                                                  cartProvider
+                                                                      .notifier,
+                                                                )
+                                                                .toggleItemSelection(
+                                                                  item.cartItemId,
+                                                                ),
+                                                          ),
+                                                  ),
+                                                  SafeImage(
+                                                    imageUrl: item.productImage,
+                                                    width: 60,
+                                                    height: 70,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          8,
+                                                        ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          item
+                                                                  .productName
+                                                                  .isEmpty
+                                                              ? 'Sản phẩm không hợp lệ'
+                                                              : item.productName,
+                                                          maxLines: 2,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                        ),
+                                                        if (item
+                                                                .variantName
+                                                                ?.isNotEmpty ==
+                                                            true)
+                                                          Text(
+                                                            'Quy cách: ${item.variantName}',
+                                                          ),
+                                                        Text(
+                                                          '${cartMoney(item.unitPrice)} / ${item.unit}',
+                                                        ),
+                                                        if (item.issue != null)
+                                                          Text(
+                                                            item.issue!,
+                                                            style: TextStyle(
+                                                              color: Theme.of(
+                                                                context,
+                                                              ).colorScheme.error,
+                                                            ),
+                                                          ),
+                                                        if (!item.isValidated &&
+                                                            item.issue == null)
+                                                          const Text(
+                                                            'Đang kiểm tra sản phẩm…',
+                                                          ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              Row(
+                                                children: [
+                                                  const SizedBox(width: 44),
+                                                  IconButton(
+                                                    tooltip: 'Giảm số lượng',
+                                                    icon: const Icon(
+                                                      Icons.remove,
+                                                    ),
+                                                    onPressed:
+                                                        status.saving ||
+                                                            item.stock ==
+                                                                null ||
+                                                            item.quantity <=
+                                                                item.minQuantity
+                                                        ? null
+                                                        : () => change(
+                                                            () => ref
+                                                                .read(
+                                                                  cartProvider
+                                                                      .notifier,
+                                                                )
+                                                                .adjustQuantity(
+                                                                  item.cartItemId,
+                                                                  -item
+                                                                      .quantityStep,
+                                                                ),
+                                                          ),
+                                                  ),
+                                                  Expanded(
+                                                    child: Text(
+                                                      '${cartQuantity(item.quantity)} ${item.unit}',
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      textAlign:
+                                                          TextAlign.center,
+                                                    ),
+                                                  ),
+                                                  IconButton(
+                                                    tooltip: 'Tăng số lượng',
+                                                    icon: const Icon(Icons.add),
+                                                    onPressed:
+                                                        status.saving ||
+                                                            item.stock ==
+                                                                null ||
+                                                            item.quantity +
+                                                                    item.quantityStep >
+                                                                item.stock!
+                                                        ? null
+                                                        : () => change(
+                                                            () => ref
+                                                                .read(
+                                                                  cartProvider
+                                                                      .notifier,
+                                                                )
+                                                                .adjustQuantity(
+                                                                  item.cartItemId,
+                                                                  item.quantityStep,
+                                                                ),
+                                                          ),
+                                                  ),
+                                                  IconButton(
+                                                    tooltip: 'Xóa sản phẩm',
+                                                    icon: Icon(
+                                                      Icons.delete_outline,
+                                                      color: Theme.of(
+                                                        context,
+                                                      ).colorScheme.error,
+                                                    ),
+                                                    onPressed: status.saving
+                                                        ? null
+                                                        : () => change(
+                                                            () => ref
+                                                                .read(
+                                                                  cartProvider
+                                                                      .notifier,
+                                                                )
+                                                                .removeItem(
+                                                                  item.cartItemId,
+                                                                ),
+                                                          ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
                   ),
-                  const Spacer(),
-
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
-                    onPressed: () {
-                      ref.read(cartProvider.notifier).removeItem(item.cartItemId);
-                    },
-                  ),
+                  if (items.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      color: Theme.of(context).colorScheme.surface,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text('Tổng tiền hàng'),
+                                Text(
+                                  cartMoney(total),
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                              ),
+                              onPressed:
+                                  selected.isEmpty ||
+                                      status.loading ||
+                                      status.saving
+                                  ? null
+                                  : () => context.push('/checkout'),
+                              child: Text('Đặt hàng (${selected.length})'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
-  }
-
-  String _formatVND(int price) {
-    if (price <= 0) return 'Liên hệ';
-    return '${price.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => '.')}đ';
   }
 }

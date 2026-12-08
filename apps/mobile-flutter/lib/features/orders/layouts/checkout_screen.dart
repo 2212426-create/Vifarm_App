@@ -1,238 +1,378 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-
-import '../../../core/theme/app_colors.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../cart/layouts/cart_screen.dart' show cartMoney, cartQuantity;
+import '../../cart/models/cart_model.dart' show CartGroupModel;
 import '../../cart/providers/cart_provider.dart';
+import '../../delivery/models/delivery_address_model.dart';
+import '../../delivery/repositories/delivery_repository.dart';
+import '../../delivery/models/shipping_configuration.dart';
 import '../repositories/order_repository.dart';
 
-/// Màn hình Xác Nhận Đặt Hàng (Checkout)
 class CheckoutScreen extends ConsumerStatefulWidget {
   const CheckoutScreen({super.key});
-
   @override
   ConsumerState<CheckoutScreen> createState() => _CheckoutScreenState();
 }
 
 class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
-  final _phoneController = TextEditingController();
-  final _addressController = TextEditingController();
-
-  String _paymentMethod = 'cod';
-  bool _isPlacingOrder = false;
+  String? addressId;
+  final methods = <String, String>{};
+  final notes = TextEditingController();
+  bool submitting = false;
 
   @override
   void dispose() {
-    _phoneController.dispose();
-    _addressController.dispose();
+    notes.dispose();
     super.dispose();
   }
 
-  Future<void> _placeOrder() async {
-    final currentUser = ref.read(currentUserProvider);
-    if (currentUser == null) return;
+  Future<void> _placeOrder({
+    required String uid,
+    required DeliveryAddressModel? address,
+    required List<CartGroupModel> groups,
+    required bool feesKnown,
+  }) async {
+    if (submitting) return;
 
-    if (_phoneController.text.trim().isEmpty || _addressController.text.trim().isEmpty) {
+    final pickupOnly = groups.isNotEmpty &&
+        groups.every((g) => methods[g.sellerId] == 'farm_pickup');
+
+    if (address == null && !pickupOnly) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vui lòng điền đẩy đủ SĐT và Địa chỉ nhận hàng!')),
+        const SnackBar(content: Text('Vui lòng chọn địa chỉ nhận hàng.')),
       );
       return;
     }
 
-    final cartGroups = ref.read(cartGroupsProvider);
-    final userProfile = ref.read(currentUserProfileProvider).valueOrNull;
-    final buyerName = userProfile?.username ?? currentUser.email?.split('@')[0] ?? '';
+    if (groups.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chưa có sản phẩm hợp lệ trong giỏ.')),
+      );
+      return;
+    }
 
-    setState(() => _isPlacingOrder = true);
+    for (final g in groups) {
+      final method = methods[g.sellerId];
+      if (method == null || method.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Vui lòng chọn phương thức giao hàng cho cửa hàng "${g.sellerName}".',
+            ),
+          ),
+        );
+        return;
+      }
+    }
+
+    if (!feesKnown) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Phí vận chuyển chưa được xác định hoàn toàn. Vui lòng kiểm tra lại.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() => submitting = true);
 
     try {
-      final createdOrderIds = await ref.read(orderRepositoryProvider).createOrdersFromCart(
-            buyerId: currentUser.uid,
+      final profile = ref.read(currentUserProfileProvider).valueOrNull;
+      final buyerName = profile?.fullname.isNotEmpty == true
+          ? profile!.fullname
+          : (profile?.username.isNotEmpty == true
+              ? profile!.username
+              : 'Người mua ViFarm');
+
+      final contactPhone = address?.phone.isNotEmpty == true
+          ? address!.phone
+          : '0900000000';
+      final deliveryAddress = address?.fullAddress.isNotEmpty == true
+          ? address!.fullAddress
+          : 'Nhận trực tiếp tại cửa hàng';
+      final deliveryAddressSnapshot = address?.toMap() ?? {
+        'recipientName': buyerName,
+        'phone': contactPhone,
+        'province': '',
+        'ward': '',
+        'detailAddress': 'Nhận trực tiếp tại cửa hàng',
+        'fullAddress': 'Nhận trực tiếp tại cửa hàng',
+      };
+
+      final orderIds = await ref
+          .read(orderRepositoryProvider)
+          .createOrdersFromCart(
+            buyerId: uid,
             buyerName: buyerName,
-            contactPhone: _phoneController.text.trim(),
-            deliveryAddress: _addressController.text.trim(),
-            cartGroups: cartGroups,
+            contactPhone: contactPhone,
+            deliveryAddress: deliveryAddress,
+            deliveryAddressSnapshot: deliveryAddressSnapshot,
+            cartGroups: groups,
+            selectedShippingMethods: methods,
+            buyerNote: notes.text.trim(),
           );
 
-      for (var group in cartGroups) {
-        await ref.read(cartProvider.notifier).clearSelectedItems(group.sellerId);
-      }
-
       if (mounted) {
+        ref.invalidate(cartProvider);
+        ref.invalidate(userOrdersStreamProvider(uid));
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Đặt thành công ${createdOrderIds.length} đơn hàng!')),
+          SnackBar(
+            content: Text(
+              'Đặt hàng thành công! Đã tạo ${orderIds.length} đơn hàng.',
+            ),
+          ),
         );
-        context.pushReplacement('/orders');
+        context.go('/orders');
       }
-    } catch (e) {
+    } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Lỗi khi đặt hàng: $e')),
+          SnackBar(
+            content: Text(
+              'Không thể đặt hàng: ${error is StateError ? error.message : error.toString()}',
+            ),
+          ),
         );
       }
     } finally {
-      if (mounted) setState(() => _isPlacingOrder = false);
+      if (mounted) setState(() => submitting = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final cartGroups = ref.watch(cartGroupsProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final user = ref.watch(currentUserProvider);
+    final addresses = user == null
+        ? const AsyncValue<List<DeliveryAddressModel>>.data([])
+        : ref.watch(userAddressesStreamProvider(user.uid));
+    final list = addresses.valueOrNull ?? <DeliveryAddressModel>[];
+    DeliveryAddressModel? address;
+    for (final a in list) {
+      if (a.id == addressId) address = a;
+    }
+    if (addressId == null && list.isNotEmpty) address = list.first;
 
-    final grandTotal = cartGroups.fold<int>(0, (sum, g) => sum + g.selectedFixedPriceTotal);
+    final selected = ref
+        .watch(cartProvider)
+        .where((i) => i.isSelected && i.canCheckout)
+        .toList();
+    final groups = groupCartItems(selected);
+    final itemTotal = selected.fold<int>(0, (s, i) => s + i.totalPrice);
+    final configurations = <String, AsyncValue<ShippingConfiguration?>>{
+      for (final g in groups)
+        g.sellerId: ref.watch(sellerShippingProvider(g.sellerId)),
+    };
+    int shippingTotal = 0;
+    bool feesKnown = groups.isNotEmpty;
+    for (final g in groups) {
+      final config = configurations[g.sellerId]?.valueOrNull;
+      final available = config == null
+          ? []
+          : config.available(address?.province);
+      final chosen = available
+          .where((m) => m.id == methods[g.sellerId])
+          .toList();
+      if (chosen.length != 1) {
+        feesKnown = false;
+      } else {
+        shippingTotal += chosen.single.baseFee as int;
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Thanh Toán Đơn Hàng'),
+        title: const Text('Xác nhận đặt hàng'),
+        leading: BackButton(
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go('/cart'),
+        ),
       ),
-      body: Column(
+      body: ListView(
+        padding: const EdgeInsets.all(16),
         children: [
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Thông tin giao nhận', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.primary)),
-                  const SizedBox(height: 12),
-
-                  TextField(
-                    controller: _phoneController,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: 'Số điện thoại nhận hàng *',
-                      prefixIcon: Icon(Icons.phone),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  TextField(
-                    controller: _addressController,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'Địa chỉ nhận hàng chi tiết *',
-                      hintText: 'VD: Thôn 3, Xã Đức Trọng, Tỉnh Lâm Đồng',
-                      prefixIcon: Icon(Icons.location_on),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  const Text('Hình thức thanh toán', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.primary)),
-                  const SizedBox(height: 8),
-
-                  RadioListTile<String>(
-                    title: const Text('Thanh toán khi nhận hàng (COD)'),
-                    subtitle: const Text('Trả tiền mặt khi shiper giao hàng'),
-                    value: 'cod',
-                    groupValue: _paymentMethod,
-                    onChanged: (val) => setState(() => _paymentMethod = val!),
-                  ),
-                  RadioListTile<String>(
-                    title: const Text('Thanh toán khi đến lấy tại vườn'),
-                    subtitle: const Text('Trả trực tiếp cho nhà vườn khi đến lấy'),
-                    value: 'pickup_pay',
-                    groupValue: _paymentMethod,
-                    onChanged: (val) => setState(() => _paymentMethod = val!),
-                  ),
-                  const SizedBox(height: 20),
-
-                  const Text('Danh sách sản phẩm chốt mua', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.primary)),
-                  const SizedBox(height: 12),
-
-                  ...cartGroups.map((group) {
-                    final selectedItems = group.items.where((i) => i.isSelected && i.saleType == 'fixed_price').toList();
-                    if (selectedItems.isEmpty) return const SizedBox.shrink();
-
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.store, size: 16, color: AppColors.primary),
-                                const SizedBox(width: 6),
-                                Text(group.sellerName, style: const TextStyle(fontWeight: FontWeight.bold)),
-                              ],
-                            ),
-                            const Divider(),
-                            ...selectedItems.map((item) {
-                              return Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 4),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        '${item.productName} ${item.variantName != null ? "(${item.variantName})" : ""} x${item.quantity.toInt()} ${item.unit}',
-                                        style: const TextStyle(fontSize: 13),
-                                      ),
-                                    ),
-                                    Text(
-                                      _formatVND(item.totalPrice),
-                                      style: const TextStyle(fontWeight: FontWeight.bold),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }),
-                          ],
-                        ),
-                      ),
-                    );
-                  }),
-                ],
-              ),
-            ),
+          Text(
+            'Địa chỉ nhận hàng',
+            style: Theme.of(context).textTheme.titleMedium,
           ),
-
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-              boxShadow: const [
-                BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, -2)),
+          addresses.when(
+            loading: () => const LinearProgressIndicator(),
+            error: (_, _) => Column(
+              children: [
+                const Text(
+                  'Không tải được địa chỉ. Kiểm tra kết nối hoặc quyền truy cập.',
+                ),
+                TextButton(
+                  onPressed: user == null
+                      ? null
+                      : () => ref.invalidate(
+                          userAddressesStreamProvider(user.uid),
+                        ),
+                  child: const Text('Thử lại'),
+                ),
               ],
             ),
-            child: Row(
-              children: [
-                Column(
+            data: (_) => address == null
+                ? const Text(
+                    'Chưa chọn địa chỉ. Giao tận nơi yêu cầu địa chỉ hợp lệ.',
+                  )
+                : ListTile(
+                    title: Text('${address.recipientName} • ${address.phone}'),
+                    subtitle: Text(address.fullAddress),
+                  ),
+          ),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.location_on_outlined),
+            label: const Text('Thêm / thay đổi địa chỉ'),
+            onPressed: () async {
+              final chosen = await context.push<DeliveryAddressModel>(
+                '/addresses?select=true',
+              );
+              if (chosen != null && mounted) {
+                setState(() {
+                  addressId = chosen.id;
+                  methods.clear();
+                });
+              }
+            },
+          ),
+          if (groups.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text('Chưa có sản phẩm giá niêm yết hợp lệ được chọn.'),
+            ),
+          for (final g in groups)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('Tổng tiền hàng:', style: TextStyle(fontSize: 12, color: Colors.grey)),
                     Text(
-                      _formatVND(grandTotal),
-                      style: const TextStyle(color: AppColors.primary, fontSize: 18, fontWeight: FontWeight.bold),
+                      g.sellerName,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    for (final i in g.items)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(i.productName),
+                        subtitle: Text(
+                          '${i.variantName ?? ''} × ${cartQuantity(i.quantity)} ${i.unit}',
+                        ),
+                        trailing: Text(cartMoney(i.totalPrice)),
+                      ),
+                    configurations[g.sellerId]!.when(
+                      loading: () => const LinearProgressIndicator(),
+                      error: (_, _) => Column(
+                        children: [
+                          const Text(
+                            'Không tải được cấu hình giao hàng của cửa hàng.',
+                          ),
+                          TextButton(
+                            onPressed: () => ref.invalidate(
+                              sellerShippingProvider(g.sellerId),
+                            ),
+                            child: const Text('Thử lại'),
+                          ),
+                        ],
+                      ),
+                      data: (config) {
+                        if (config == null || config.methods.isEmpty) {
+                          return const Text(
+                            'Cửa hàng chưa cấu hình phương thức giao hàng. Chưa thể xác nhận đơn.',
+                          );
+                        }
+                        final available = config.available(address?.province);
+                        if (available.isEmpty) {
+                          return const Text(
+                            'Chưa có phương thức phục vụ địa chỉ đã chọn. Hãy đổi địa chỉ hoặc liên hệ người bán.',
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Vận chuyển nội bộ / người bán cung cấp',
+                            ),
+                            DropdownButtonFormField<String>(
+                              value:
+                                  available.any(
+                                    (m) => m.id == methods[g.sellerId],
+                                  )
+                                  ? methods[g.sellerId]
+                                  : null,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Chọn phương thức giao hàng',
+                              ),
+                              items: available
+                                  .map(
+                                    (m) => DropdownMenuItem(
+                                      value: m.id,
+                                      child: Text(
+                                        '${m.name} • ${cartMoney(m.baseFee)}',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) =>
+                                  setState(() => methods[g.sellerId] = v!),
+                            ),
+                            if (methods[g.sellerId] == 'farm_pickup')
+                              Text('Nhận tại: ${config.pickupAddress}'),
+                            if (config.preparationTime.isNotEmpty)
+                              Text('Chuẩn bị: ${config.preparationTime}'),
+                            if (config.conditions.isNotEmpty)
+                              Text('Điều kiện: ${config.conditions}'),
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ),
-                const Spacer(),
-
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-                  ),
-                  onPressed: _isPlacingOrder ? null : _placeOrder,
-                  child: _isPlacingOrder
-                      ? const CircularProgressIndicator(color: Colors.white)
-                      : const Text('Xác Nhận Đặt Hàng', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                ),
-              ],
+              ),
+            ),
+          TextField(
+            controller: notes,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Ghi chú cho người bán',
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Thanh toán khi nhận hàng (COD); nhận tại cửa hàng: thanh toán khi nhận.',
+          ),
+          Text('Tiền hàng: ${cartMoney(itemTotal)}'),
+          Text(
+            'Tổng phí vận chuyển: ${feesKnown ? cartMoney(shippingTotal) : 'Chưa xác định — hãy chọn phương thức cho từng cửa hàng'}',
+          ),
+          Text(
+            'Tổng thanh toán: ${feesKnown ? cartMoney(itemTotal + shippingTotal) : 'Chưa xác định'}',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton(
+            onPressed: (submitting || user == null || !feesKnown || groups.isEmpty)
+                ? null
+                : () => _placeOrder(
+                      uid: user.uid,
+                      address: address,
+                      groups: groups,
+                      feesKnown: feesKnown,
+                    ),
+            child: Text(
+              submitting
+                  ? 'Đang xử lý đơn hàng…'
+                  : 'Đặt hàng (${cartMoney(itemTotal + shippingTotal)})',
             ),
           ),
         ],
       ),
     );
-  }
-
-  String _formatVND(int price) {
-    if (price <= 0) return '0đ';
-    return '${price.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => '.')}đ';
   }
 }

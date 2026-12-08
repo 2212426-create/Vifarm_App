@@ -1,0 +1,116 @@
+[
+  {
+    "file": "E01-following.png",
+    "original_sha256": "d317d97542e16e1356e9b08a8113beae154417ae76200cbad7898a4c615e3187",
+    "redacted_sha256": "d66931996d7d774e8ef28599e0403c6c7ba9f1ecf3a6a05eeee23a13584e7ad1",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "E02-followers.png",
+    "original_sha256": "fd41c7d50a8bfe4b959f1f4e0064fa365153f827772381754bbf64f31b332449",
+    "redacted_sha256": "cc9e51d7db6f8f75a23154eda2f683f4472ee859b0a70dc8a6f4aba659dbd531",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "E03-follow-feed.png",
+    "original_sha256": "b00d502ee6db042d500f8cabfd765365aee74fd764c0137069bd3a12e4475ccd",
+    "redacted_sha256": "476fa8655dfaca4651c9dd7dcda97a1e3b04628fe3b1e8064a1be1778aa5af39",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "E04-profile-entry.png",
+    "original_sha256": "5f9c4678de650d1c27b973dbffa8495796f29f7cb1297ff36e7ae88b79fa6b51",
+    "redacted_sha256": "6e534ca04f272e9e36246ede63ff9aa76bb41c050560f1946a4316fdc7cc612e",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "E05-addresses.png",
+    "original_sha256": "0ed6adbe930b6149bba413e4f804d251f4b1ef1137b4d015073b355478397764",
+    "redacted_sha256": "75f3cee6912841bd64d7140526b9648d25f1b94c6553d6d12caa3c3fbf3f4e7f",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "E06-address-form.png",
+    "original_sha256": "c9dca7ccfe54dec1f8f0f9169827bc667e87fad74b06a8039c6db49e5512b925",
+    "redacted_sha256": "b18dcef1ac3eddda63a2ff6d8f5191389b725f1ffa593718b4d7aca99f549b71",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "E07-checkout.png",
+    "original_sha256": "a3a38c8e8c07b1ef628ef67b4b02448dc949341de9aec386dbfa8866efcb686c",
+    "redacted_sha256": "e424a8c7e384519dccb15913c13d631274325da86ebf8e6e40719208cb5e4cff",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "E10-buyer-orders.png",
+    "original_sha256": "a74d04baa1993ea8c6e5e0d92b8c446a7c6a25c1d49ae9926fa2b70cd337f207",
+    "redacted_sha256": "75ffb9bc62f717621e77b1f5298c06ebe5115f14f3452af56382d94827e1afa7",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "E12-seller-shipping.png",
+    "original_sha256": "6d2250f78e299fc928db38ca89d0f78535407189fd580d4082c67e6d2fa94dbb",
+    "redacted_sha256": "681e2fffeb4281559e81890524f54c99de1a5c0df7432732e8e0c8ba1e8f0e36",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "E13-seller-orders.png",
+    "original_sha256": "c178b87c5e0b560f4f8c21caa2c11fb03cfafd96685dadb2e862f4f6e72b82af",
+    "redacted_sha256": "2c118a29cffd2acd562a8e35b98315a1d32805b8b1eb53925ddb6626a2818f58",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "following-before.png",
+    "original_sha256": "50f9617a01fca76ab0663af598fd3daba0a6f07db6eefff17569c997035d26ff",
+    "redacted_sha256": "8bf83ad66af78a4be375e26e2ea7eb2cd841fd6a1e65d4314a7cc836c33afe12",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "home-regression.png",
+    "original_sha256": "c27b21cac7291e4d0e87a239bbb811a50c9ca6885b1b20d03bf52efa3e038dcc",
+    "redacted_sha256": "476fa8655dfaca4651c9dd7dcda97a1e3b04628fe3b1e8064a1be1778aa5af39",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "profile-after.png",
+    "original_sha256": "9b61d2663554f97724d44096873c3e947b749bd082f5793d4e96ee3faad6d4d8",
+    "redacted_sha256": "6e534ca04f272e9e36246ede63ff9aa76bb41c050560f1946a4316fdc7cc612e",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "profile-before.png",
+    "original_sha256": "44fd8112ed0f5a0c6307000b5fe9ebc8edb311444f484d5ae89b514fd0706ab8",
+    "redacted_sha256": "8f1c68b2410eabdeb755240833bce92aabf83460cbb0a7063cb5e610c42bd4f1",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "reg-back-gesture.png",
+    "original_sha256": "9fa8a93a57f8ee639aa33c6a347745d2f48a5c4139304d8f7d95786a564f8109",
+    "redacted_sha256": "720bf0e89de08d3ff6dafc23a85f445f3ca6ffe0bc3a0ddcfb0968001d5a65dc",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "reg-for-you-later.png",
+    "original_sha256": "82ac4a935b20c690ce6ac925c2be54c2645444c55e9c602b9aef7675c0e65512",
+    "redacted_sha256": "677cb04e65badfeae57686ee1df649fa0e5577523a8865bb763a5658e9d946df",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "reg-for-you.png",
+    "original_sha256": "9962609cd87f0e1c7b0e388b5e536a20119376e14c49aeddb2cd5c1269dd1d4a",
+    "redacted_sha256": "2c291aee9aa8e9107e2c669ca5f71a12f4847cb90c81120a92631450ca5079a4",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "reg-lam-dong.png",
+    "original_sha256": "e2b65a34f41cc620c2d5f044926204a61efba861da94fe6166f55c2bf2109cd7",
+    "redacted_sha256": "58de28c892bab0dc9d1a92a10b53b5f0c3fa04e228a31d83a2991eb910087598",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  },
+  {
+    "file": "seller-overview.png",
+    "original_sha256": "7c246fb7cd50ee504e11aa1094077c06a6a05988e62bea77470e661be557528d",
+    "redacted_sha256": "f1ab4bf1d4d952d319592ec423bd283fa47ebba3a4f327d276cde019fd70daa3",
+    "edits": "personal-data redaction only; actual Android screenshot"
+  }
+]

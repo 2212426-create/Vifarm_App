@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../models/journal_model.dart';
@@ -7,26 +8,48 @@ final journalRepositoryProvider = Provider<JournalRepository>((ref) {
   return JournalRepository(firestore: ref.watch(firestoreProvider));
 });
 
-final userJournalsStreamProvider = StreamProvider.family<List<JournalModel>, String>((ref, userId) {
-  return ref.watch(journalRepositoryProvider).watchUserJournals(userId);
-});
+final userJournalsStreamProvider =
+    StreamProvider.family<List<JournalModel>, String>((ref, userId) {
+      return ref.watch(journalRepositoryProvider).watchUserJournals(userId);
+    });
 
 final publicJournalsStreamProvider = StreamProvider<List<JournalModel>>((ref) {
   return ref.watch(journalRepositoryProvider).watchPublicJournals();
 });
 
-final journalDetailStreamProvider = StreamProvider.family<JournalModel?, String>((ref, journalId) {
-  return ref.watch(journalRepositoryProvider).watchJournalDetail(journalId);
-});
+final journalDetailStreamProvider =
+    StreamProvider.family<JournalModel?, String>((ref, journalId) {
+      return ref.watch(journalRepositoryProvider).watchJournalDetail(journalId);
+    });
 
-final journalEntriesStreamProvider = StreamProvider.family<List<JournalEntryModel>, String>((ref, journalId) {
-  return ref.watch(journalRepositoryProvider).watchJournalEntries(journalId);
-});
+final journalEntriesStreamProvider =
+    StreamProvider.family<List<JournalEntryModel>, String>((ref, journalId) {
+      return ref
+          .watch(journalRepositoryProvider)
+          .watchJournalEntries(journalId);
+    });
 
 class JournalRepository {
   final FirebaseFirestore _firestore;
+  final String? Function() _currentUid;
 
-  JournalRepository({required this._firestore});
+  JournalRepository({required this._firestore, String? Function()? currentUid})
+    : _currentUid =
+          currentUid ?? (() => FirebaseAuth.instance.currentUser?.uid);
+
+  Future<void> _requireOwner(String journalId) async {
+    final uid = _currentUid();
+    if (uid == null || journalId.isEmpty) {
+      throw StateError('Vui lòng đăng nhập.');
+    }
+    final doc = await _firestore
+        .collection('journals')
+        .doc(journalId)
+        .get(const GetOptions(source: Source.server));
+    if (!doc.exists || doc.data()?['ownerId'] != uid) {
+      throw StateError('Không có quyền thay đổi nhật ký này.');
+    }
+  }
 
   /// Stream danh sách nhật ký của người dùng
   Stream<List<JournalModel>> watchUserJournals(String userId) {
@@ -36,12 +59,12 @@ class JournalRepository {
         .where('ownerId', isEqualTo: userId)
         .snapshots()
         .map((snapshot) {
-      final list = snapshot.docs
-          .map((doc) => JournalModel.fromMap(doc.data(), doc.id))
-          .toList();
-      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      return list;
-    });
+          final list = snapshot.docs
+              .map((doc) => JournalModel.fromMap(doc.data(), doc.id))
+              .toList();
+          list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          return list;
+        });
   }
 
   /// Stream nhật ký công khai
@@ -51,18 +74,20 @@ class JournalRepository {
         .where('privacy', isEqualTo: 'public')
         .snapshots()
         .map((snapshot) {
-      final list = snapshot.docs
-          .map((doc) => JournalModel.fromMap(doc.data(), doc.id))
-          .toList();
-      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      return list;
-    });
+          final list = snapshot.docs
+              .map((doc) => JournalModel.fromMap(doc.data(), doc.id))
+              .toList();
+          list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          return list;
+        });
   }
 
   /// Stream thông tin chi tiết 1 nhật ký
   Stream<JournalModel?> watchJournalDetail(String journalId) {
     if (journalId.isEmpty) return Stream.value(null);
-    return _firestore.collection('journals').doc(journalId).snapshots().map((doc) {
+    return _firestore.collection('journals').doc(journalId).snapshots().map((
+      doc,
+    ) {
       if (!doc.exists) return null;
       return JournalModel.fromMap(doc.data()!, doc.id);
     });
@@ -77,16 +102,19 @@ class JournalRepository {
         .collection('entries')
         .snapshots()
         .map((snapshot) {
-      final list = snapshot.docs
-          .map((doc) => JournalEntryModel.fromMap(doc.data(), doc.id))
-          .toList();
-      list.sort(JournalModel.compareEntries);
-      return list;
-    });
+          final list = snapshot.docs
+              .map((doc) => JournalEntryModel.fromMap(doc.data(), doc.id))
+              .toList();
+          list.sort(JournalModel.compareEntries);
+          return list;
+        });
   }
 
   /// Tạo hồ sơ nhật ký mới
   Future<String> createJournal(JournalModel journal) async {
+    if (journal.ownerId != _currentUid()) {
+      throw StateError('Chủ nhật ký không hợp lệ.');
+    }
     final docRef = _firestore.collection('journals').doc();
     final newJournal = JournalModel(
       id: docRef.id,
@@ -109,6 +137,9 @@ class JournalRepository {
 
   /// Cập nhật thông tin nhật ký
   Future<void> updateJournal(JournalModel journal, String currentUserId) async {
+    if (currentUserId != _currentUid() || journal.ownerId != currentUserId) {
+      throw StateError('Không có quyền thay đổi chủ nhật ký.');
+    }
     final docRef = _firestore.collection('journals').doc(journal.id);
     final docSnap = await docRef.get();
 
@@ -126,6 +157,9 @@ class JournalRepository {
 
   /// Xóa vĩnh viễn nhật ký và tất cả các mục ghi chép thuộc nhật ký đó
   Future<void> deleteJournal(String journalId, String currentUserId) async {
+    if (currentUserId != _currentUid()) {
+      throw StateError('Không có quyền xóa nhật ký.');
+    }
     if (journalId.isEmpty || currentUserId.isEmpty) {
       throw Exception('Thông tin không hợp lệ để thực hiện xóa.');
     }
@@ -154,18 +188,21 @@ class JournalRepository {
 
     batch.delete(journalDocRef);
 
-    // 3. Unbind linked videos in `videos` collection if any
-    try {
-      final linkedVideosSnapshot = await _firestore
-          .collection('videos')
-          .where('journalId', isEqualTo: journalId)
-          .get();
-
-      for (final doc in linkedVideosSnapshot.docs) {
-        batch.update(doc.reference, {'journalId': FieldValue.delete()});
-      }
-    } catch (_) {
-      // Ignore if videos query fails
+    // UploadRepository stores relatedJournalId. Never swallow unlink failures:
+    // an unsuccessful batch must leave the journal and entries intact.
+    final linkedVideosSnapshot = await _firestore
+        .collection('videos')
+        .where('authorId', isEqualTo: currentUserId)
+        .where('relatedJournalId', isEqualTo: journalId)
+        .get(const GetOptions(source: Source.server));
+    if (entriesSnapshot.docs.length + linkedVideosSnapshot.docs.length + 1 >
+        500) {
+      throw StateError(
+        'Nhật ký lớn cần được máy chủ xóa đồng bộ. Chưa xóa dữ liệu.',
+      );
+    }
+    for (final doc in linkedVideosSnapshot.docs) {
+      batch.update(doc.reference, {'relatedJournalId': FieldValue.delete()});
     }
 
     await batch.commit();
@@ -173,6 +210,7 @@ class JournalRepository {
 
   /// Tạo mục nhật ký mới (hỗ trợ chọn recordDate để đăng bù)
   Future<void> addJournalEntry(JournalEntryModel entry) async {
+    await _requireOwner(entry.journalId);
     final docRef = _firestore
         .collection('journals')
         .doc(entry.journalId)
@@ -197,6 +235,7 @@ class JournalRepository {
 
   /// Cập nhật mục nhật ký
   Future<void> updateJournalEntry(JournalEntryModel entry) async {
+    await _requireOwner(entry.journalId);
     final docRef = _firestore
         .collection('journals')
         .doc(entry.journalId)
@@ -208,6 +247,7 @@ class JournalRepository {
 
   /// Xóa mục nhật ký
   Future<void> deleteJournalEntry(String journalId, String entryId) async {
+    await _requireOwner(journalId);
     final docRef = _firestore
         .collection('journals')
         .doc(journalId)

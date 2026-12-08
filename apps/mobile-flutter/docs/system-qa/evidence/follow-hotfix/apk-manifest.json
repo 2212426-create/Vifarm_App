@@ -1,0 +1,11 @@
+{
+  "apk_path": "build/app/outputs/flutter-apk/app-debug.apk",
+  "sha256": "f944c68022b3e4b78d78a40d6f1f5854c58a4d27f49c125ca5054b5c05905a51",
+  "bytes": 128920973,
+  "variant": "debug",
+  "applicationId": "com.example.toptop_flutter",
+  "version": "1.0.0+1",
+  "installed_status": "BLOCKED: device install approval/reinstall required after SDK cleanup",
+  "head": "1b6c583efc876bca4da4321e6089a10ff900ff4c",
+  "cloudinary_sha256": "c6cf8524c5b012f4ab3001ce5541911740b7cf12571e3844fa2020140630c87a"
+}

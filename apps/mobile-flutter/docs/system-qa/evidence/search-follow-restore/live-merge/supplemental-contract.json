@@ -1,0 +1,53 @@
+{
+  "sha256": "0e4dedc23d94d3a96c8cafee6f974d2504c95cfdb322c9f6e4c4cd510bb63e08",
+  "results": [
+    {
+      "name": "Own list limit=51 resolves public member avatar and names",
+      "status": "PASS"
+    },
+    {
+      "name": "Private owner can list with limit=51; outsider cannot",
+      "status": "PASS"
+    },
+    {
+      "name": "Missing account privacy metadata fails closed for outsider graph",
+      "status": "PASS"
+    },
+    {
+      "name": "Public cache query paths remain readable",
+      "status": "PASS"
+    },
+    {
+      "name": "Public cache watch-count updates remain permitted to signed-in clients",
+      "status": "PASS"
+    },
+    {
+      "name": "Cache publication still requires staff",
+      "status": "PASS"
+    },
+    {
+      "name": "Unrelated top-level and nested public-cache blocks match supplied live snapshot",
+      "status": "PASS"
+    },
+    {
+      "name": "New account cannot forge stored mirror counters",
+      "status": "PASS"
+    },
+    {
+      "name": "New account cannot assign privileged role or foreign UID",
+      "status": "PASS"
+    },
+    {
+      "name": "New profile rejects malformed schema and negative/fractional counters",
+      "status": "PASS"
+    },
+    {
+      "name": "Address default switch cannot leave previous default flagged",
+      "status": "PASS"
+    },
+    {
+      "name": "Atomic default switch clears previous flag and preserves both addresses",
+      "status": "PASS"
+    }
+  ]
+}

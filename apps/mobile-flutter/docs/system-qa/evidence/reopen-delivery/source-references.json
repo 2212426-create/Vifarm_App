@@ -1,0 +1,467 @@
+[
+  {
+    "file": "lib/features/store/layouts/seller_overview_screen.dart",
+    "before_sha256": "c5dc77103ea11a05612080fcd0749fb12a0fcfc2d6ef88ec407f773bd125cc7a",
+    "after_sha256": "c2a83b2c419518e4d4ccf9a6f424a003ac0876dd81d7cf6e4f37b004fe529de4",
+    "references": [
+      {
+        "line": 190,
+        "code": "title: const Text('Cài đặt vận chuyển'),"
+      },
+      {
+        "line": 238,
+        "code": "(o.status == 'pending_seller_confirmation' ||"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/profile/layouts/follow_list_screen.dart",
+    "before_sha256": "8deb7d8ff223199545a6d3d0c3b02ea39a120ee5dda0f1e5bca5c6e258c53d5d",
+    "after_sha256": "4f3bd2e27d7bc5398f731e2086088a74e8633c9fc8e025604cfcfb8c905a5c8d",
+    "references": [
+      {
+        "line": 48,
+        "code": "connectionListProvider(("
+      },
+      {
+        "line": 55,
+        "code": "connectionListProvider(("
+      },
+      {
+        "line": 67,
+        "code": "connectionListProvider(("
+      },
+      {
+        "line": 74,
+        "code": "connectionListProvider(("
+      }
+    ]
+  },
+  {
+    "file": "lib/features/profile/layouts/profile_screen.dart",
+    "before_sha256": "f590208a819a749b8bea98eaa8edc2f54c710b8ca506577da6cf8423566ea5dc",
+    "after_sha256": "f059a0bd3014ecc8bee2952a7e862bfdea31daa69505fe7e7376fa15b0eefdb0",
+    "references": [
+      {
+        "line": 437,
+        "code": "'Đơn mua của tôi / Theo dõi đơn hàng',"
+      },
+      {
+        "line": 444,
+        "code": "title: const Text('Địa chỉ nhận hàng'),"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/profile/providers/profile_provider.dart",
+    "before_sha256": "80247fe5d19e2e581298393c3e4d58f5f79bb9ff5c26135d3fb7818ae9ee5d8e",
+    "after_sha256": "1e47deaa9fdd56e72417099ab2d641645d624049e1bc5d39a98d63f6318291d4",
+    "references": [
+      {
+        "line": 76,
+        "code": "final connectionListProvider = StreamProvider.autoDispose"
+      },
+      {
+        "line": 84,
+        "code": ".watchConnections(key.uid, key.relation, key.limit);"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/profile/repositories/profile_repository.dart",
+    "before_sha256": "8b4bf3665938a70e79121d9d921200aff81f9eaf25d495517b4aacd4a74e02bf",
+    "after_sha256": "97210822eb595c6d6459be89dbd2cfb6f9a9326185f0c8ce7a5158800edeff6b",
+    "references": [
+      {
+        "line": 234,
+        "code": "}) => _setFollow(currentUid, targetUid, true);"
+      },
+      {
+        "line": 239,
+        "code": "}) => _setFollow(currentUid, targetUid, false);"
+      },
+      {
+        "line": 241,
+        "code": "Future<bool> _setFollow("
+      },
+      {
+        "line": 287,
+        "code": "Future<void> syncFollowCounts(String uid) async {"
+      },
+      {
+        "line": 291,
+        "code": "debugPrint('[VF23] stored-counter-sync requires trusted aggregator');"
+      },
+      {
+        "line": 302,
+        "code": "Stream<List<ProfileModel>> watchConnections("
+      },
+      {
+        "line": 319,
+        "code": "'[VF23] operation=list path=profiles/$uid/$relation limit=$limit '"
+      },
+      {
+        "line": 342,
+        "code": "'[VF23] operation=get path=profiles/$id code=${error is FirebaseException ? error.code : error.runtimeType}',"
+      },
+      {
+        "line": 352,
+        "code": "watchConnections(uid, 'followers', 50).first;"
+      },
+      {
+        "line": 354,
+        "code": "watchConnections(uid, 'following', 50).first;"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/orders/layouts/checkout_screen.dart",
+    "before_sha256": "f79b548e9587a87c5cbb7263fc9ded3e092f0afb9db2beb98cdb2e4691237381",
+    "after_sha256": "785f003ddd5f439daa36c9b92b1de4eaa8b1812e5beebd8250a436803f0e015b",
+    "references": [
+      {
+        "line": 79,
+        "code": "'Địa chỉ nhận hàng',"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/orders/layouts/orders_screen.dart",
+    "before_sha256": "d031bac31792682f6a095971f48c76d1deed029393e3b2ca981eebe24dad69f6",
+    "after_sha256": "9ca026bd7e7d68a85a06e7e88d88f3c327f1458266c81286c87d1eeacaa09991",
+    "references": [
+      {
+        "line": 132,
+        "code": "o.status == 'pending_seller_confirmation' ||"
+      },
+      {
+        "line": 141,
+        "code": "return orders.where((o) => o.status == 'ready_for_pickup').toList();"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/orders/layouts/order_detail_screen.dart",
+    "before_sha256": "0dc6a2c75a6866cadec29746f4d51410b053adefffa837eb87143ed27f883d83",
+    "after_sha256": "dbfcf0cb4472380e0b5ee37c35c6c47600dbb452bdad5fa2b1ee85f6e9a5858b",
+    "references": [
+      {
+        "line": 324,
+        "code": "if (order.shippingConditionsSnapshot['conditions'] is String)"
+      },
+      {
+        "line": 326,
+        "code": "'Điều kiện đã chốt: ${order.shippingConditionsSnapshot['conditions']}',"
+      },
+      {
+        "line": 334,
+        "code": "'ready_for_pickup': 'Sẵn sàng để nhận tại vườn',"
+      },
+      {
+        "line": 344,
+        "code": "canTransitionOrder("
+      },
+      {
+        "line": 379,
+        "code": "case 'pending_seller_confirmation':"
+      },
+      {
+        "line": 383,
+        "code": "case 'ready_for_pickup':"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/orders/models/order_model.dart",
+    "before_sha256": "01770cda075d074d4e9560fca06fa61d10a5206e3da6f712bb480ce0182d2ac1",
+    "after_sha256": "654a9c7a89a12e684d7fa4d9464224deeca53e8128b0a11cca285620ed01524b",
+    "references": [
+      {
+        "line": 105,
+        "code": "status; // 'pending_seller_confirmation' | 'confirmed' | 'preparing' | 'shipping' | 'delivered' | 'completed' | 'cancelled'"
+      },
+      {
+        "line": 106,
+        "code": "final Map<String, dynamic> deliveryAddressSnapshot;"
+      },
+      {
+        "line": 107,
+        "code": "final Map<String, dynamic> shippingConditionsSnapshot;"
+      },
+      {
+        "line": 133,
+        "code": "this.deliveryAddressSnapshot = const {},"
+      },
+      {
+        "line": 134,
+        "code": "this.shippingConditionsSnapshot = const {},"
+      },
+      {
+        "line": 173,
+        "code": "deliveryAddressSnapshot: Map<String, dynamic>.from("
+      },
+      {
+        "line": 174,
+        "code": "map['deliveryAddressSnapshot'] as Map? ?? {},"
+      },
+      {
+        "line": 176,
+        "code": "shippingConditionsSnapshot: Map<String, dynamic>.from("
+      },
+      {
+        "line": 177,
+        "code": "map['shippingConditionsSnapshot'] as Map? ?? {},"
+      },
+      {
+        "line": 217,
+        "code": "'deliveryAddressSnapshot': deliveryAddressSnapshot,"
+      },
+      {
+        "line": 218,
+        "code": "'shippingConditionsSnapshot': shippingConditionsSnapshot,"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/orders/models/order_policy.dart",
+    "before_sha256": "a4341dcce358a52f9e1e227ceec0fad973751a67dc59cc9e2ea8bbae0ec85b3f",
+    "after_sha256": "4206c5eb4c84cefd7585facb4a3008d653fe1187dbd26a0acfc2b661f914fc31",
+    "references": [
+      {
+        "line": 6,
+        "code": "bool canTransitionOrder("
+      },
+      {
+        "line": 17,
+        "code": "'pending_seller_confirmation',"
+      },
+      {
+        "line": 21,
+        "code": "'ready_for_pickup',"
+      },
+      {
+        "line": 29,
+        "code": "if (from == 'pending_seller_confirmation' && to == 'confirmed') return true;"
+      },
+      {
+        "line": 32,
+        "code": "return (from == 'preparing' && to == 'ready_for_pickup') ||"
+      },
+      {
+        "line": 33,
+        "code": "(from == 'ready_for_pickup' && to == 'delivered');"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/orders/repositories/order_repository.dart",
+    "before_sha256": "561a87746f3806bf8924b9a055acbd84b195f6b8ccd816e8c33b381a2a0d45d1",
+    "after_sha256": "962f8f960f8c83b861732d4ea28cc78b0ece35678f2208dec95b1c9e28713aad",
+    "references": [
+      {
+        "line": 37,
+        "code": "void _requireBackend() {"
+      },
+      {
+        "line": 54,
+        "code": "_requireBackend();"
+      },
+      {
+        "line": 118,
+        "code": "Map<String, dynamic> deliveryAddressSnapshot = const {},"
+      },
+      {
+        "line": 201,
+        "code": "previous.deliveryAddressSnapshot,"
+      },
+      {
+        "line": 202,
+        "code": "deliveryAddressSnapshot,"
+      },
+      {
+        "line": 315,
+        "code": ".available(deliveryAddressSnapshot['province'] as String?)"
+      },
+      {
+        "line": 341,
+        "code": "status: 'pending_seller_confirmation',"
+      },
+      {
+        "line": 363,
+        "code": "deliveryAddressSnapshot: deliveryAddressSnapshot,"
+      },
+      {
+        "line": 364,
+        "code": "shippingConditionsSnapshot: config.toMap(),"
+      },
+      {
+        "line": 370,
+        "code": "status: 'pending_seller_confirmation',"
+      },
+      {
+        "line": 414,
+        "code": "Map<String, dynamic> deliveryAddressSnapshot = const {},"
+      },
+      {
+        "line": 534,
+        "code": "deliveryAddressSnapshot: deliveryAddressSnapshot,"
+      },
+      {
+        "line": 535,
+        "code": "shippingConditionsSnapshot: {'acceptedQuote': offer.toMap()},"
+      },
+      {
+        "line": 564,
+        "code": "_requireBackend();"
+      },
+      {
+        "line": 572,
+        "code": "if (!canTransitionOrder("
+      },
+      {
+        "line": 637,
+        "code": "case 'ready_for_pickup':"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/delivery/layouts/addresses_screen.dart",
+    "before_sha256": null,
+    "after_sha256": "271eed9fac428bbfbd8ee0b9e930dbadadb9f127f52bcf93b4e707a42de4384d",
+    "references": [
+      {
+        "line": 8,
+        "code": "class AddressesScreen extends ConsumerWidget {"
+      },
+      {
+        "line": 16,
+        "code": "title: Text(select ? 'Chọn địa chỉ nhận hàng' : 'Địa chỉ nhận hàng'),"
+      },
+      {
+        "line": 118,
+        "code": "await repo.deleteAddress("
+      },
+      {
+        "line": 123,
+        "code": "await repo.setDefaultAddress("
+      },
+      {
+        "line": 166,
+        "code": "class AddressFormScreen extends ConsumerStatefulWidget {"
+      },
+      {
+        "line": 173,
+        "code": "class AddressEditScreen extends ConsumerWidget {"
+      },
+      {
+        "line": 253,
+        "code": ".saveAddress("
+      }
+    ]
+  },
+  {
+    "file": "lib/features/delivery/layouts/shipping_settings_screen.dart",
+    "before_sha256": null,
+    "after_sha256": "a9e1b0e0a7ed2bde2f571da4cf10981ab1be96b6f3d592605c4b42c59ddc982e",
+    "references": [
+      {
+        "line": 9,
+        "code": "class ShippingSettingsScreen extends ConsumerWidget {"
+      },
+      {
+        "line": 15,
+        "code": "appBar: AppBar(title: const Text('Cài đặt vận chuyển')),"
+      },
+      {
+        "line": 111,
+        "code": ".saveShipping(widget.storeId, config);"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/delivery/models/delivery_address_model.dart",
+    "before_sha256": "88fd7e49ba324fc104a8c3dabc59a4e4d35d5a1d646bc6f23964c9abde7eb2f7",
+    "after_sha256": "4c91bf0281ca077d8efb1066dd247557ab13879f653d4f0ad8e691d43d9ca47e",
+    "references": [
+      {
+        "line": 3,
+        "code": "/// Model Địa chỉ nhận hàng của người mua"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/delivery/models/shipping_configuration.dart",
+    "before_sha256": null,
+    "after_sha256": "b511af3b3ee60e839cdeacfec0e3903381fe61d2f8eab5fbba4920b4bb582843",
+    "references": [
+      {
+        "line": 4,
+        "code": "class ShippingConfiguration {"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/delivery/models/shipping_method_model.dart",
+    "before_sha256": "47a1d6dcfbf9ebbeea0c8f11537a691bc89c59c3f4f8b5ecb2ce6861a43a9aa2",
+    "after_sha256": "1ede716a463737a8016295efee95d54440a363e390da4297ce4f7f12aa538ec4",
+    "references": []
+  },
+  {
+    "file": "lib/features/delivery/repositories/delivery_repository.dart",
+    "before_sha256": "4815ff5ab90b6981b80ea95c9cfd3fe8edc3abb508e0c60d3ba2f28768e15b70",
+    "after_sha256": "69f247b8bf59b57d36266e81d8916ce9fd4cd61e0909cccb104d0292f42e36bb",
+    "references": [
+      {
+        "line": 24,
+        "code": "ref.watch(deliveryRepositoryProvider).shippingForSeller(sellerId),"
+      },
+      {
+        "line": 65,
+        "code": "Future<String> saveAddress(DeliveryAddressModel address) async {"
+      },
+      {
+        "line": 131,
+        "code": "Future<void> setDefaultAddress(String uid, String id) async {"
+      },
+      {
+        "line": 141,
+        "code": "await saveAddress(DeliveryAddressModel.fromMap(map, id));"
+      },
+      {
+        "line": 144,
+        "code": "Future<void> deleteAddress(String uid, String id) async {"
+      },
+      {
+        "line": 169,
+        "code": "Future<ShippingConfiguration?> shippingForSeller(String sellerId) async {"
+      },
+      {
+        "line": 184,
+        "code": "Future<void> saveShipping("
+      }
+    ]
+  },
+  {
+    "file": "lib/core/router/app_router.dart",
+    "before_sha256": "0d337288ccc315a17ee968c8f5425810cd7f93c58392776782e392b085b010cd",
+    "after_sha256": "0df3edccf3ccee2b2e8cec7cefc223c40fbe227054dcd962b734edff77543bb1",
+    "references": [
+      {
+        "line": 362,
+        "code": "path: '/addresses',"
+      },
+      {
+        "line": 368,
+        "code": "path: '/addresses/new',"
+      },
+      {
+        "line": 372,
+        "code": "path: '/addresses/:addressId/edit',"
+      },
+      {
+        "line": 377,
+        "code": "path: '/seller/shipping',"
+      }
+    ]
+  }
+]

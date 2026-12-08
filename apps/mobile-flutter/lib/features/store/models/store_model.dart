@@ -1,3 +1,5 @@
+import '../../../core/utils/text_utils.dart';
+
 /// Model Lịch Sử Xét Duyệt Hồ Sơ Gian Hàng
 class StoreAuditLog {
   final int version;
@@ -122,21 +124,47 @@ class StoreModel {
   bool get canSell => isApproved && isActive;
 
   factory StoreModel.fromMap(Map<String, dynamic> map, [String? docId]) {
+    final ownerIdVal =
+        map['ownerId']?.toString() ??
+        map['owner_id']?.toString() ??
+        map['sellerId']?.toString() ??
+        map['userId']?.toString() ??
+        '';
     return StoreModel(
-      storeId: docId ?? map['storeId'] as String? ?? '',
-      ownerId: map['ownerId'] as String? ?? '',
-      ownerName: map['ownerName'] as String? ?? '',
-      storeType: map['storeType'] as String? ?? 'individual',
-      businessSubtype: map['businessSubtype'] as String?,
-      storeName: map['storeName'] as String? ?? '',
-      avatarUrl: map['avatarUrl'] as String? ?? '',
-      coverUrl: map['coverUrl'] as String? ?? '',
-      description: map['description'] as String? ?? '',
-      contactName: map['contactName'] as String? ?? '',
-      phone: map['phone'] as String? ?? '',
-      address: map['address'] as String? ?? '',
-      region: map['region'] as String? ?? '',
-      pickupLocation: map['pickupLocation'] as String?,
+      storeId:
+          docId ?? map['storeId']?.toString() ?? map['id']?.toString() ?? '',
+      ownerId: ownerIdVal,
+      ownerName:
+          map['ownerName']?.toString() ?? map['owner_name']?.toString() ?? '',
+      storeType: map['storeType']?.toString() ?? 'individual',
+      businessSubtype: map['businessSubtype']?.toString(),
+      storeName:
+          map['storeName']?.toString() ??
+          map['store_name']?.toString() ??
+          map['name']?.toString() ??
+          '',
+      avatarUrl:
+          map['avatarUrl']?.toString() ??
+          map['avatar_url']?.toString() ??
+          map['avatar']?.toString() ??
+          map['logoUrl']?.toString() ??
+          '',
+      coverUrl:
+          map['coverUrl']?.toString() ??
+          map['cover_url']?.toString() ??
+          map['cover']?.toString() ??
+          map['bannerUrl']?.toString() ??
+          '',
+      description:
+          map['description']?.toString() ?? map['desc']?.toString() ?? '',
+      contactName:
+          map['contactName']?.toString() ??
+          map['contact_name']?.toString() ??
+          '',
+      phone: map['phone']?.toString() ?? map['phone_number']?.toString() ?? '',
+      address: map['address']?.toString() ?? '',
+      region: map['region']?.toString() ?? map['province']?.toString() ?? '',
+      pickupLocation: map['pickupLocation']?.toString(),
       latitude: (map['latitude'] as num?)?.toDouble(),
       longitude: (map['longitude'] as num?)?.toDouble(),
       targetCategories:
@@ -154,26 +182,32 @@ class StoreModel {
               ?.map((e) => e.toString())
               .toList() ??
           const [],
-      taxCode: map['taxCode'] as String?,
-      representative: map['representative'] as String?,
-      status: map['status'] as String? ?? 'draft',
-      rejectionReason: map['rejectionReason'] as String?,
-      operatingStatus: map['operatingStatus'] as String? ?? 'active',
+      taxCode: map['taxCode']?.toString(),
+      representative: map['representative']?.toString(),
+      status: map['status']?.toString() ?? 'draft',
+      rejectionReason: map['rejectionReason']?.toString(),
+      operatingStatus: map['operatingStatus']?.toString() ?? 'active',
       version: (map['version'] as num?)?.toInt() ?? 1,
       submittedAt: (map['submittedAt'] as num?)?.toInt(),
-      reviewedBy: map['reviewedBy'] as String?,
-      reviewedByName: map['reviewedByName'] as String?,
+      reviewedBy: map['reviewedBy']?.toString(),
+      reviewedByName: map['reviewedByName']?.toString(),
       reviewedAt: (map['reviewedAt'] as num?)?.toInt(),
       auditHistory:
           (map['auditHistory'] as List<dynamic>?)
-              ?.map((e) => StoreAuditLog.fromMap(e as Map<String, dynamic>))
+              ?.where((e) => e is Map)
+              .map(
+                (e) =>
+                    StoreAuditLog.fromMap(Map<String, dynamic>.from(e as Map)),
+              )
               .toList() ??
           const [],
       createdAt:
           (map['createdAt'] as num?)?.toInt() ??
+          (map['created_at'] as num?)?.toInt() ??
           DateTime.now().millisecondsSinceEpoch,
       updatedAt:
           (map['updatedAt'] as num?)?.toInt() ??
+          (map['updated_at'] as num?)?.toInt() ??
           DateTime.now().millisecondsSinceEpoch,
     );
   }
@@ -200,6 +234,7 @@ class StoreModel {
     'storeType': storeType,
     'businessSubtype': businessSubtype,
     'storeName': storeName,
+    'searchPrefixes': TextUtils.searchPrefixes([storeName, region]),
     'avatarUrl': avatarUrl,
     'coverUrl': coverUrl,
     'description': description,

@@ -1,6 +1,6 @@
+import 'package:toptop_flutter/core/router/auth_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -53,27 +53,18 @@ class ProfilePlaceholder extends ConsumerWidget {
               const SizedBox(height: 4),
               Text(
                 'UID: ${user.uid.substring(0, 8)}...',
-                style: const TextStyle(
-                  color: AppTheme.textHint,
-                  fontSize: 12,
-                ),
+                style: const TextStyle(color: AppTheme.textHint, fontSize: 12),
               ),
             ] else
               const Text(
                 'Chưa đăng nhập',
-                style: TextStyle(
-                  color: AppTheme.textSecondary,
-                  fontSize: 16,
-                ),
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 16),
               ),
 
             const SizedBox(height: 8),
             const Text(
               'Hồ sơ đầy đủ sẽ ở Sprint 3',
-              style: TextStyle(
-                color: AppTheme.textHint,
-                fontSize: 14,
-              ),
+              style: TextStyle(color: AppTheme.textHint, fontSize: 14),
             ),
 
             const SizedBox(height: 32),
@@ -86,7 +77,7 @@ class ProfilePlaceholder extends ConsumerWidget {
                   onPressed: () async {
                     await ref.read(authNotifierProvider.notifier).signOut();
                     if (context.mounted) {
-                      context.go('/auth');
+                      requestAuthentication(context);
                     }
                   },
                   icon: const Icon(Icons.logout, size: 18),

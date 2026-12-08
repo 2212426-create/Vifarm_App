@@ -1,0 +1,166 @@
+[
+  {
+    "file": "lib/features/video_feed/repositories/video_repository.dart",
+    "before_sha256": "4ec87de431379dca429c849f8a94e57def330ba66c140a0ef41c5cc5dd6bb9e5",
+    "after_sha256": "50337b106074bca6446e9aa997b7b9ac509b9c77408915fe43b37ad8a3268fcc",
+    "symbols": [
+      {
+        "line": 354,
+        "text": "return getVideosForAuthors(currentUid, ids);"
+      },
+      {
+        "line": 357,
+        "text": "Future<List<VideoModel>> getVideosForAuthors("
+      },
+      {
+        "line": 387,
+        "text": "'operation=$operation $result',"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/profile/layouts/follow_list_screen.dart",
+    "before_sha256": "4f3bd2e27d7bc5398f731e2086088a74e8633c9fc8e025604cfcfb8c905a5c8d",
+    "after_sha256": "5d9a0c09b110fc723a4bd99778e99cae82f35d941efef1de55a080f11864e574",
+    "symbols": [
+      {
+        "line": 1,
+        "text": "import '../repositories/profile_repository.dart' show UnavailableFollowProfile;"
+      },
+      {
+        "line": 49,
+        "text": "connectionListProvider(("
+      },
+      {
+        "line": 56,
+        "text": "connectionListProvider(("
+      },
+      {
+        "line": 68,
+        "text": "connectionListProvider(("
+      },
+      {
+        "line": 75,
+        "text": "connectionListProvider(("
+      },
+      {
+        "line": 124,
+        "text": "final user = saved is UnavailableFollowProfile"
+      },
+      {
+        "line": 143,
+        "text": "saved is UnavailableFollowProfile &&"
+      },
+      {
+        "line": 150,
+        "text": "user is UnavailableFollowProfile &&"
+      },
+      {
+        "line": 164,
+        "text": "onTap: user is UnavailableFollowProfile"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/profile/providers/profile_provider.dart",
+    "before_sha256": "1e47deaa9fdd56e72417099ab2d641645d624049e1bc5d39a98d63f6318291d4",
+    "after_sha256": "7cc513332c3c3c4341c49a79a5435b527aa128dc9a045a53fe12534efd92d4e9",
+    "symbols": [
+      {
+        "line": 13,
+        "text": "final followSessionProvider = StreamProvider<User?>("
+      },
+      {
+        "line": 67,
+        "text": "final relationshipStatusProvider = StreamProvider.autoDispose"
+      },
+      {
+        "line": 73,
+        "text": "final session = await ref.watch(followSessionProvider.future);"
+      },
+      {
+        "line": 89,
+        "text": "final session = await ref.watch(followSessionProvider.future);"
+      },
+      {
+        "line": 93,
+        "text": ".watchFollowCount(key.uid, key.relation);"
+      },
+      {
+        "line": 96,
+        "text": "final connectionListProvider = StreamProvider.autoDispose"
+      },
+      {
+        "line": 101,
+        "text": "final session = await ref.watch(followSessionProvider.future);"
+      },
+      {
+        "line": 105,
+        "text": ".watchConnections(key.uid, key.relation, key.limit);"
+      }
+    ]
+  },
+  {
+    "file": "lib/features/profile/repositories/profile_repository.dart",
+    "before_sha256": "97210822eb595c6d6459be89dbd2cfb6f9a9326185f0c8ce7a5158800edeff6b",
+    "after_sha256": "71603f085dc40c70868fd861245e8875ff0f511d6b9cec75dc71235857589b26",
+    "symbols": [
+      {
+        "line": 14,
+        "text": "class UnavailableFollowProfile extends ProfileModel {"
+      },
+      {
+        "line": 16,
+        "text": "UnavailableFollowProfile({required String uid, required this.reason})"
+      },
+      {
+        "line": 247,
+        "text": "}) => _setFollow(currentUid, targetUid, true);"
+      },
+      {
+        "line": 252,
+        "text": "}) => _setFollow(currentUid, targetUid, false);"
+      },
+      {
+        "line": 254,
+        "text": "Future<bool> _setFollow("
+      },
+      {
+        "line": 305,
+        "text": "'[FOLLOW] acknowledged=${follow ? 'follow' : 'unfollow'} actor=$currentUid target=$targetUid',"
+      },
+      {
+        "line": 310,
+        "text": "'[FOLLOW] operation=$operation signedIn=${_currentUid() != null} code=${error.code}',"
+      },
+      {
+        "line": 320,
+        "text": "Future<({int followers, int following})> syncFollowCounts(String uid) async {"
+      },
+      {
+        "line": 336,
+        "text": "Stream<int> watchFollowCount(String uid, String relation) => _firestore"
+      },
+      {
+        "line": 343,
+        "text": "Stream<List<ProfileModel>> watchConnections("
+      },
+      {
+        "line": 374,
+        "text": "profile ?? UnavailableFollowProfile(uid: id, reason: 'missing'),"
+      },
+      {
+        "line": 383,
+        "text": "UnavailableFollowProfile("
+      },
+      {
+        "line": 394,
+        "text": "watchConnections(uid, 'followers', 50).first;"
+      },
+      {
+        "line": 396,
+        "text": "watchConnections(uid, 'following', 50).first;"
+      }
+    ]
+  }
+]

@@ -1,0 +1,79 @@
+{
+  "scoped_emulator_gate": "PASS",
+  "production_deployment": "BLOCKED",
+  "production_runtime": "NOT RUN",
+  "user_acceptance": "PENDING",
+  "candidate_sha256": "0e4dedc23d94d3a96c8cafee6f974d2504c95cfdb322c9f6e4c4cd510bb63e08",
+  "live_sha256": "492df2bd5c905ac3eb1af2861cfe421cfba83135110b7844cc9def8e9a5f8c87",
+  "published_version": null,
+  "published_time": null,
+  "baseline_source": "User supplied current live Console policy, not independently fetched",
+  "existing_contracts_pass": 89,
+  "auth_address_pass": 34,
+  "supplemental_pass": 12,
+  "total_pass": 135,
+  "backup_policy_checks": 22,
+  "candidate_policy_checks": 113,
+  "eight_fixed_contracts": [
+    {
+      "test": "oversized profile avatar rejected",
+      "old": "FAIL",
+      "new": "PASS"
+    },
+    {
+      "test": "new profile forged counters rejected",
+      "old": "FAIL",
+      "new": "PASS"
+    },
+    {
+      "test": "address forged owner rejected",
+      "old": "FAIL",
+      "new": "PASS"
+    },
+    {
+      "test": "address malformed fields rejected",
+      "old": "FAIL",
+      "new": "PASS"
+    },
+    {
+      "test": "address creation time immutable",
+      "old": "FAIL",
+      "new": "PASS"
+    },
+    {
+      "test": "default pointer cannot target missing address",
+      "old": "FAIL",
+      "new": "PASS"
+    },
+    {
+      "test": "one-sided default flag rejected",
+      "old": "FAIL",
+      "new": "PASS"
+    },
+    {
+      "test": "cannot delete active default alone",
+      "old": "FAIL",
+      "new": "PASS"
+    }
+  ],
+  "comparisons": {
+    "firestore.published.rules": {
+      "sha256": "492df2bd5c905ac3eb1af2861cfe421cfba83135110b7844cc9def8e9a5f8c87",
+      "added_lines": 0,
+      "removed_lines": 0
+    },
+    "firestore.production-candidate.rules": {
+      "sha256": "0e4dedc23d94d3a96c8cafee6f974d2504c95cfdb322c9f6e4c4cd510bb63e08",
+      "added_lines": 118,
+      "removed_lines": 2
+    },
+    "firestore.rules": {
+      "sha256": "8fcd5efad526c16437893f57d19453dd7fb62bca7eed8aa183f2f898592d62ae",
+      "added_lines": 69,
+      "removed_lines": 21
+    }
+  },
+  "application_source_changed": false,
+  "apk_rebuilt": false,
+  "deployed": false
+}

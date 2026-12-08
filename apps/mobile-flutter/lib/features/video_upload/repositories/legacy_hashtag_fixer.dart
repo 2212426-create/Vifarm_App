@@ -19,10 +19,7 @@ class LegacyHashtagFixer {
   /// Quét tất cả video, tìm video không có hashtag/dấu # và tự động bổ sung bằng AI
   Future<void> fixMissingHashtags() async {
     try {
-      final snapshot = await _firestore
-          .collection(AppConstants.videosCollection)
-          .where('moderationStatus', isEqualTo: 'approved')
-          .get();
+      final snapshot = await _firestore.collection(AppConstants.videosCollection).get();
       for (final doc in snapshot.docs) {
         final video = VideoModel.fromMap(doc.data());
         // Kiểm tra xem video có bị thiếu hashtag không

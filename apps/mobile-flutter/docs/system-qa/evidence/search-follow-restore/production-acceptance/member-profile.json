@@ -1,0 +1,72 @@
+[
+  {
+    "label": "Vo Thi Minh An",
+    "bounds": "[411,172][809,244]",
+    "clickable": "false"
+  },
+  {
+    "label": "Chia s\u1ebb",
+    "bounds": "[1076,136][1220,280]",
+    "clickable": "true"
+  },
+  {
+    "label": "Vo Thi Minh An",
+    "bounds": "[406,622][814,700]",
+    "clickable": "false"
+  },
+  {
+    "label": "@minhan",
+    "bounds": "[524,700][696,757]",
+    "clickable": "false"
+  },
+  {
+    "label": "Toptop",
+    "bounds": "[545,793][675,844]",
+    "clickable": "false"
+  },
+  {
+    "label": "3\n\u0110ang theo d\u00f5i",
+    "bounds": "[72,916][429,1039]",
+    "clickable": "true"
+  },
+  {
+    "label": "2\nNg\u01b0\u1eddi theo d\u00f5i",
+    "bounds": "[432,916][788,1039]",
+    "clickable": "true"
+  },
+  {
+    "label": "0",
+    "bounds": "[954,916][985,985]",
+    "clickable": "false"
+  },
+  {
+    "label": "L\u01b0\u1ee3t th\u00edch",
+    "bounds": "[889,991][1051,1039]",
+    "clickable": "false"
+  },
+  {
+    "label": "\u0110ang theo d\u00f5i",
+    "bounds": "[72,1129][598,1249]",
+    "clickable": "true"
+  },
+  {
+    "label": "Nh\u1eafn tin",
+    "bounds": "[622,1111][1148,1267]",
+    "clickable": "true"
+  },
+  {
+    "label": "Videos\nTab 1 of 2",
+    "bounds": "[0,1366][610,1510]",
+    "clickable": "true"
+  },
+  {
+    "label": "Nh\u1eadt k\u00fd\nTab 2 of 2",
+    "bounds": "[610,1366][1220,1510]",
+    "clickable": "true"
+  },
+  {
+    "label": "Ch\u01b0a c\u00f3 video n\u00e0o.",
+    "bounds": "[0,1510][1220,2650]",
+    "clickable": "false"
+  }
+]

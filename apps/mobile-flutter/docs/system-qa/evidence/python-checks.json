@@ -1,0 +1,49 @@
+[
+  {
+    "file": "..\\..\\services\\recsys\\src\\api\\app.py",
+    "syntax": "PASS"
+  },
+  {
+    "file": "..\\..\\services\\recsys\\src\\api\\auth.py",
+    "syntax": "PASS"
+  },
+  {
+    "file": "..\\..\\services\\recsys\\src\\api\\firebase_bridge.py",
+    "syntax": "PASS"
+  },
+  {
+    "file": "..\\..\\services\\recsys\\src\\api\\schemas.py",
+    "syntax": "PASS"
+  },
+  {
+    "file": "..\\..\\services\\recsys\\src\\api\\service.py",
+    "syntax": "PASS"
+  },
+  {
+    "file": "..\\..\\services\\recsys\\src\\api\\tunnel.py",
+    "syntax": "PASS"
+  },
+  {
+    "file": "..\\..\\services\\recsys\\src\\api\\__init__.py",
+    "syntax": "PASS"
+  },
+  {
+    "file": "..\\..\\services\\video-fingerprint\\video_fingerprint_worker.py",
+    "syntax": "PASS"
+  },
+  {
+    "worker_actual_video": "C:\\Users\\kaito\\Downloads\\DACN\\Vifarm_App\\apps\\mobile-flutter\\docs\\video-feed-hotfix-evidence\\for-you-playback.mp4",
+    "output": {
+      "duration_seconds": 7.97,
+      "keyframes_phash": [
+        "e2b61d23b2f48ca9",
+        "e1b61c37f0e28c65",
+        "ccb671218cfe3f20",
+        "dd3671219cfe3da0",
+        "bd3642239dfe2ea1"
+      ],
+      "audio_signature_hash": "a7945931c2249c425003622ac17e4128"
+    },
+    "interpretation": "decoded visual keyframes; audio_signature_hash is a size-based mock in this source, NOT verified audio fingerprint; no DB integration"
+  }
+]

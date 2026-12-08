@@ -243,7 +243,6 @@ void main() {
     // ──────────────────────────────────────────────────────────────────────────
     test('5. TIM (LIKE): Atomic like toggle, like counter mutation, and interest weight', () {
       const videoId = 'v_like_test_101';
-      const authorId = 'author_nguyen_van_a';
       const currentUserId = 'liker_user_bob';
 
       // 5.1. Trạng thái ban đầu

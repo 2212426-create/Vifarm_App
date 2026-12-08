@@ -1,0 +1,404 @@
+[
+  {
+    "collection": "videos",
+    "auth": "guest; no token/Admin SDK",
+    "query": {
+      "from": [
+        {
+          "collectionId": "videos"
+        }
+      ],
+      "where": {
+        "compositeFilter": {
+          "op": "AND",
+          "filters": [
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "isPublic"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "booleanValue": true
+                }
+              }
+            },
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "moderationStatus"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "approved"
+                }
+              }
+            },
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "status"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "active"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "select": {
+        "fields": [
+          {
+            "fieldPath": "videoId"
+          },
+          {
+            "fieldPath": "videoUri"
+          },
+          {
+            "fieldPath": "thumbnailUri"
+          },
+          {
+            "fieldPath": "region"
+          },
+          {
+            "fieldPath": "location"
+          },
+          {
+            "fieldPath": "isPublic"
+          },
+          {
+            "fieldPath": "moderationStatus"
+          },
+          {
+            "fieldPath": "status"
+          }
+        ]
+      },
+      "limit": 2
+    },
+    "status": "ACK",
+    "documents": [
+      {
+        "id": "1794279995476",
+        "field_types": {
+          "videoUri": "stringValue",
+          "isPublic": "booleanValue",
+          "moderationStatus": "stringValue",
+          "videoId": "stringValue",
+          "location": "nullValue",
+          "status": "stringValue"
+        }
+      },
+      {
+        "id": "1794280256266",
+        "field_types": {
+          "videoUri": "stringValue",
+          "isPublic": "booleanValue",
+          "moderationStatus": "stringValue",
+          "videoId": "stringValue",
+          "location": "stringValue",
+          "region": "stringValue",
+          "status": "stringValue"
+        }
+      }
+    ]
+  },
+  {
+    "collection": "products",
+    "auth": "guest; no token/Admin SDK",
+    "query": {
+      "from": [
+        {
+          "collectionId": "products"
+        }
+      ],
+      "where": {
+        "compositeFilter": {
+          "op": "AND",
+          "filters": [
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "status"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "active"
+                }
+              }
+            },
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "moderationStatus"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "approved"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "select": {
+        "fields": [
+          {
+            "fieldPath": "name"
+          },
+          {
+            "fieldPath": "images"
+          },
+          {
+            "fieldPath": "sellerId"
+          },
+          {
+            "fieldPath": "storeId"
+          },
+          {
+            "fieldPath": "saleType"
+          },
+          {
+            "fieldPath": "listedPrice"
+          },
+          {
+            "fieldPath": "unit"
+          },
+          {
+            "fieldPath": "stock"
+          }
+        ]
+      },
+      "limit": 2
+    },
+    "status": "ACK",
+    "documents": [
+      {
+        "id": "CWssUqwKZ3EwLQQqkSmc",
+        "field_types": {
+          "images": "arrayValue",
+          "unit": "stringValue",
+          "sellerId": "stringValue",
+          "saleType": "stringValue",
+          "name": "stringValue",
+          "listedPrice": "integerValue",
+          "storeId": "stringValue",
+          "stock": "doubleValue"
+        }
+      },
+      {
+        "id": "pLZGjSvekt1OXQGE49bR",
+        "field_types": {
+          "images": "arrayValue",
+          "unit": "stringValue",
+          "sellerId": "stringValue",
+          "saleType": "stringValue",
+          "name": "stringValue",
+          "listedPrice": "integerValue",
+          "storeId": "stringValue",
+          "stock": "integerValue"
+        }
+      }
+    ]
+  },
+  {
+    "collection": "stores",
+    "auth": "guest; no token/Admin SDK",
+    "query": {
+      "from": [
+        {
+          "collectionId": "stores"
+        }
+      ],
+      "where": {
+        "compositeFilter": {
+          "op": "AND",
+          "filters": [
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "status"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "approved"
+                }
+              }
+            },
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "operatingStatus"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "active"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "select": {
+        "fields": [
+          {
+            "fieldPath": "storeName"
+          },
+          {
+            "fieldPath": "avatarUrl"
+          },
+          {
+            "fieldPath": "coverUrl"
+          },
+          {
+            "fieldPath": "ownerId"
+          },
+          {
+            "fieldPath": "status"
+          }
+        ]
+      },
+      "limit": 2
+    },
+    "status": "ACK",
+    "documents": [
+      {
+        "id": "DLY5YT6uZrFQbd4FG7iG",
+        "field_types": {
+          "coverUrl": "stringValue",
+          "avatarUrl": "stringValue",
+          "storeName": "stringValue",
+          "ownerId": "stringValue",
+          "status": "stringValue"
+        }
+      },
+      {
+        "id": "ymXT7xRCYYrdomv4Lupf",
+        "field_types": {
+          "coverUrl": "stringValue",
+          "avatarUrl": "stringValue",
+          "storeName": "stringValue",
+          "ownerId": "stringValue",
+          "status": "stringValue"
+        }
+      }
+    ]
+  },
+  {
+    "collection": "journals",
+    "auth": "guest; no token/Admin SDK",
+    "query": {
+      "from": [
+        {
+          "collectionId": "journals"
+        }
+      ],
+      "where": {
+        "compositeFilter": {
+          "op": "AND",
+          "filters": [
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "privacy"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "public"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "select": {
+        "fields": [
+          {
+            "fieldPath": "name"
+          },
+          {
+            "fieldPath": "ownerId"
+          },
+          {
+            "fieldPath": "privacy"
+          }
+        ]
+      },
+      "limit": 2
+    },
+    "status": "ACK",
+    "documents": []
+  },
+  {
+    "collection": "ads",
+    "auth": "guest; no token/Admin SDK",
+    "query": {
+      "from": [
+        {
+          "collectionId": "ads"
+        }
+      ],
+      "where": {
+        "compositeFilter": {
+          "op": "AND",
+          "filters": [
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "status"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "active"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "select": {
+        "fields": [
+          {
+            "fieldPath": "status"
+          },
+          {
+            "fieldPath": "videoUrl"
+          },
+          {
+            "fieldPath": "thumbnailUrl"
+          },
+          {
+            "fieldPath": "startDate"
+          },
+          {
+            "fieldPath": "endDate"
+          }
+        ]
+      },
+      "limit": 2
+    },
+    "status": "ACK",
+    "documents": [
+      {
+        "id": "GHj1K3JxBNYkl5fWntA9",
+        "field_types": {
+          "videoUrl": "stringValue",
+          "endDate": "integerValue",
+          "startDate": "integerValue",
+          "status": "stringValue"
+        }
+      },
+      {
+        "id": "IPVNKoDUcUnAJuc72P8s",
+        "field_types": {
+          "videoUrl": "stringValue",
+          "endDate": "integerValue",
+          "startDate": "integerValue",
+          "status": "stringValue"
+        }
+      }
+    ]
+  }
+]

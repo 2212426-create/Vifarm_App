@@ -1,0 +1,84 @@
+--- firestore.published.rules
++++ firestore.follow-hotfix.rules
+@@ -22,6 +22,26 @@
+ 
+     function isAdminOrModerator() {
+       return hasStaffRole(['admin', 'moderator']);
++    }
++
++    // Social graph: relation documents are authoritative; never write profile counters.
++    function activeFollower() {
++      return isSignedIn() &&
++        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
++        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', 'active') != 'banned';
++    }
++
++    function canReadConnections(userId) {
++      return isSignedIn() && (isOwner(userId) || (
++        exists(/databases/$(database)/documents/users/$(userId)) &&
++        exists(/databases/$(database)/documents/profiles/$(userId)) &&
++        get(/databases/$(database)/documents/users/$(userId)).data.get('isPrivate', false) == false &&
++        get(/databases/$(database)/documents/profiles/$(userId)).data.get('isPrivate', false) == false
++      ));
++    }
++
++    function validFollowData(data, uid) {
++      return data.keys().hasOnly(['userID']) && data.userID == uid;
+     }
+ 
+     // 1. Users collection - protect PII (email, phone, birthdate)
+@@ -97,7 +117,8 @@
+     // 3. Videos collection — strict moderation & copyright isolation
+     match /videos/{videoId} {
+       allow read: if
+-        (resource.data.moderationStatus == 'approved' && resource.data.get('isPublic', true) == true) ||
++        (resource.data.moderationStatus == 'approved' && resource.data.get('isPublic', false) == true &&
++          resource.data.get('status', '') == 'active') ||
+         isOwner(resource.data.authorId) ||
+         isAdminOrModerator();
+ 
+@@ -202,6 +223,33 @@
+     match /profiles/{userId} {
+       allow read: if true;
+ 
++      // Parent read permission does not apply to these subcollections.
++      match /following/{targetId} {
++        allow get, list: if canReadConnections(userId);
++        allow create, update: if activeFollower() && isOwner(userId) &&
++          targetId != userId && targetId != 'dump' && userId != 'dump' &&
++          exists(/databases/$(database)/documents/profiles/$(targetId)) &&
++          exists(/databases/$(database)/documents/users/$(targetId)) &&
++          get(/databases/$(database)/documents/users/$(targetId)).data.get('status', 'active') != 'banned' &&
++          validFollowData(request.resource.data, targetId) &&
++          validFollowData(getAfter(/databases/$(database)/documents/profiles/$(targetId)/followers/$(userId)).data, userId);
++        allow delete: if activeFollower() && isOwner(userId) &&
++          !existsAfter(/databases/$(database)/documents/profiles/$(targetId)/followers/$(userId));
++      }
++
++      match /followers/{actorId} {
++        allow get, list: if canReadConnections(userId);
++        allow create, update: if activeFollower() && isOwner(actorId) &&
++          actorId != userId && actorId != 'dump' && userId != 'dump' &&
++          exists(/databases/$(database)/documents/profiles/$(userId)) &&
++          exists(/databases/$(database)/documents/users/$(userId)) &&
++          get(/databases/$(database)/documents/users/$(userId)).data.get('status', 'active') != 'banned' &&
++          validFollowData(request.resource.data, actorId) &&
++          validFollowData(getAfter(/databases/$(database)/documents/profiles/$(actorId)/following/$(userId)).data, userId);
++        allow delete: if activeFollower() && isOwner(actorId) &&
++          !existsAfter(/databases/$(database)/documents/profiles/$(actorId)/following/$(userId));
++      }
++
+       match /watched_videos/{videoId} {
+         allow read, delete: if isOwner(userId);
+         allow create, update: if isOwner(userId) &&
+@@ -433,7 +481,9 @@
+     // 19. Following relationship
+     match /following/{id} {
+       allow read: if true;
+-      allow write: if isSignedIn();
++      // No supported client uses this legacy root as the social graph.
++      // Preserve documents/reads; stop arbitrary authenticated writes.
++      allow write: if false;
+     }
+ 
+     // 20. Copyright Analysis & Moderation (Server/Admin only)

@@ -1,11 +1,13 @@
 import 'group_chat_repository.dart';
 // ignore_for_file: prefer_initializing_formals
 
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' hide Transaction;
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import '../models/chat_message_model.dart';
+import '../models/chat_read_state.dart';
 import '../models/notification_model.dart';
+import '../../video_feed/models/video_access.dart';
 
 /// Repository quản lý Chat, Presence & Notifications trên Realtime Database & Firestore
 /// Port từ ChatActivity.java, InboxFragment.java, InboxActivity.java và GlobalVariable.java
@@ -33,14 +35,9 @@ class ChatRepository {
     Map<String, dynamic>? metadata,
   }) async {
     try {
-      // Native listeners can emit an initial false before the current state.
-      // Timeout only this read, never an enqueued write (which may commit later).
-      await _database
-          .ref('.info/connected')
-          .onValue
-          .firstWhere((event) => event.snapshot.value == true)
-          .timeout(const Duration(seconds: 3));
-      if (senderId == receiverId ||
+      if (senderId.trim().isEmpty ||
+          receiverId.trim().isEmpty ||
+          senderId == receiverId ||
           message.trim().isEmpty ||
           message.length > 4000) {
         throw ArgumentError('Tin nhắn hoặc người nhận không hợp lệ.');
@@ -76,6 +73,7 @@ class ChatRepository {
 
       // Cập nhật ChatList cho người gửi
       final senderPreview = {
+        'isRead': true,
         'id': receiverId,
         'lastMessage': message,
         'lastMessageType': type,
@@ -86,6 +84,7 @@ class ChatRepository {
 
       // Cập nhật ChatList cho người nhận
       final receiverPreview = {
+        'isRead': false,
         'id': senderId,
         'lastMessage': message,
         'lastMessageType': type,
@@ -120,6 +119,26 @@ class ChatRepository {
     bool isGroup = false,
     Map<String, dynamic>? videoMeta,
   }) async {
+    if (videoId.trim().isEmpty || videoId.contains('/')) {
+      throw ArgumentError('Mã video chia sẻ không hợp lệ.');
+    }
+    final video = await _firestore
+        .collection('videos')
+        .doc(videoId)
+        .get(const GetOptions(source: Source.server));
+    final data = video.data();
+    if (data == null) throw StateError('Video không còn tồn tại.');
+    // Only public, approved videos may be redistributed to other accounts.
+    final access = videoAccess(data, null);
+    if (access != VideoAccess.allowed) {
+      throw StateError(videoAccessMessage(access));
+    }
+    final canonicalMetadata = <String, dynamic>{
+      'videoId': video.id,
+      'description': data['description'] ?? '',
+      'authorId': data['authorId'] ?? '',
+      'thumbnailUri': data['thumbnailUri'] ?? data['thumbnailUrl'] ?? '',
+    };
     final messageText = caption != null && caption.isNotEmpty
         ? caption
         : 'Đã chia sẻ một video';
@@ -130,7 +149,7 @@ class ChatRepository {
         senderId: senderId,
         text: messageText,
         type: 'video_share',
-        metadata: {...?videoMeta, 'videoId': videoId},
+        metadata: canonicalMetadata,
       );
     } else {
       // Gửi vào Realtime Database cho 1-1
@@ -139,7 +158,7 @@ class ChatRepository {
         receiverId: receiverId,
         message: messageText,
         type: 'video_share',
-        metadata: {'videoId': videoId, ...?videoMeta},
+        metadata: canonicalMetadata,
       );
     }
   }
@@ -199,6 +218,7 @@ class ChatRepository {
               'lastMessage': val['lastMessage'] as String? ?? '',
               'timestamp': timestamp,
               'isPinned': val['isPinned'] ?? false,
+              'isRead': val['isRead'] != false,
             });
           }
         });
@@ -404,6 +424,18 @@ class ChatRepository {
       if (updates.isNotEmpty) {
         await _database.ref().update(updates);
       }
+      // A later message must not be marked read by an older snapshot.
+      await _database.ref('ChatList/$viewerId/$otherUserId').runTransaction((
+        value,
+      ) {
+        final preview = readPreviewForMessages(
+          value,
+          data.keys.map((key) => key.toString()).toSet(),
+        );
+        return preview == null
+            ? Transaction.abort()
+            : Transaction.success(preview);
+      });
     } catch (e) {
       debugPrint('markMessagesAsSeen error: $e');
     }

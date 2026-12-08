@@ -26,6 +26,8 @@ class _VideoShareBottomSheetState extends ConsumerState<VideoShareBottomSheet> {
   final TextEditingController _searchController = TextEditingController();
   final Set<String> _selectedRecipients = {};
   final Map<String, bool> _isGroupMap = {};
+  bool _sending = false;
+  // ignore: unused_field
   String _searchQuery = '';
 
   @override
@@ -36,6 +38,34 @@ class _VideoShareBottomSheetState extends ConsumerState<VideoShareBottomSheet> {
   }
 
   Future<void> _handleSend({
+    String? singleRecipientId,
+    bool isSingleGroup = false,
+  }) async {
+    if (_sending) return;
+    setState(() => _sending = true);
+    try {
+      await _sendSelected(
+        singleRecipientId: singleRecipientId,
+        isSingleGroup: isSingleGroup,
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is StateError
+                  ? error.message.toString()
+                  : 'Chưa gửi được video. Vui lòng thử lại.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _sendSelected({
     String? singleRecipientId,
     bool isSingleGroup = false,
   }) async {
@@ -64,7 +94,8 @@ class _VideoShareBottomSheetState extends ConsumerState<VideoShareBottomSheet> {
 
     if (_selectedRecipients.isEmpty) return;
 
-    for (final recipientId in _selectedRecipients) {
+    final selectedCount = _selectedRecipients.length;
+    for (final recipientId in _selectedRecipients.toList()) {
       final isGroup = _isGroupMap[recipientId] ?? false;
       await repo.sendVideoShare(
         senderId: currentUser.uid,
@@ -73,15 +104,14 @@ class _VideoShareBottomSheetState extends ConsumerState<VideoShareBottomSheet> {
         isGroup: isGroup,
         caption: caption,
       );
+      _selectedRecipients.remove(recipientId);
     }
 
     if (mounted) {
       context.pop();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Đã chia sẻ cho ${_selectedRecipients.length} cuộc hội thoại!',
-          ),
+          content: Text('Đã chia sẻ cho $selectedCount cuộc hội thoại!'),
         ),
       );
     }
@@ -198,10 +228,6 @@ class _VideoShareBottomSheetState extends ConsumerState<VideoShareBottomSheet> {
               context,
             ).showSnackBar(const SnackBar(content: Text('Đã sao chép link!')));
           }),
-          _buildOption(Icons.download_rounded, 'Tải về', isDark, () {}),
-          _buildOption(Icons.qr_code_scanner_rounded, 'Mã QR', isDark, () {}),
-          _buildOption(Icons.sms_rounded, 'Tin nhắn', isDark, () {}),
-          _buildOption(Icons.more_horiz, 'Thêm', isDark, () {}),
         ],
       ),
     );
@@ -319,7 +345,7 @@ class _VideoShareBottomSheetState extends ConsumerState<VideoShareBottomSheet> {
               borderRadius: BorderRadius.circular(8),
             ),
           ),
-          onPressed: () => _handleSend(),
+          onPressed: _sending ? null : () => _handleSend(),
           child: Text(
             'Gửi (${_selectedRecipients.length})',
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
@@ -360,7 +386,7 @@ class _RecipientTile extends ConsumerWidget {
         final profile = snap.data;
         final displayTitle = isGroup
             ? (title ?? 'Nhóm')
-            : (profile?.username ?? id.substring(0, 8));
+            : (profile?.username ?? 'Người dùng');
         final displayAvatar = isGroup
             ? (avatar ?? '')
             : (profile?.avatarUrl ?? '');

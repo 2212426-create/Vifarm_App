@@ -1,11 +1,13 @@
+import 'auth_navigation.dart';
+import '../../features/auth/layouts/session_screen.dart';
+import '../../features/delivery/layouts/addresses_screen.dart';
+import '../../features/delivery/layouts/shipping_settings_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:toptop_flutter/features/auth/providers/auth_provider.dart';
-import 'package:toptop_flutter/features/auth/providers/local_demo_auth_provider.dart';
-import 'package:toptop_flutter/features/video_upload/layouts/my_copyright_videos_screen.dart';
 import 'package:toptop_flutter/features/auth/layouts/auth_choice_screen.dart';
 import 'package:toptop_flutter/features/auth/layouts/login_screen.dart';
 import 'package:toptop_flutter/features/auth/layouts/signup_screen.dart';
@@ -63,12 +65,15 @@ class RouterNotifier extends ChangeNotifier {
 
   RouterNotifier(this._ref) {
     _ref.listen(authStateProvider, (_, __) => notifyListeners());
-    _ref.listen(localDemoAuthProvider, (_, __) => notifyListeners());
+    _ref.listen(sessionProvider, (_, __) => notifyListeners());
+    _ref.listen(authNotifierProvider, (_, __) => notifyListeners());
   }
 }
 
 final routerNotifierProvider = Provider<RouterNotifier>((ref) {
-  return RouterNotifier(ref);
+  final notifier = RouterNotifier(ref);
+  ref.onDispose(notifier.dispose);
+  return notifier;
 });
 
 /// Cấu hình GoRouter đa chế độ (Normal Buyer Shell vs Seller Workspace Shell)
@@ -84,12 +89,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       child: child,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         return SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(1.0, 0.0),
-            end: Offset.zero,
-          ).animate(
-            CurvedAnimation(parent: animation, curve: Curves.easeInOut),
-          ),
+          position:
+              Tween<Offset>(
+                begin: const Offset(1.0, 0.0),
+                end: Offset.zero,
+              ).animate(
+                CurvedAnimation(parent: animation, curve: Curves.easeInOut),
+              ),
           child: child,
         );
       },
@@ -103,40 +109,59 @@ final routerProvider = Provider<GoRouter>((ref) {
 
     redirect: (context, state) {
       final authState = ref.read(authStateProvider);
-      final isLoggedIn = ref.read(isAuthenticatedProvider);
-      final isLoading = authState.isLoading && !ref.read(isLocalDemoModeProvider);
+      final session = ref.read(sessionProvider);
+      final identity = authState.valueOrNull;
+      final isLoggedIn =
+          !session.isLoading &&
+          !session.hasError &&
+          session.valueOrNull?.uid == identity?.uid &&
+          identity != null;
+      final isLoading = authState.isLoading;
       final currentPath = state.uri.path;
 
-      if (currentPath == '/') return null; // Giữ nguyên '/' để SplashScreen thực thi animation
-      if (isLoading) return null;
+      if (currentPath == '/')
+        return null; // Giữ nguyên '/' để SplashScreen thực thi animation
+      if (isLoading || ref.read(authNotifierProvider).isLoading) return null;
 
       final isAuthRoute = currentPath.startsWith('/auth');
+      final isSessionRoute = currentPath == '/session';
 
       final isAllowedGuestRoute =
-          isAuthRoute ||
-          currentPath == '/home' ||
-          currentPath == '/near-me' ||
-          currentPath == '/marketplace' ||
-          currentPath == '/search' ||
-          currentPath.startsWith('/hashtag/') ||
-          currentPath.startsWith('/store/') ||
-          currentPath.startsWith('/marketplace/products/') ||
-          currentPath.startsWith('/journal/') ||
-          currentPath.startsWith('/video/') ||
-          currentPath.startsWith('/user/');
+          isAuthRoute || isSessionRoute || isPublicLocation(currentPath);
 
-      if (!isLoggedIn && !isAllowedGuestRoute) {
-        return '/auth';
-      }
-
-      if (isLoggedIn && isAuthRoute) {
+      if (isLoggedIn &&
+          currentPath.startsWith('/admin/') &&
+          !['admin', 'moderator'].contains(session.valueOrNull!.account.role))
         return '/home';
+      final from = safeReturnLocation(state.uri.queryParameters['from']);
+      if (isLoggedIn && (isAuthRoute || isSessionRoute)) {
+        ref.read(authRepositoryProvider).diagnostic(12, operation: 'redirect');
+        return from;
+      }
+      if (identity != null &&
+          !isLoggedIn &&
+          (isAuthRoute || !isAllowedGuestRoute)) {
+        return Uri(
+          path: '/session',
+          queryParameters: {'from': isAuthRoute ? from : state.uri.toString()},
+        ).toString();
+      }
+      if (identity == null && isSessionRoute) return '/auth';
+      if (!isLoggedIn && !isAllowedGuestRoute) {
+        return Uri(
+          path: '/auth',
+          queryParameters: {'from': state.uri.toString()},
+        ).toString();
       }
 
       return null;
     },
 
     routes: [
+      GoRoute(
+        path: '/session',
+        builder: (context, state) => const SessionScreen(),
+      ),
       GoRoute(path: '/', builder: (context, state) => const SplashScreen()),
 
       GoRoute(
@@ -271,10 +296,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SearchScreen(),
       ),
 
-      GoRoute(
-        path: '/inbox',
-        builder: (context, state) => const InboxScreen(),
-      ),
+      GoRoute(path: '/inbox', builder: (context, state) => const InboxScreen()),
 
       GoRoute(
         path: '/profile',
@@ -358,11 +380,27 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
 
-      GoRoute(
-        path: '/cart',
-        builder: (context, state) => const CartScreen(),
-      ),
+      GoRoute(path: '/cart', builder: (context, state) => const CartScreen()),
 
+      GoRoute(
+        path: '/addresses',
+        builder: (context, state) => AddressesScreen(
+          select: state.uri.queryParameters['select'] == 'true',
+        ),
+      ),
+      GoRoute(
+        path: '/addresses/new',
+        builder: (context, state) => const AddressFormScreen(),
+      ),
+      GoRoute(
+        path: '/addresses/:addressId/edit',
+        builder: (context, state) =>
+            AddressEditScreen(addressId: state.pathParameters['addressId']!),
+      ),
+      GoRoute(
+        path: '/seller/shipping',
+        builder: (context, state) => const ShippingSettingsScreen(),
+      ),
       GoRoute(
         path: '/checkout',
         builder: (context, state) => const CheckoutScreen(),
@@ -392,12 +430,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           child: const CameraScreen(),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(1.0, 0.0),
-                end: Offset.zero,
-              ).animate(
-                CurvedAnimation(parent: animation, curve: Curves.easeInOut),
-              ),
+              position:
+                  Tween<Offset>(
+                    begin: const Offset(1.0, 0.0),
+                    end: Offset.zero,
+                  ).animate(
+                    CurvedAnimation(parent: animation, curve: Curves.easeInOut),
+                  ),
               child: child,
             );
           },
@@ -416,15 +455,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
 
       GoRoute(
-        path: '/my-videos',
-        builder: (context, state) => const MyCopyrightVideosScreen(),
-      ),
-
-      GoRoute(
         path: '/video/:videoId',
         builder: (context, state) {
           final videoId = state.pathParameters['videoId'] ?? '';
-          final showComments = state.uri.queryParameters['showComments'] == 'true';
+          final showComments =
+              state.uri.queryParameters['showComments'] == 'true';
           return SingleVideoScreen(
             videoId: videoId,
             showComments: showComments,
@@ -508,10 +543,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           final name = state.uri.queryParameters['name'] ?? 'Nhóm';
           return buildSlidePage(
             key: state.pageKey,
-            child: GroupChatScreen(
-              groupId: groupId,
-              groupName: name,
-            ),
+            child: GroupChatScreen(groupId: groupId, groupName: name),
           );
         },
       ),
@@ -560,10 +592,8 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       GoRoute(
         path: '/settings',
-        pageBuilder: (context, state) => buildSlidePage(
-          key: state.pageKey,
-          child: const SettingsScreen(),
-        ),
+        pageBuilder: (context, state) =>
+            buildSlidePage(key: state.pageKey, child: const SettingsScreen()),
         routes: [
           GoRoute(
             path: 'account',

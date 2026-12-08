@@ -14,6 +14,7 @@ class ChatBubble extends StatelessWidget {
   final bool isMe;
   final String otherUserAvatar;
   final bool showSeenAvatar;
+  final bool deliveryPending;
 
   /// ID của người dùng hiện tại (để check seen status)
   final String? currentUid;
@@ -24,6 +25,7 @@ class ChatBubble extends StatelessWidget {
     required this.isMe,
     required this.otherUserAvatar,
     this.showSeenAvatar = false,
+    this.deliveryPending = false,
     this.currentUid,
   });
 
@@ -68,16 +70,23 @@ class ChatBubble extends StatelessWidget {
                   color: isDark ? AppTheme.textHint : Colors.grey[500],
                 ),
                 filled: true,
-                fillColor: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF0F0F0),
+                fillColor: isDark
+                    ? const Color(0xFF2C2C2E)
+                    : const Color(0xFFF0F0F0),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                   borderSide: BorderSide(
-                    color: isDark ? AppTheme.dividerColor : const Color(0xFFE3E3E4),
+                    color: isDark
+                        ? AppTheme.dividerColor
+                        : const Color(0xFFE3E3E4),
                   ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Color(0xFFFE2C55), width: 1.5),
+                  borderSide: const BorderSide(
+                    color: Color(0xFFFE2C55),
+                    width: 1.5,
+                  ),
                 ),
               ),
             ),
@@ -100,21 +109,25 @@ class ChatBubble extends StatelessWidget {
             onPressed: () {
               final content = controller.text.trim();
               if (content.isNotEmpty) {
-                docRef.update({'appeal': content}).then((_) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Đã gửi phản ánh thành công!')),
-                    );
-                    Navigator.pop(context);
-                  }
-                }).catchError((error) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Lỗi: $error')),
-                    );
-                  }
-                });
+                docRef
+                    .update({'appeal': content})
+                    .then((_) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Đã gửi phản ánh thành công!'),
+                          ),
+                        );
+                        Navigator.pop(context);
+                      }
+                    })
+                    .catchError((error) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(
+                          context,
+                        ).showSnackBar(SnackBar(content: Text('Lỗi: $error')));
+                      }
+                    });
               }
             },
             child: const Text('Gửi', style: TextStyle(color: Colors.white)),
@@ -133,20 +146,7 @@ class ChatBubble extends StatelessWidget {
     if (message.type == 'video_share') {
       final videoId = message.metadata?['videoId'] as String? ?? '';
       if (videoId.isNotEmpty) {
-        // Xác định roomId để khi bấm vào có thể vuốt dọc được
-        String? roomId;
-        if (currentUid != null) {
-          // Logic Heuristic: Nếu receiverId là UID (1-1), tính RoomId composite.
-          // Nếu là Group (thường ngắn hơn hoặc prefix group_), dùng trực tiếp.
-          if (message.receiverId.length >= 20 && !message.receiverId.startsWith('group')) {
-             roomId = (currentUid!.compareTo(message.receiverId) < 0)
-                 ? '${currentUid}_${message.receiverId}' 
-                 : '${message.receiverId}_$currentUid';
-          } else {
-             roomId = message.receiverId; 
-          }
-        }
-        return VideoShareCard(videoId: videoId, roomId: roomId);
+        return VideoShareCard(videoId: videoId);
       }
     }
 
@@ -156,13 +156,15 @@ class ChatBubble extends StatelessWidget {
       final startIdx = text.indexOf(sharePrefix);
       int endIdx = text.indexOf(' ', startIdx);
       if (endIdx == -1) endIdx = text.length;
-      final videoId =
-          text.substring(startIdx + sharePrefix.length, endIdx).trim();
+      final videoId = text
+          .substring(startIdx + sharePrefix.length, endIdx)
+          .trim();
 
       if (videoId.isNotEmpty) {
         return Column(
-          crossAxisAlignment:
-              isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          crossAxisAlignment: isMe
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             if (text.substring(0, startIdx).trim().isNotEmpty)
@@ -188,15 +190,15 @@ class ChatBubble extends StatelessWidget {
     if (text.contains('[APPEAL:') && text.endsWith(']')) {
       final appealIdx = text.indexOf(' [APPEAL:');
       final displayText = text.substring(0, appealIdx);
-      final reportId =
-          text.substring(text.indexOf(':') + 1, text.length - 1);
+      final reportId = text.substring(text.indexOf(':') + 1, text.length - 1);
       const clickKeyword = 'nhấn vào đây';
       final keywordIdx = displayText.indexOf(clickKeyword);
 
       if (keywordIdx != -1) {
         final preText = displayText.substring(0, keywordIdx);
-        final postText =
-            displayText.substring(keywordIdx + clickKeyword.length);
+        final postText = displayText.substring(
+          keywordIdx + clickKeyword.length,
+        );
         return RichText(
           text: TextSpan(
             style: const TextStyle(color: Colors.white, fontSize: 14),
@@ -217,8 +219,10 @@ class ChatBubble extends StatelessWidget {
           ),
         );
       }
-      return Text(displayText,
-          style: const TextStyle(color: Colors.white, fontSize: 14));
+      return Text(
+        displayText,
+        style: const TextStyle(color: Colors.white, fontSize: 14),
+      );
     }
 
     // ── 4. Sticker message ──────────────────────────────────────────────
@@ -283,6 +287,12 @@ class ChatBubble extends StatelessWidget {
   /// Widget Read Receipt (tick xanh / xám hoặc avatar đối phương khi đã đọc)
   Widget _buildReadReceipt(BuildContext context) {
     if (!isMe) return const SizedBox.shrink();
+    if (deliveryPending) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 4),
+        child: Text('Đang gửi…', style: TextStyle(fontSize: 11)),
+      );
+    }
 
     final receiverId = message.receiverId;
     final isSeen = message.isSeenBy(receiverId);
@@ -321,7 +331,11 @@ class ChatBubble extends StatelessWidget {
                   fit: BoxFit.cover,
                   errorWidget: (context, url, error) => Container(
                     color: Colors.grey,
-                    child: const Icon(Icons.person, size: 8, color: Colors.white),
+                    child: const Icon(
+                      Icons.person,
+                      size: 8,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),
@@ -334,7 +348,11 @@ class ChatBubble extends StatelessWidget {
                 color: const Color(0xFFFE2C55).withValues(alpha: 0.15),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.person, size: 8, color: Color(0xFFFE2C55)),
+              child: const Icon(
+                Icons.person,
+                size: 8,
+                color: Color(0xFFFE2C55),
+              ),
             )
           else if (!isSeen) // Nếu chưa xem -> hiển thị double tick xám nhạt (sent)
             SizedBox(
@@ -367,14 +385,18 @@ class ChatBubble extends StatelessWidget {
                   Icon(
                     Icons.done,
                     size: 14,
-                    color: isDark ? const Color(0xFF25F4EE) : const Color(0xFF0095F6),
+                    color: isDark
+                        ? const Color(0xFF25F4EE)
+                        : const Color(0xFF0095F6),
                   ),
                   Positioned(
                     left: 4,
                     child: Icon(
                       Icons.done,
                       size: 14,
-                      color: isDark ? const Color(0xFF25F4EE) : const Color(0xFF0095F6),
+                      color: isDark
+                          ? const Color(0xFF25F4EE)
+                          : const Color(0xFF0095F6),
                     ),
                   ),
                 ],
@@ -396,8 +418,9 @@ class ChatBubble extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
-        mainAxisAlignment:
-            isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: isMe
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           // Avatar người gửi đến (chỉ hiển thị ở bên trái)
@@ -409,8 +432,11 @@ class ChatBubble extends StatelessWidget {
                   ? CachedNetworkImageProvider(otherUserAvatar, maxWidth: 80)
                   : null,
               child: otherUserAvatar.isEmpty
-                  ? Icon(Icons.person,
-                      color: isDark ? Colors.white : Colors.black54, size: 16)
+                  ? Icon(
+                      Icons.person,
+                      color: isDark ? Colors.white : Colors.black54,
+                      size: 16,
+                    )
                   : null,
             ),
             const SizedBox(width: 8),
@@ -419,8 +445,9 @@ class ChatBubble extends StatelessWidget {
           // Bong bóng tin nhắn
           Flexible(
             child: Column(
-              crossAxisAlignment:
-                  isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              crossAxisAlignment: isMe
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Nội dung bubble
@@ -429,20 +456,20 @@ class ChatBubble extends StatelessWidget {
                     ? _buildMessageContent(context)
                     : Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 10),
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
                         decoration: BoxDecoration(
                           color: isMe
                               ? const Color(0xFFFE2C55)
                               : (isDark
-                                  ? const Color(0xFF242428)
-                                  : const Color(0xFFEEEEEE)),
+                                    ? const Color(0xFF242428)
+                                    : const Color(0xFFEEEEEE)),
                           borderRadius: BorderRadius.only(
                             topLeft: const Radius.circular(16),
                             topRight: const Radius.circular(16),
-                            bottomLeft:
-                                Radius.circular(isMe ? 16 : 4),
-                            bottomRight:
-                                Radius.circular(isMe ? 4 : 16),
+                            bottomLeft: Radius.circular(isMe ? 16 : 4),
+                            bottomRight: Radius.circular(isMe ? 4 : 16),
                           ),
                         ),
                         child: _buildMessageContent(context),

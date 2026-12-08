@@ -1,0 +1,14 @@
+[
+  {
+    "sent_keys": "nang",
+    "actual_text": "nang",
+    "focused": "true",
+    "known_video_present": true
+  },
+  {
+    "sent_keys": "nawng",
+    "actual_text": "n\u0103ng",
+    "focused": "true",
+    "known_video_present": true
+  }
+]

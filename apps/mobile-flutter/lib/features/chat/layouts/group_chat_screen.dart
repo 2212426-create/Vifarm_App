@@ -1,12 +1,11 @@
+import '../../../shared/widgets/safe_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../video_upload/providers/upload_provider.dart';
 import '../models/chat_message_model.dart';
 import '../repositories/group_chat_repository.dart';
 import '../providers/chat_provider.dart';
@@ -94,51 +93,6 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
     }
   }
 
-  Future<void> _sendImage() async {
-    if (!_canSend || _sending) return;
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 50,
-      maxWidth: 1024,
-      maxHeight: 1024,
-    );
-    if (picked == null || !mounted || !_canSend) return;
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Đang tải ảnh lên...'),
-          duration: Duration(seconds: 30),
-        ),
-      );
-    }
-
-    try {
-      final uploadRepo = ref.read(uploadRepositoryProvider);
-      final url = await uploadRepo.uploadImageToCloudinary(file: picked);
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      if (!await _sendMessage(type: 'image', messageText: url)) return;
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Gửi ảnh thành công!')));
-      }
-    } catch (e) {
-      debugPrint("Error sending image to Cloudinary: $e");
-      if (mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Lỗi gửi ảnh: $e')));
-      }
-    }
-  }
-
   void _showStickerPicker() {
     if (!_canSend) return;
     showModalBottomSheet(
@@ -182,6 +136,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _myUid = ref.watch(authStateProvider).valueOrNull?.uid;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final cs = theme.colorScheme;
@@ -228,38 +183,39 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
                 ),
                 onChanged: (v) => setState(() {}),
               )
-            : StreamBuilder<DocumentSnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection('chats')
-                    .doc(widget.groupId)
-                    .snapshots(),
-                builder: (context, snapshot) {
-                  final data = snapshot.data?.data() as Map<String, dynamic>?;
-                  final name = data?['groupName'] ?? widget.groupName;
-                  final membersCount =
-                      (data?['memberIds'] as List?)?.length ?? 0;
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        name,
-                        style: TextStyle(
-                          color: cs.onSurface,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
+            : Row(
+                children: [
+                  SafeImage(
+                    imageUrl: group.valueOrNull?['avatarUrl'] as String?,
+                    width: 36,
+                    height: 36,
+                    borderRadius: BorderRadius.circular(18),
+                    placeholderIcon: Icons.group,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          group.valueOrNull?['groupName'] as String? ??
+                              widget.groupName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: cs.onSurface,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                      ),
-                      Text(
-                        '$membersCount thành viên',
-                        style: TextStyle(
-                          color: AppTheme.textHint,
-                          fontSize: 11,
+                        Text(
+                          '${(group.valueOrNull?['memberIds'] as List?)?.length ?? 0} thành viên',
+                          style: theme.textTheme.labelSmall,
                         ),
-                      ),
-                    ],
-                  );
-                },
+                      ],
+                    ),
+                  ),
+                ],
               ),
         actions: [
           IconButton(
@@ -275,172 +231,213 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('chats')
-                  .doc(widget.groupId)
-                  .collection('messages')
-                  .orderBy('timestamp', descending: true)
-                  .snapshots(),
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Center(
-                    child: Text(
-                      'Không thể đọc tin nhắn. Nhóm có thể không còn quyền truy cập.',
-                    ),
-                  );
-                }
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                var docs = snapshot.data!.docs;
-
-                if (_isSearching && _searchController.text.isNotEmpty) {
-                  final query = _searchController.text.toLowerCase();
-                  docs = docs.where((doc) {
-                    final msgData = doc.data() as Map<String, dynamic>;
-                    final text = (msgData['message'] as String? ?? '')
-                        .toLowerCase();
-                    return text.contains(query);
-                  }).toList();
-                }
-
-                return ListView.builder(
-                  controller: _scrollController,
-                  reverse: true,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  itemCount: docs.length + (_isSearching ? 0 : 1),
-                  itemBuilder: (context, index) {
-                    if (!_isSearching && index == docs.length) {
-                      return _buildGroupHeader(context);
-                    }
-                    final data = docs[index].data() as Map<String, dynamic>;
-                    final msg = ChatMessageModel.fromMap(
-                      data,
-                      id: docs[index].id,
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: StreamBuilder<QuerySnapshot>(
+                stream: FirebaseFirestore.instance
+                    .collection('chats')
+                    .doc(widget.groupId)
+                    .collection('messages')
+                    .orderBy('timestamp', descending: true)
+                    .snapshots(),
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return const Center(
+                      child: Text(
+                        'Không thể đọc tin nhắn. Nhóm có thể không còn quyền truy cập.',
+                      ),
                     );
-                    final isMsgMe = msg.senderId == _myUid;
+                  }
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
 
-                    if (msg.type == 'system') {
-                      return Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text(
-                            msg.message,
-                            style: const TextStyle(
-                              color: Colors.grey,
-                              fontSize: 12,
+                  var docs = snapshot.data!.docs;
+
+                  if (_isSearching && _searchController.text.isNotEmpty) {
+                    final query = _searchController.text.toLowerCase();
+                    docs = docs.where((doc) {
+                      final msgData = doc.data() as Map<String, dynamic>;
+                      final text = (msgData['message'] as String? ?? '')
+                          .toLowerCase();
+                      return text.contains(query);
+                    }).toList();
+                  }
+
+                  return ListView.builder(
+                    controller: _scrollController,
+                    reverse: true,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    itemCount: docs.length + (_isSearching ? 0 : 1),
+                    itemBuilder: (context, index) {
+                      if (!_isSearching && index == docs.length) {
+                        return _buildGroupHeader(context);
+                      }
+                      final data = docs[index].data() as Map<String, dynamic>;
+                      final msg = ChatMessageModel.fromMap(
+                        data,
+                        id: docs[index].id,
+                      );
+                      final isMsgMe = msg.senderId == _myUid;
+
+                      if (msg.type == 'system') {
+                        return Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(
+                              msg.message,
+                              style: const TextStyle(
+                                color: Colors.grey,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
-                        ),
+                        );
+                      }
+
+                      final sender = ref
+                          .watch(chatProfileProvider(msg.senderId))
+                          .valueOrNull;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (!isMsgMe)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 38, top: 8),
+                              child: InkWell(
+                                onTap: () =>
+                                    context.push('/user/${msg.senderId}'),
+                                child: Text(
+                                  sender?.username.isNotEmpty == true
+                                      ? sender!.username
+                                      : 'Thành viên',
+                                  style: theme.textTheme.labelSmall,
+                                ),
+                              ),
+                            ),
+                          ChatBubble(
+                            message: msg,
+                            isMe: isMsgMe,
+                            otherUserAvatar: sender?.avatarUrl ?? '',
+                            currentUid: _myUid,
+                            deliveryPending:
+                                docs[index].metadata.hasPendingWrites,
+                          ),
+                        ],
                       );
-                    }
-
-                    return ChatBubble(
-                      message: msg,
-                      isMe: isMsgMe,
-                      otherUserAvatar: '',
-                      currentUid: _myUid,
-                    );
-                  },
-                );
-              },
+                    },
+                  );
+                },
+              ),
             ),
-          ),
 
-          // Thanh nhập tin nhắn
-          if (!_canSend)
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  closed
-                      ? 'Nhóm đã kết thúc. Bạn chỉ có thể xem lịch sử.'
-                      : group.isLoading
-                      ? 'Đang kiểm tra trạng thái nhóm...'
-                      : 'Bạn không có quyền gửi tin trong nhóm này.',
-                ),
-              ),
-            )
-          else
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: inputBarBg,
-                border: Border(
-                  top: BorderSide(color: inputBarBorder, width: 0.5),
-                ),
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(
-                      Icons.camera_alt_outlined,
-                      color: AppTheme.textHint,
-                    ),
-                    onPressed: _sendImage,
+            // Thanh nhập tin nhắn
+            if (!_canSend)
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    closed
+                        ? 'Nhóm đã kết thúc. Bạn chỉ có thể xem lịch sử.'
+                        : group.isLoading
+                        ? 'Đang kiểm tra trạng thái nhóm...'
+                        : 'Bạn không có quyền gửi tin trong nhóm này.',
                   ),
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: bubbleInputBg,
-                        borderRadius: BorderRadius.circular(22),
+                ),
+              )
+            else
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: inputBarBg,
+                  border: Border(
+                    top: BorderSide(color: inputBarBorder, width: 0.5),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(
+                        Icons.camera_alt_outlined,
+                        color: AppTheme.textHint,
                       ),
-                      child: TextField(
-                        controller: _messageController,
-                        style: TextStyle(color: cs.onSurface, fontSize: 14),
-                        decoration: InputDecoration(
-                          hintText: 'Nhắn tin...',
-                          hintStyle: TextStyle(
-                            color: AppTheme.textHint,
-                            fontSize: 14,
-                          ),
-                          border: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
+                      tooltip: 'Gửi ảnh tạm dừng: cần lưu trữ riêng tư',
+                      onPressed: null,
+                    ),
+                    Expanded(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: bubbleInputBg,
+                          borderRadius: BorderRadius.circular(22),
                         ),
-                        onSubmitted: (_) => _sendMessage(),
+                        child: TextField(
+                          controller: _messageController,
+                          minLines: 1,
+                          maxLines: 4,
+                          style: TextStyle(color: cs.onSurface, fontSize: 14),
+                          decoration: InputDecoration(
+                            hintText: 'Nhắn tin...',
+                            hintStyle: TextStyle(
+                              color: AppTheme.textHint,
+                              fontSize: 14,
+                            ),
+                            border: InputBorder.none,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                          ),
+                          onSubmitted: (_) => _sendMessage(),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.sentiment_satisfied_alt_outlined,
-                      color: AppTheme.textHint,
+                    const SizedBox(width: 8),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.sentiment_satisfied_alt_outlined,
+                        color: AppTheme.textHint,
+                      ),
+                      onPressed: _showStickerPicker,
                     ),
-                    onPressed: _showStickerPicker,
-                  ),
-                  Material(
-                    color: const Color(0xFFFE2C55),
-                    borderRadius: BorderRadius.circular(22),
-                    child: InkWell(
+                    Material(
+                      color: cs.primary,
                       borderRadius: BorderRadius.circular(22),
-                      onTap: _sending ? null : () => _sendMessage(),
-                      child: const Padding(
-                        padding: EdgeInsets.all(10),
-                        child: Icon(
-                          Icons.send_rounded,
-                          color: Colors.white,
-                          size: 20,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(22),
+                        onTap: _sending ? null : () => _sendMessage(),
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: _sending
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.send_rounded,
+                                  color: Colors.white,
+                                  size: 20,
+                                ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -522,15 +519,6 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
                       },
                     ),
                     const SizedBox(width: 32),
-                    _buildHeaderAction(Icons.link, 'Liên kết mời', () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Mời bằng liên kết chưa được hỗ trợ. Chủ nhóm có thể thêm thành viên.',
-                          ),
-                        ),
-                      );
-                    }),
                   ],
                 ),
               const SizedBox(height: 24),
@@ -549,7 +537,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
           CircleAvatar(
             radius: 24,
             backgroundColor: Colors.grey.withValues(alpha: 0.1),
-            child: Icon(icon, color: Colors.black87),
+            child: Icon(icon, color: Theme.of(context).colorScheme.onSurface),
           ),
           const SizedBox(height: 8),
           Text(

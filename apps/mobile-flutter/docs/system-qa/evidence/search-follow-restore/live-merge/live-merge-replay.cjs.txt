@@ -1,0 +1,9 @@
+﻿const fs=require('node:fs'),path=require('node:path'),Module=require('node:module');
+const mode=process.argv[2],root=process.cwd();
+const original=mode==='follow'?'test/firestore/follow_published_rules_test.cjs':mode==='search'?'test/firestore/search_restore_rules_test.cjs':'test/firestore/auth_session_rules_test.cjs';
+let src=fs.readFileSync(original,'utf8');
+if(mode==='follow')src=src.replace('docs/system-qa/evidence/search-follow-restore/follow-contract','docs/system-qa/evidence/search-follow-restore/live-merge/follow-contract');
+if(mode==='search')src=src.replace('docs/system-qa/evidence/search-follow-restore/search-contract.json','docs/system-qa/evidence/search-follow-restore/live-merge/search-contract.json');
+if(mode==='auth')src=src.replace('firestore.auth-session-hotfix.rules','firestore.production-candidate.rules').replace('docs/system-qa/evidence/auth-session','docs/system-qa/evidence/search-follow-restore/live-merge/auth-contract');
+const filename=path.resolve(original),m=new Module(filename,module);m.filename=filename;m.paths=Module._nodeModulePaths(path.dirname(filename));
+m._compile(src,filename);

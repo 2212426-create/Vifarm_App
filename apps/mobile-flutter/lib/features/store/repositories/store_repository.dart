@@ -1,16 +1,16 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../../core/media/platform_media.dart';
 import '../../../core/providers/firebase_providers.dart';
+import '../../../core/services/cloudinary_media_service.dart';
 import '../models/store_model.dart';
 
 final storeRepositoryProvider = Provider<StoreRepository>((ref) {
   return StoreRepository(
     firestore: ref.watch(firestoreProvider),
-    storage: ref.watch(firebaseStorageProvider),
+    cloudinaryService: ref.watch(cloudinaryMediaServiceProvider),
   );
 });
 
@@ -39,13 +39,13 @@ final adminStoresStreamProvider =
 
 class StoreRepository {
   final FirebaseFirestore _firestore;
-  final FirebaseStorage _storage;
+  final CloudinaryMediaService _cloudinaryService;
 
   StoreRepository({
     required FirebaseFirestore firestore,
-    FirebaseStorage? storage,
+    CloudinaryMediaService? cloudinaryService,
   }) : _firestore = firestore,
-       _storage = storage ?? FirebaseStorage.instance;
+       _cloudinaryService = cloudinaryService ?? CloudinaryMediaService();
 
   /// Stream thông tin gian hàng của user (Mỗi tài khoản tối đa 1 gian hàng)
   Stream<StoreModel?> watchUserStore(String ownerId) {
@@ -80,7 +80,8 @@ class StoreRepository {
     if (storeId.isEmpty) return Stream.value(null);
     return _firestore.collection('stores').doc(storeId).snapshots().map((doc) {
       if (!doc.exists) return null;
-      return StoreModel.fromMap(doc.data()!, doc.id);
+      final store = StoreModel.fromMap(doc.data()!, doc.id);
+      return store.canSell ? store : null;
     });
   }
 
@@ -90,10 +91,12 @@ class StoreRepository {
         .collection('stores')
         .where('status', isEqualTo: 'approved')
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => StoreModel.fromMap(doc.data(), doc.id))
-            .where((s) => s.operatingStatus == 'active')
-            .toList());
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => StoreModel.fromMap(doc.data(), doc.id))
+              .where((s) => s.operatingStatus == 'active')
+              .toList(),
+        );
   }
 
   /// Stream danh sách gian hàng dành cho Admin xét duyệt
@@ -118,166 +121,100 @@ class StoreRepository {
     });
   }
 
-  /// Tải tệp phương tiện (Avatar, Bìa, Giấy tờ) gian hàng lên Firebase Storage an toàn
+  /// Tải tệp phương tiện (Avatar, Bìa, Giấy tờ) gian hàng
   Future<String> uploadStoreMedia({
     required String ownerId,
     required XFile file,
     required String type, // 'avatar' | 'cover' | 'doc'
   }) async {
-    final attemptId = DateTime.now().millisecondsSinceEpoch
-        .toString()
-        .substring(7);
     final isAuthenticated = ownerId.isNotEmpty;
-
-    debugPrint(
-      '[StorageDebug] Attempt #$attemptId - Stage 1: AuthCheck (isAuth=$isAuthenticated), Type=$type, FileName=${file.name}',
-    );
-
     if (!isAuthenticated) {
       throw Exception('Thông tin người dùng không hợp lệ hoặc chưa đăng nhập.');
     }
 
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final sanitizedFileName = file.name.replaceAll(
-      RegExp(r'[^a-zA-Z0-9._-]'),
-      '_',
-    );
-
-    late final String path;
-    if (type == 'avatar') {
-      path = 'stores/$ownerId/avatar_$timestamp.jpg';
-    } else if (type == 'cover') {
-      path = 'stores/$ownerId/cover_$timestamp.jpg';
-    } else {
-      path = 'stores/$ownerId/docs/${timestamp}_$sanitizedFileName';
-    }
-
-    final bytes = await file.readAsBytes();
-    final metadata = SettableMetadata(
-      contentType:
-          file.mimeType ?? (path.endsWith('.png') ? 'image/png' : 'image/jpeg'),
-    );
-
-    debugPrint(
-      '[StorageDebug] Attempt #$attemptId - Stage 2: TargetBucket="${_storage.bucket}", Path="$path", Size=${bytes.length} bytes, Mime=${metadata.contentType}',
-    );
-
-    TaskSnapshot snapshot;
-    try {
-      final storageRef = _storage.ref().child(path);
-      final uploadTask = PlatformMedia.uploadToFirebaseStorage(
-        reference: storageRef,
-        file: file,
-        metadata: metadata,
-      );
-      snapshot = await uploadTask;
-      debugPrint(
-        '[StorageDebug] Attempt #$attemptId - Stage 3: Primary bucket upload completed.',
-      );
-    } catch (e) {
-      debugPrint(
-        '[StorageDebug] Attempt #$attemptId - Stage 3: Primary bucket upload failed ($e). Trying fallback bucket gs://mytiktokclone-f9789.appspot.com...',
-      );
+    if (type == 'avatar' || type == 'cover') {
       try {
-        final fallbackStorage = FirebaseStorage.instanceFor(
-          bucket: 'gs://mytiktokclone-f9789.appspot.com',
+        final downloadUrl = await _cloudinaryService.uploadImage(
+          file: file,
+          folder: 'vifarm/stores/$ownerId',
         );
-        final fallbackRef = fallbackStorage.ref().child(path);
-        final uploadTask = fallbackRef.putData(bytes, metadata);
-        snapshot = await uploadTask;
-        debugPrint(
-          '[StorageDebug] Attempt #$attemptId - Stage 3: Fallback bucket upload completed.',
-        );
-      } catch (fallbackError) {
-        if (fallbackError is FirebaseException) {
-          debugPrint(
-            '[StorageDebug] Attempt #$attemptId - Stage 3: Fallback FirebaseException code=${fallbackError.code}, msg=${fallbackError.message}',
-          );
-        } else {
-          debugPrint(
-            '[StorageDebug] Attempt #$attemptId - Stage 3: Fallback general error: $fallbackError',
-          );
+        if (downloadUrl.isEmpty) {
+          throw Exception('Không nhận được liên kết ảnh gian hàng hợp lệ.');
         }
-        rethrow;
+        return downloadUrl;
+      } catch (e) {
+        debugPrint('[StoreStorage] Cloudinary upload failed: $e');
+        throw Exception('Không thể tải ảnh gian hàng lên Cloudinary ($e).');
       }
-    }
-
-    debugPrint(
-      '[StorageDebug] Attempt #$attemptId - Stage 4: Querying getDownloadURL...',
-    );
-    try {
-      final downloadUrl = await snapshot.ref.getDownloadURL();
-      debugPrint(
-        '[StorageDebug] Attempt #$attemptId - Stage 5: Success! Download URL retrieved.',
+    } else {
+      // Bảo vệ dữ liệu riêng tư: Giấy tờ xác minh / CCCD / Giấy phép kinh doanh
+      throw Exception(
+        'Tải lên giấy tờ xác minh bảo mật yêu cầu hạ tầng lưu trữ riêng tư có xác thực. Chức năng upload tài liệu riêng tư đang tạm dừng (BLOCKED) để bảo vệ thông tin định danh người dùng.',
       );
-      return downloadUrl;
-    } catch (urlError) {
-      if (urlError is FirebaseException) {
-        debugPrint(
-          '[StorageDebug] Attempt #$attemptId - Stage 5: getDownloadURL FirebaseException code=${urlError.code}, msg=${urlError.message}',
-        );
-      } else {
-        debugPrint(
-          '[StorageDebug] Attempt #$attemptId - Stage 5: getDownloadURL error: $urlError',
-        );
-      }
-      rethrow;
     }
   }
 
   /// Lưu bản nháp hồ sơ đăng ký gian hàng
   Future<String> saveStoreDraft(StoreModel store) async {
-    final docRef = store.storeId.isNotEmpty
-        ? _firestore.collection('stores').doc(store.storeId)
-        : _firestore.collection('stores').doc();
-
-    final existing = await docRef.get();
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final map = store.toRegistrationMap();
-    map['storeId'] = docRef.id;
-    map['status'] = 'draft';
-    map['updatedAt'] = now;
-    if (!existing.exists) {
-      map['createdAt'] = now;
-      map['operatingStatus'] = 'active';
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || uid != store.ownerId) {
+      throw StateError('Không có quyền lưu hồ sơ gian hàng.');
     }
-
-    await docRef.set(map, SetOptions(merge: true));
+    DocumentReference<Map<String, dynamic>> docRef;
+    if (store.storeId.isNotEmpty) {
+      docRef = _firestore.collection('stores').doc(store.storeId);
+    } else {
+      final existing = await _firestore
+          .collection('stores')
+          .where('ownerId', isEqualTo: uid)
+          .limit(2)
+          .get(const GetOptions(source: Source.server));
+      if (existing.docs.length > 1) {
+        throw StateError(
+          'Tài khoản có nhiều hồ sơ gian hàng. Vui lòng liên hệ quản trị viên.',
+        );
+      }
+      docRef = existing.docs.isEmpty
+          ? _firestore.collection('stores').doc(uid)
+          : existing.docs.single.reference;
+    }
+    await _firestore.runTransaction((tx) async {
+      final existing = await tx.get(docRef);
+      if (existing.exists && existing.data()?['ownerId'] != uid) {
+        throw StateError('Không có quyền lưu hồ sơ.');
+      }
+      if (existing.exists &&
+          ![
+            'draft',
+            'needs_changes',
+            'rejected',
+          ].contains(existing.data()?['status'])) {
+        throw StateError(
+          'Không thể ghi đè hồ sơ đang xét duyệt hoặc đã duyệt bằng bản nháp.',
+        );
+      }
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final map = store.toRegistrationMap();
+      map.addAll({
+        'storeId': docRef.id,
+        'ownerId': uid,
+        'status': 'draft',
+        'updatedAt': now,
+      });
+      if (!existing.exists) {
+        map.addAll({'createdAt': now, 'operatingStatus': 'active'});
+      }
+      tx.set(docRef, map, SetOptions(merge: true));
+    });
     return docRef.id;
   }
 
   /// Gửi hồ sơ đăng ký gian hàng lên chờ xét duyệt (pending)
   Future<String> submitStoreRegistration(StoreModel store) async {
-    final docRef = store.storeId.isNotEmpty
-        ? _firestore.collection('stores').doc(store.storeId)
-        : _firestore.collection('stores').doc();
-
-    final docSnap = await docRef.get();
-    int newVersion = 1;
-    if (docSnap.exists) {
-      final currentVer = (docSnap.data()?['version'] as num?)?.toInt() ?? 1;
-      final currentStatus = docSnap.data()?['status'] as String? ?? 'draft';
-      if (currentStatus == 'needs_changes' || currentStatus == 'rejected') {
-        newVersion = currentVer + 1;
-      } else {
-        newVersion = currentVer;
-      }
-    }
-
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final map = store.toRegistrationMap();
-    map['storeId'] = docRef.id;
-    map['status'] = 'pending';
-    map['version'] = newVersion;
-    map['submittedAt'] = now;
-    map['updatedAt'] = now;
-    if (!docSnap.exists) {
-      map['createdAt'] = now;
-      map['operatingStatus'] = 'active';
-    }
-
-    await docRef.set(map, SetOptions(merge: true));
-    return docRef.id;
+    // No private document store is configured. A public URL/folder is not access control.
+    throw StateError(
+      'Gửi duyệt cần hệ thống lưu trữ giấy tờ riêng tư. Vui lòng lưu nháp; chức năng xác minh đang chờ hạ tầng bảo mật.',
+    );
   }
 
   /// Admin xét duyệt hồ sơ gian hàng (Transaction với kiểm tra phiên bản & chống tự duyệt)
@@ -358,7 +295,43 @@ class StoreRepository {
     String storeId,
     Map<String, dynamic> data,
   ) async {
-    data['updatedAt'] = DateTime.now().millisecondsSinceEpoch;
-    await _firestore.collection('stores').doc(storeId).update(data);
+    const allowed = {
+      'storeName',
+      'description',
+      'avatarUrl',
+      'coverUrl',
+      'contactName',
+      'phone',
+      'address',
+      'region',
+      'operatingStatus',
+    };
+    if (data.keys.any((key) => !allowed.contains(key))) {
+      throw StateError('Không được thay đổi trường quản trị gian hàng.');
+    }
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final ref = _firestore.collection('stores').doc(storeId);
+    await _firestore.runTransaction((tx) async {
+      final doc = await tx.get(ref);
+      if (!doc.exists || uid == null || doc.data()?['ownerId'] != uid) {
+        throw StateError('Không có quyền sửa gian hàng.');
+      }
+      if (doc.data()?['status'] != 'approved') {
+        throw StateError('Gian hàng chưa được duyệt.');
+      }
+      if (doc.data()?['operatingStatus'] != 'active') {
+        throw StateError(
+          'Gian hàng đang ngừng hoạt động. Vui lòng liên hệ quản trị viên.',
+        );
+      }
+      if (data['operatingStatus'] != null &&
+          !['active', 'suspended'].contains(data['operatingStatus'])) {
+        throw StateError('Trạng thái không hợp lệ.');
+      }
+      tx.update(ref, {
+        ...data,
+        'updatedAt': DateTime.now().millisecondsSinceEpoch,
+      });
+    });
   }
 }

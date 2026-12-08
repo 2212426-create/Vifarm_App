@@ -1,0 +1,137 @@
+[
+  {
+    "label": "ordered-public",
+    "query": {
+      "from": [
+        {
+          "collectionId": "videos"
+        }
+      ],
+      "where": {
+        "compositeFilter": {
+          "op": "AND",
+          "filters": [
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "isPublic"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "booleanValue": true
+                }
+              }
+            },
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "moderationStatus"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "approved"
+                }
+              }
+            },
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "status"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "active"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "orderBy": [
+        {
+          "field": {
+            "fieldPath": "timestamp"
+          },
+          "direction": "DESCENDING"
+        }
+      ],
+      "limit": 50
+    },
+    "http": 400,
+    "status": "FAILED_PRECONDITION",
+    "message": "The query requires an index. You can create it here: https://console.firebase.google.com/v1/r/project/mytiktokclone-f9789/firestore/indexes?create_composite=ClJwcm9qZWN0cy9teXRpa3Rva2Nsb25lLWY5Nzg5L2RhdGFiYXNlcy8oZGVmYXVsdCkvY29sbGVjdGlvbkdyb3Vwcy92aWRlb3MvaW5kZXhlcy9fEAEaDAoIaXNQdWJsaWMQARoUChBtb2RlcmF0aW9uU3RhdHVzEAEaCgoGc3RhdHVzEAEaDQoJdGltZXN0YW1wEAIaDAoIX19uYW1lX18QAg"
+  },
+  {
+    "label": "ordered-lamdong",
+    "query": {
+      "from": [
+        {
+          "collectionId": "videos"
+        }
+      ],
+      "where": {
+        "compositeFilter": {
+          "op": "AND",
+          "filters": [
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "isPublic"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "booleanValue": true
+                }
+              }
+            },
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "moderationStatus"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "approved"
+                }
+              }
+            },
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "status"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "active"
+                }
+              }
+            },
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "region"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "Lâm Đồng"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "orderBy": [
+        {
+          "field": {
+            "fieldPath": "timestamp"
+          },
+          "direction": "DESCENDING"
+        }
+      ],
+      "limit": 50
+    },
+    "http": 400,
+    "status": "FAILED_PRECONDITION",
+    "message": "The query requires an index. You can create it here: https://console.firebase.google.com/v1/r/project/mytiktokclone-f9789/firestore/indexes?create_composite=ClJwcm9qZWN0cy9teXRpa3Rva2Nsb25lLWY5Nzg5L2RhdGFiYXNlcy8oZGVmYXVsdCkvY29sbGVjdGlvbkdyb3Vwcy92aWRlb3MvaW5kZXhlcy9fEAEaDAoIaXNQdWJsaWMQARoUChBtb2RlcmF0aW9uU3RhdHVzEAEaCgoGcmVnaW9uEAEaCgoGc3RhdHVzEAEaDQoJdGltZXN0YW1wEAIaDAoIX19uYW1lX18QAg"
+  }
+]

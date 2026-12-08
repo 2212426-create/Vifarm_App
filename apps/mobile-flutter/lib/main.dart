@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
 import 'firebase_options.dart';
+import 'core/constants/app_constants.dart';
 
 Future<void> runViFarm({List<Override> overrides = const []}) async {
   if (!kIsWeb) {
@@ -37,6 +38,14 @@ Future<void> main() async {
     persistenceEnabled: true,
     cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
   );
+
+  if (kDebugMode) {
+    final options = Firebase.app().options;
+    debugPrint(
+      '[SYSQA] project=${options.projectId} database=${FirebaseFirestore.instance.databaseId} '
+      'rtdbDefault=${options.databaseURL} cloudinary=${AppConstants.cloudinaryCloudName}',
+    );
+  }
 
   await runViFarm();
 }

@@ -1,0 +1,12 @@
+{
+  "lib/features/search/repositories/search_repository.dart": "ff80b4dfc99def0a5c8a4a7988d27f45a06ca1dcc13051e053f211bbf2d60381",
+  "lib/features/search/providers/search_provider.dart": "5bca6b7d64b56014d01e3db186217d7a7afd8a70fcfbce47e4f772fe7dbf43db",
+  "lib/features/search/layouts/search_screen.dart": "24899319f2cb02dd43e83c5956a56d0e6fb167c968ad5ec375d6b41ce77ea3bb",
+  "lib/features/profile/repositories/profile_repository.dart": "740675e30771ac570245cbeeff3e84473b5e21504dde773ab91a9ea77bf6e07b",
+  "lib/features/profile/providers/profile_provider.dart": "4ce558f55b81613ede71459e0e2f78b9b62d6995623dc5138070ea55cc170109",
+  "lib/features/profile/layouts/follow_list_screen.dart": "5d9a0c09b110fc723a4bd99778e99cae82f35d941efef1de55a080f11864e574",
+  "firestore.production-candidate.rules": "60c507af9099dd1eb85135ba654b72b4e006098341bc746a633648b25d97192b",
+  "firestore.published.rules": "492df2bd5c905ac3eb1af2861cfe421cfba83135110b7844cc9def8e9a5f8c87",
+  "firestore.follow-hotfix.rules": "73d66fa63b2b54c3e23c974d3eaa821913900088ce46c00b89c33ee14ca830e8",
+  "firestore.rules": "8fcd5efad526c16437893f57d19453dd7fb62bca7eed8aa183f2f898592d62ae"
+}

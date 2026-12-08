@@ -1,0 +1,26 @@
+[
+  {
+    "collection": "videos",
+    "document": "1794279995476",
+    "field": "videoUri",
+    "host": "res.cloudinary.com",
+    "http": 200,
+    "content_type": "video/mp4;codecs=avc1"
+  },
+  {
+    "collection": "videos",
+    "document": "1794280256266",
+    "field": "videoUri",
+    "host": "res.cloudinary.com",
+    "http": 200,
+    "content_type": "video/mp4"
+  },
+  {
+    "collection": "products",
+    "document": "CWssUqwKZ3EwLQQqkSmc",
+    "field": "images[0]",
+    "host": "res.cloudinary.com",
+    "http": 200,
+    "content_type": "image/jpeg"
+  }
+]

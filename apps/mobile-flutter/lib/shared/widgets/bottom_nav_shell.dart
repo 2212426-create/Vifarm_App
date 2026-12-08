@@ -1,3 +1,4 @@
+import 'package:toptop_flutter/core/router/auth_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../features/auth/providers/auth_provider.dart';
+
+/// Provider theo dõi tab bottom navigation đang hoạt động (0: Home, 1: NearMe, 2: Marketplace, 3: Profile)
+final activeBottomNavIndexProvider = StateProvider<int>((ref) => 0);
 
 /// Shell widget cho 5 tab chính của Nông Video (Giao diện Thông Thường):
 /// 1. Trang chủ (Feed video kỹ thuật)
@@ -19,9 +23,15 @@ class BottomNavShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isAuthenticated = ref.watch(isAuthenticatedProvider);
+    final currentUser = ref.watch(currentUserProvider);
     final currentBranch = navigationShell.currentIndex;
     final uiIndex = currentBranch >= 2 ? currentBranch + 1 : currentBranch;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (ref.read(activeBottomNavIndexProvider) != currentBranch) {
+        ref.read(activeBottomNavIndexProvider.notifier).state = currentBranch;
+      }
+    });
 
     return Scaffold(
       body: navigationShell,
@@ -69,7 +79,7 @@ class BottomNavShell extends ConsumerWidget {
                     child: _AddButton(
                       onTap: () {
                         HapticFeedback.lightImpact();
-                        if (!isAuthenticated) {
+                        if (currentUser == null) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
                               content: Text(
@@ -77,7 +87,7 @@ class BottomNavShell extends ConsumerWidget {
                               ),
                             ),
                           );
-                          context.go('/auth');
+                          requestAuthentication(context);
                           return;
                         }
                         _showCreateOptionsSheet(context);
@@ -113,17 +123,6 @@ class BottomNavShell extends ConsumerWidget {
 
   void _onTap(BuildContext context, WidgetRef ref, int uiIndex) {
     if (uiIndex == 2) return;
-
-    final isAuthenticated = ref.read(isAuthenticatedProvider);
-    if (!isAuthenticated && uiIndex == 4) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Vui lòng đăng nhập để truy cập trang Cá nhân!'),
-        ),
-      );
-      context.go('/auth');
-      return;
-    }
 
     final branchIndex = uiIndex > 2 ? uiIndex - 1 : uiIndex;
     HapticFeedback.selectionClick();

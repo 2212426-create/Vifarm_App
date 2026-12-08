@@ -1,0 +1,13 @@
+{
+  "lib/features/video_feed/repositories/video_repository.dart": "213dabd33cea1ba9e8b9b41a0561dfd6465137df8335490e5f8a37c66e64e378",
+  "lib/features/video_feed/providers/video_provider.dart": "e1abb7c53fcb947d386cd29c13736743eafc2a3d148f5965eaad3b3b9835ae06",
+  "lib/features/video_feed/layouts/video_feed_screen.dart": "0bd5b5688cd73a39bb30337deb33faeb50e40fd77f26b6e276d119aff0413b05",
+  "lib/features/auth/providers/auth_provider.dart": "09581039d33ce2346f9c737900465727e192698df209bd87c338aad837ce50d8",
+  "lib/features/video_feed/models/video_model.dart": "3d3fae4656a5e4d692f538d3e631817a124549154b430a4339c580a39bf07348",
+  "lib/core/providers/firebase_providers.dart": "02011c8bfba62a34b7959f4494c157b5748f00d0b2a772d99623299dfec1a9b0",
+  "lib/core/services/cloudinary_media_service.dart": "c6cf8524c5b012f4ab3001ce5541911740b7cf12571e3844fa2020140630c87a",
+  "../../firestore.rules": "bcc75b4a5ae6fa43d10cd6e918e7fc84958b74f12320622a039bb6ec0d0a48da",
+  "../../firebase/firestore.rules": "48478180dcc598dc2056083186882f94e9db0d63732560c3e023ed989584858e",
+  "../../firebase.json": "357a5e735ad950867e95ab18d44761305416ac0f9ad3f4125651facb006dd6dc",
+  "../../firestore.indexes.json": "159447405642515b5a01d5a32478023e5896317b548d357b83e60169174b44e7"
+}

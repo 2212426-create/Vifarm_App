@@ -16,7 +16,8 @@ class SellerOrdersScreen extends ConsumerStatefulWidget {
   ConsumerState<SellerOrdersScreen> createState() => _SellerOrdersScreenState();
 }
 
-class _SellerOrdersScreenState extends ConsumerState<SellerOrdersScreen> with SingleTickerProviderStateMixin {
+class _SellerOrdersScreenState extends ConsumerState<SellerOrdersScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
   @override
@@ -34,7 +35,9 @@ class _SellerOrdersScreenState extends ConsumerState<SellerOrdersScreen> with Si
   @override
   Widget build(BuildContext context) {
     final currentUser = ref.watch(currentUserProvider);
-    if (currentUser == null) return const Scaffold(body: Center(child: Text('Vui lòng đăng nhập!')));
+    if (currentUser == null) {
+      return const Scaffold(body: Center(child: Text('Vui lòng đăng nhập!')));
+    }
 
     final ordersAsync = ref.watch(userOrdersStreamProvider(currentUser.uid));
     final quotesAsync = ref.watch(userQuotesStreamProvider(currentUser.uid));
@@ -56,7 +59,9 @@ class _SellerOrdersScreenState extends ConsumerState<SellerOrdersScreen> with Si
           // Tab 1: Orders Received
           ordersAsync.when(
             data: (orders) {
-              final sellerOrders = orders.where((o) => o.sellerId == currentUser.uid).toList();
+              final sellerOrders = orders
+                  .where((o) => o.sellerId == currentUser.uid)
+                  .toList();
               if (sellerOrders.isEmpty) {
                 return const Center(child: Text('Chưa có đơn bán nào.'));
               }
@@ -76,20 +81,48 @@ class _SellerOrdersScreenState extends ConsumerState<SellerOrdersScreen> with Si
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text('Khách mua: ${order.buyerName}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                              Expanded(
+                                child: Text(
+                                  'Khách mua: ${order.buyerName}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
                               _buildStatusBadge(order.status),
                             ],
                           ),
                           const Divider(),
-                          ...order.items.map((i) => Text('${i.productName} x${i.quantity.toInt()} ${i.unit} (${_formatVND(i.itemTotal)})')),
+                          ...order.items.map(
+                            (i) => Text(
+                              '${i.productName} x${i.quantity} ${i.unit} (${_formatVND(i.itemTotal)})',
+                            ),
+                          ),
                           const Divider(),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text('Tổng: ${_formatVND(order.grandTotal)}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
-                              OutlinedButton(
-                                onPressed: () => context.push('/orders/${order.id}'),
-                                child: const Text('Xử lý đơn'),
+                              Expanded(
+                                child: Text(
+                                  'Tổng: ${_formatVND(order.grandTotal)}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                height: 38,
+                                child: OutlinedButton(
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                                  ),
+                                  onPressed: () =>
+                                      context.push('/orders/${order.id}'),
+                                  child: const Text('Xử lý đơn'),
+                                ),
                               ),
                             ],
                           ),
@@ -107,9 +140,13 @@ class _SellerOrdersScreenState extends ConsumerState<SellerOrdersScreen> with Si
           // Tab 2: Quote Requests Received
           quotesAsync.when(
             data: (quotes) {
-              final sellerQuotes = quotes.where((q) => q.sellerId == currentUser.uid).toList();
+              final sellerQuotes = quotes
+                  .where((q) => q.sellerId == currentUser.uid)
+                  .toList();
               if (sellerQuotes.isEmpty) {
-                return const Center(child: Text('Chưa có yêu cầu báo giá nào từ khách hàng.'));
+                return const Center(
+                  child: Text('Chưa có yêu cầu báo giá nào từ khách hàng.'),
+                );
               }
 
               return ListView.builder(
@@ -131,10 +168,38 @@ class _SellerOrdersScreenState extends ConsumerState<SellerOrdersScreen> with Si
 
   Widget _buildStatusBadge(String status) {
     switch (status) {
-      case 'confirmed': return const Chip(label: Text('Đã xác nhận', style: TextStyle(color: Colors.white, fontSize: 10)), backgroundColor: AppColors.primary);
-      case 'shipping': return const Chip(label: Text('Đang giao', style: TextStyle(color: Colors.white, fontSize: 10)), backgroundColor: Colors.blue);
-      case 'completed': return const Chip(label: Text('Hoàn thành', style: TextStyle(color: Colors.white, fontSize: 10)), backgroundColor: AppColors.success);
-      default: return Chip(label: Text(status, style: const TextStyle(color: Colors.white, fontSize: 10)), backgroundColor: Colors.grey);
+      case 'confirmed':
+        return const Chip(
+          label: Text(
+            'Đã xác nhận',
+            style: TextStyle(color: Colors.white, fontSize: 10),
+          ),
+          backgroundColor: AppColors.primary,
+        );
+      case 'shipping':
+        return const Chip(
+          label: Text(
+            'Đang giao',
+            style: TextStyle(color: Colors.white, fontSize: 10),
+          ),
+          backgroundColor: Colors.blue,
+        );
+      case 'completed':
+        return const Chip(
+          label: Text(
+            'Hoàn thành',
+            style: TextStyle(color: Colors.white, fontSize: 10),
+          ),
+          backgroundColor: AppColors.success,
+        );
+      default:
+        return Chip(
+          label: Text(
+            status,
+            style: const TextStyle(color: Colors.white, fontSize: 10),
+          ),
+          backgroundColor: Colors.grey,
+        );
     }
   }
 

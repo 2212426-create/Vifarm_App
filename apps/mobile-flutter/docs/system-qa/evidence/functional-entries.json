@@ -1,0 +1,848 @@
+{
+  "mobile": [
+    {
+      "id": "MOB-001",
+      "feature": "video_upload",
+      "screen": "CameraScreen",
+      "file": "lib/features/video_upload/layouts/camera_screen.dart",
+      "routes": [
+        "/camera"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-002",
+      "feature": "video_upload",
+      "screen": "VideoDescriptionScreen",
+      "file": "lib/features/video_upload/layouts/video_description_screen.dart",
+      "routes": [
+        "/video/description"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-003",
+      "feature": "video_feed",
+      "screen": "SingleVideoScreen",
+      "file": "lib/features/video_feed/layouts/single_video_screen.dart",
+      "routes": [
+        "/video/:videoId"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-004",
+      "feature": "video_feed",
+      "screen": "VideoFeedPlaceholder",
+      "file": "lib/features/video_feed/layouts/video_feed_placeholder.dart",
+      "routes": [],
+      "kind": "legacy placeholder"
+    },
+    {
+      "id": "MOB-005",
+      "feature": "video_feed",
+      "screen": "VideoFeedScreen",
+      "file": "lib/features/video_feed/layouts/video_feed_screen.dart",
+      "routes": [
+        "/home"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-006",
+      "feature": "store",
+      "screen": "AdminStoreListScreen",
+      "file": "lib/features/store/layouts/admin_store_review_screen.dart",
+      "routes": [
+        "/admin/stores"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-007",
+      "feature": "store",
+      "screen": "AdminStoreReviewDetailScreen",
+      "file": "lib/features/store/layouts/admin_store_review_screen.dart",
+      "routes": [
+        "/admin/store/:storeId/review"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-008",
+      "feature": "store",
+      "screen": "PublicStoreScreen",
+      "file": "lib/features/store/layouts/public_store_screen.dart",
+      "routes": [
+        "/store/:storeId"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-009",
+      "feature": "store",
+      "screen": "SellerOrdersScreen",
+      "file": "lib/features/store/layouts/seller_orders_screen.dart",
+      "routes": [
+        "/seller/orders"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-010",
+      "feature": "store",
+      "screen": "SellerOverviewScreen",
+      "file": "lib/features/store/layouts/seller_overview_screen.dart",
+      "routes": [
+        "/seller/overview"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-011",
+      "feature": "store",
+      "screen": "SellerProductsScreen",
+      "file": "lib/features/store/layouts/seller_products_screen.dart",
+      "routes": [
+        "/seller/products"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-012",
+      "feature": "store",
+      "screen": "SellerStoreSettingsScreen",
+      "file": "lib/features/store/layouts/seller_store_settings_screen.dart",
+      "routes": [
+        "/seller/store"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-013",
+      "feature": "store",
+      "screen": "StoreRegistrationScreen",
+      "file": "lib/features/store/layouts/store_registration_screen.dart",
+      "routes": [
+        "/store/register"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-014",
+      "feature": "settings",
+      "screen": "AccountSettingsScreen",
+      "file": "lib/features/settings/layouts/account_settings_screen.dart",
+      "routes": [
+        "/settings/account"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-015",
+      "feature": "settings",
+      "screen": "AppearanceScreen",
+      "file": "lib/features/settings/layouts/appearance_screen.dart",
+      "routes": [
+        "/settings/appearance"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-016",
+      "feature": "settings",
+      "screen": "ChangePasswordScreen",
+      "file": "lib/features/settings/layouts/change_password_screen.dart",
+      "routes": [
+        "/settings/password"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-017",
+      "feature": "settings",
+      "screen": "DeleteAccountScreen",
+      "file": "lib/features/settings/layouts/delete_account_screen.dart",
+      "routes": [
+        "/settings/delete-account"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-018",
+      "feature": "settings",
+      "screen": "SettingsScreen",
+      "file": "lib/features/settings/layouts/settings_screen.dart",
+      "routes": [
+        "/settings"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-019",
+      "feature": "search",
+      "screen": "SearchScreen",
+      "file": "lib/features/search/layouts/search_screen.dart",
+      "routes": [
+        "/search"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-020",
+      "feature": "saved_techniques",
+      "screen": "SavedTechniquesScreen",
+      "file": "lib/features/saved_techniques/layouts/saved_techniques_screen.dart",
+      "routes": [
+        "/saved-techniques"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-021",
+      "feature": "quote_requests",
+      "screen": "QuoteRequestsScreen",
+      "file": "lib/features/quote_requests/layouts/quote_requests_screen.dart",
+      "routes": [
+        "/quote-requests"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-022",
+      "feature": "profile",
+      "screen": "EditFieldScreen",
+      "file": "lib/features/profile/layouts/edit_field_screen.dart",
+      "routes": [
+        "/profile/edit/:field"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-023",
+      "feature": "profile",
+      "screen": "EditProfileScreen",
+      "file": "lib/features/profile/layouts/edit_profile_screen.dart",
+      "routes": [
+        "/profile/edit"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-024",
+      "feature": "profile",
+      "screen": "FollowListScreen",
+      "file": "lib/features/profile/layouts/follow_list_screen.dart",
+      "routes": [
+        "/user/:userId/followers",
+        "/user/:userId/following"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-025",
+      "feature": "profile",
+      "screen": "ProfilePlaceholder",
+      "file": "lib/features/profile/layouts/profile_placeholder.dart",
+      "routes": [],
+      "kind": "legacy placeholder"
+    },
+    {
+      "id": "MOB-026",
+      "feature": "profile",
+      "screen": "ProfileScreen",
+      "file": "lib/features/profile/layouts/profile_screen.dart",
+      "routes": [
+        "/my-farm",
+        "/profile",
+        "/user/:userId"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-027",
+      "feature": "products",
+      "screen": "EditProductScreen",
+      "file": "lib/features/products/layouts/edit_product_screen.dart",
+      "routes": [
+        "/marketplace/products/create",
+        "/marketplace/products/edit/:productId"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-028",
+      "feature": "products",
+      "screen": "MarketplaceScreen",
+      "file": "lib/features/products/layouts/marketplace_screen.dart",
+      "routes": [
+        "/marketplace"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-029",
+      "feature": "products",
+      "screen": "ProductDetailScreen",
+      "file": "lib/features/products/layouts/product_detail_screen.dart",
+      "routes": [
+        "/marketplace/products/:productId"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-030",
+      "feature": "orders",
+      "screen": "CheckoutScreen",
+      "file": "lib/features/orders/layouts/checkout_screen.dart",
+      "routes": [
+        "/checkout"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-031",
+      "feature": "orders",
+      "screen": "OrdersScreen",
+      "file": "lib/features/orders/layouts/orders_screen.dart",
+      "routes": [
+        "/orders"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-032",
+      "feature": "orders",
+      "screen": "OrderDetailScreen",
+      "file": "lib/features/orders/layouts/order_detail_screen.dart",
+      "routes": [
+        "/orders/:orderId"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-033",
+      "feature": "near_me",
+      "screen": "NearMeScreen",
+      "file": "lib/features/near_me/layouts/near_me_screen.dart",
+      "routes": [
+        "/near-me"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-034",
+      "feature": "hashtags",
+      "screen": "HashtagScreen",
+      "file": "lib/features/hashtags/layouts/hashtag_screen.dart",
+      "routes": [
+        "/hashtag/:tag"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-035",
+      "feature": "farm_journal",
+      "screen": "CreateJournalEntryScreen",
+      "file": "lib/features/farm_journal/layouts/create_journal_entry_screen.dart",
+      "routes": [
+        "/journal/:journalId/entry/create"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-036",
+      "feature": "farm_journal",
+      "screen": "CreateJournalScreen",
+      "file": "lib/features/farm_journal/layouts/create_journal_screen.dart",
+      "routes": [
+        "/journal/create"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-037",
+      "feature": "farm_journal",
+      "screen": "EditJournalEntryScreen",
+      "file": "lib/features/farm_journal/layouts/edit_journal_entry_screen.dart",
+      "routes": [
+        "/journal/:journalId/entry/:entryId/edit"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-038",
+      "feature": "farm_journal",
+      "screen": "EditJournalScreen",
+      "file": "lib/features/farm_journal/layouts/edit_journal_screen.dart",
+      "routes": [
+        "/journal/:journalId/edit"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-039",
+      "feature": "farm_journal",
+      "screen": "JournalDetailScreen",
+      "file": "lib/features/farm_journal/layouts/journal_detail_screen.dart",
+      "routes": [
+        "/journal/:journalId"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-040",
+      "feature": "chat",
+      "screen": "ChatScreen",
+      "file": "lib/features/chat/layouts/chat_screen.dart",
+      "routes": [
+        "/chat/:receiverId"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-041",
+      "feature": "chat",
+      "screen": "GroupChatScreen",
+      "file": "lib/features/chat/layouts/group_chat_screen.dart",
+      "routes": [
+        "/groupchat/:groupId"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-042",
+      "feature": "chat",
+      "screen": "GroupManagementScreen",
+      "file": "lib/features/chat/layouts/group_management_screen.dart",
+      "routes": [
+        "/group-management/:groupId"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-043",
+      "feature": "chat",
+      "screen": "GroupSettingsScreen",
+      "file": "lib/features/chat/layouts/group_settings_screen.dart",
+      "routes": [
+        "/group-settings/:groupId"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-044",
+      "feature": "chat",
+      "screen": "InboxPlaceholder",
+      "file": "lib/features/chat/layouts/inbox_placeholder.dart",
+      "routes": [],
+      "kind": "legacy placeholder"
+    },
+    {
+      "id": "MOB-045",
+      "feature": "chat",
+      "screen": "InboxScreen",
+      "file": "lib/features/chat/layouts/inbox_screen.dart",
+      "routes": [
+        "/seller/messages",
+        "/inbox"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-046",
+      "feature": "chat",
+      "screen": "NotificationsScreen",
+      "file": "lib/features/chat/layouts/notifications_screen.dart",
+      "routes": [
+        "/notifications"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-047",
+      "feature": "chat",
+      "screen": "SharedVideoPlayerScreen",
+      "file": "lib/features/chat/layouts/shared_video_player_screen.dart",
+      "routes": [
+        "/shared-videos/:roomId"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-048",
+      "feature": "cart",
+      "screen": "CartScreen",
+      "file": "lib/features/cart/layouts/cart_screen.dart",
+      "routes": [
+        "/cart"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-049",
+      "feature": "auth",
+      "screen": "AuthChoiceScreen",
+      "file": "lib/features/auth/layouts/auth_choice_screen.dart",
+      "routes": [
+        "/auth"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-050",
+      "feature": "auth",
+      "screen": "LoginScreen",
+      "file": "lib/features/auth/layouts/login_screen.dart",
+      "routes": [
+        "/auth/login"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-051",
+      "feature": "auth",
+      "screen": "SignupScreen",
+      "file": "lib/features/auth/layouts/signup_screen.dart",
+      "routes": [
+        "/auth/signup"
+      ],
+      "kind": "routed screen"
+    },
+    {
+      "id": "MOB-052",
+      "feature": "auth",
+      "screen": "SplashScreen",
+      "file": "lib/features/auth/layouts/splash_screen.dart",
+      "routes": [
+        "/"
+      ],
+      "kind": "routed screen"
+    }
+  ],
+  "routes": [
+    {
+      "route": "/",
+      "screen": "SplashScreen",
+      "line": 137
+    },
+    {
+      "route": "/auth",
+      "screen": "AuthChoiceScreen",
+      "line": 140
+    },
+    {
+      "route": "/auth/login",
+      "screen": "LoginScreen",
+      "line": 144
+    },
+    {
+      "route": "/auth/signup",
+      "screen": "SignupScreen",
+      "line": 148
+    },
+    {
+      "route": "/home",
+      "screen": "VideoFeedScreen",
+      "line": 163
+    },
+    {
+      "route": "/near-me",
+      "screen": "NearMeScreen",
+      "line": 171
+    },
+    {
+      "route": "/marketplace",
+      "screen": "MarketplaceScreen",
+      "line": 179
+    },
+    {
+      "route": "/my-farm",
+      "screen": "ProfileScreen",
+      "line": 187
+    },
+    {
+      "route": "/seller/overview",
+      "screen": "SellerOverviewScreen",
+      "line": 204
+    },
+    {
+      "route": "/seller/products",
+      "screen": "SellerProductsScreen",
+      "line": 212
+    },
+    {
+      "route": "/seller/orders",
+      "screen": "SellerOrdersScreen",
+      "line": 220
+    },
+    {
+      "route": "/seller/messages",
+      "screen": "InboxScreen",
+      "line": 228
+    },
+    {
+      "route": "/seller/store",
+      "screen": "SellerStoreSettingsScreen",
+      "line": 236
+    },
+    {
+      "route": "/hashtag/:tag",
+      "screen": "HashtagScreen",
+      "line": 246
+    },
+    {
+      "route": "/store/register",
+      "screen": "StoreRegistrationScreen",
+      "line": 254
+    },
+    {
+      "route": "/store/:storeId",
+      "screen": "PublicStoreScreen",
+      "line": 259
+    },
+    {
+      "route": "/search",
+      "screen": "SearchScreen",
+      "line": 267
+    },
+    {
+      "route": "/inbox",
+      "screen": "InboxScreen",
+      "line": 272
+    },
+    {
+      "route": "/profile",
+      "screen": "ProfileScreen",
+      "line": 277
+    },
+    {
+      "route": "/saved-techniques",
+      "screen": "SavedTechniquesScreen",
+      "line": 282
+    },
+    {
+      "route": "/journal/create",
+      "screen": "CreateJournalScreen",
+      "line": 287
+    },
+    {
+      "route": "/journal/:journalId",
+      "screen": "JournalDetailScreen",
+      "line": 292
+    },
+    {
+      "route": "/journal/:journalId/edit",
+      "screen": "EditJournalScreen",
+      "line": 300
+    },
+    {
+      "route": "/journal/:journalId/entry/create",
+      "screen": "CreateJournalEntryScreen",
+      "line": 308
+    },
+    {
+      "route": "/journal/:journalId/entry/:entryId/edit",
+      "screen": "EditJournalEntryScreen",
+      "line": 316
+    },
+    {
+      "route": "/admin/stores",
+      "screen": "AdminStoreListScreen",
+      "line": 325
+    },
+    {
+      "route": "/admin/store/:storeId/review",
+      "screen": "AdminStoreReviewDetailScreen",
+      "line": 330
+    },
+    {
+      "route": "/marketplace/products/create",
+      "screen": "EditProductScreen",
+      "line": 338
+    },
+    {
+      "route": "/marketplace/products/edit/:productId",
+      "screen": "EditProductScreen",
+      "line": 343
+    },
+    {
+      "route": "/marketplace/products/:productId",
+      "screen": "ProductDetailScreen",
+      "line": 351
+    },
+    {
+      "route": "/cart",
+      "screen": "CartScreen",
+      "line": 359
+    },
+    {
+      "route": "/checkout",
+      "screen": "CheckoutScreen",
+      "line": 364
+    },
+    {
+      "route": "/orders",
+      "screen": "OrdersScreen",
+      "line": 369
+    },
+    {
+      "route": "/orders/:orderId",
+      "screen": "OrderDetailScreen",
+      "line": 374
+    },
+    {
+      "route": "/quote-requests",
+      "screen": "QuoteRequestsScreen",
+      "line": 382
+    },
+    {
+      "route": "/camera",
+      "screen": "CameraScreen",
+      "line": 387
+    },
+    {
+      "route": "/video/description",
+      "screen": "VideoDescriptionScreen",
+      "line": 405
+    },
+    {
+      "route": "/video/:videoId",
+      "screen": "SingleVideoScreen",
+      "line": 416
+    },
+    {
+      "route": "/user/:userId",
+      "screen": "ProfileScreen",
+      "line": 428
+    },
+    {
+      "route": "/user/:userId/followers",
+      "screen": "FollowListScreen",
+      "line": 439
+    },
+    {
+      "route": "/user/:userId/following",
+      "screen": "FollowListScreen",
+      "line": 450
+    },
+    {
+      "route": "/profile/edit",
+      "screen": "EditProfileScreen",
+      "line": 461
+    },
+    {
+      "route": "/profile/edit/:field",
+      "screen": "EditFieldScreen",
+      "line": 469
+    },
+    {
+      "route": "/chat/:receiverId",
+      "screen": "ChatScreen",
+      "line": 480
+    },
+    {
+      "route": "/groupchat/:groupId",
+      "screen": "GroupChatScreen",
+      "line": 497
+    },
+    {
+      "route": "/group-settings/:groupId",
+      "screen": "GroupSettingsScreen",
+      "line": 512
+    },
+    {
+      "route": "/group-management/:groupId",
+      "screen": "GroupManagementScreen",
+      "line": 523
+    },
+    {
+      "route": "/notifications",
+      "screen": "NotificationsScreen",
+      "line": 534
+    },
+    {
+      "route": "/shared-videos/:roomId",
+      "screen": "SharedVideoPlayerScreen",
+      "line": 542
+    },
+    {
+      "route": "/settings",
+      "screen": "SettingsScreen",
+      "line": 554
+    },
+    {
+      "route": "/settings/account",
+      "screen": "AccountSettingsScreen",
+      "line": 561
+    },
+    {
+      "route": "/settings/password",
+      "screen": "ChangePasswordScreen",
+      "line": 568
+    },
+    {
+      "route": "/settings/delete-account",
+      "screen": "DeleteAccountScreen",
+      "line": 575
+    },
+    {
+      "route": "/settings/appearance",
+      "screen": "AppearanceScreen",
+      "line": 582
+    }
+  ],
+  "admin_pages": [
+    "Ads.tsx",
+    "Dashboard.tsx",
+    "LoginPage.tsx",
+    "Moderation.tsx",
+    "Products.tsx",
+    "Reports.tsx",
+    "Settings.tsx",
+    "StoreModeration.tsx",
+    "Users.tsx"
+  ],
+  "http_endpoints": [
+    {
+      "method": "GET",
+      "endpoint": "/",
+      "file": "C:\\Users\\kaito\\Downloads\\DACN\\Vifarm_App\\apps\\mobile-flutter\\..\\..\\services\\recsys\\src\\api\\app.py"
+    },
+    {
+      "method": "GET",
+      "endpoint": "/health",
+      "file": "C:\\Users\\kaito\\Downloads\\DACN\\Vifarm_App\\apps\\mobile-flutter\\..\\..\\services\\recsys\\src\\api\\app.py"
+    },
+    {
+      "method": "GET",
+      "endpoint": "/api/v1/weather",
+      "file": "C:\\Users\\kaito\\Downloads\\DACN\\Vifarm_App\\apps\\mobile-flutter\\..\\..\\services\\recsys\\src\\api\\app.py"
+    },
+    {
+      "method": "POST",
+      "endpoint": "/api/v1/recommend",
+      "file": "C:\\Users\\kaito\\Downloads\\DACN\\Vifarm_App\\apps\\mobile-flutter\\..\\..\\services\\recsys\\src\\api\\app.py"
+    },
+    {
+      "method": "POST",
+      "endpoint": "/api/v1/interaction",
+      "file": "C:\\Users\\kaito\\Downloads\\DACN\\Vifarm_App\\apps\\mobile-flutter\\..\\..\\services\\recsys\\src\\api\\app.py"
+    },
+    {
+      "method": "POST",
+      "endpoint": "/api/v1/compare",
+      "file": "C:\\Users\\kaito\\Downloads\\DACN\\Vifarm_App\\apps\\mobile-flutter\\..\\..\\services\\recsys\\src\\api\\app.py"
+    },
+    {
+      "method": "GET",
+      "endpoint": "/api/v1/items/popular",
+      "file": "C:\\Users\\kaito\\Downloads\\DACN\\Vifarm_App\\apps\\mobile-flutter\\..\\..\\services\\recsys\\src\\api\\app.py"
+    },
+    {
+      "method": "POST",
+      "endpoint": "/api/v1/sync",
+      "file": "C:\\Users\\kaito\\Downloads\\DACN\\Vifarm_App\\apps\\mobile-flutter\\..\\..\\services\\recsys\\src\\api\\app.py"
+    }
+  ]
+}

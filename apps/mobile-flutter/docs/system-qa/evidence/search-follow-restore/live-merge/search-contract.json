@@ -1,0 +1,17 @@
+{
+  "sha256": "0e4dedc23d94d3a96c8cafee6f974d2504c95cfdb322c9f6e4c4cd510bb63e08",
+  "results": [
+    {
+      "name": "Public profiles legacy scan uses bounded document-ID cursor, no account/PII collection",
+      "status": "PASS"
+    },
+    {
+      "name": "Restored public-video scan proves moderation/privacy/status before fetching",
+      "status": "PASS"
+    },
+    {
+      "name": "Historical UID batch resolver can read public member metadata with missing member",
+      "status": "PASS"
+    }
+  ]
+}

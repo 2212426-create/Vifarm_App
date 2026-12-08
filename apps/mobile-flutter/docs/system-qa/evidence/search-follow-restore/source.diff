@@ -1,0 +1,534 @@
+--- before/lib/features/search/repositories/search_repository.dart
++++ after/lib/features/search/repositories/search_repository.dart
+@@ -5,6 +5,15 @@
+ import '../../store/models/store_model.dart';
+ import '../../video_feed/models/video_model.dart';
+ import '../../video_feed/models/video_access.dart';
++
++/// A bounded portion of the original normalized substring search.
++/// A cursor remains available even when this portion has no matches.
++class SearchPage<T> {
++  final List<T> items;
++  final DocumentSnapshot<Map<String, dynamic>>? cursor;
++  final bool hasMore;
++  const SearchPage(this.items, {this.cursor, this.hasMore = false});
++}
+ 
+ class SearchRepository {
+   final FirebaseFirestore _firestore;
+@@ -92,10 +101,74 @@
+       .where('status', isEqualTo: 'active')
+       .where('moderationStatus', isEqualTo: 'approved');
+ 
++  // Restore the historical contains semantics, rather than requiring fields
++  // backfilled by a production migration. Walk the authorized collection in
++  // bounded, resumable windows instead of silently searching only its first 50.
++  Future<SearchPage<T>> _containsPage<T>(
++    Query<Map<String, dynamic>> source,
++    String key,
++    List<String> fields,
++    T Function(QueryDocumentSnapshot<Map<String, dynamic>>) decode, {
++    DocumentSnapshot<Map<String, dynamic>>? after,
++    bool publicVideo = false,
++  }) async {
++    final term = TextUtils.normalizeHashtag(key);
++    if (term.isEmpty) return const SearchPage([]);
++    final matches = <T>[];
++    var cursor = after;
++    const batchSize = 50;
++    const batchesPerRequest = 4;
++    for (var batch = 0; batch < batchesPerRequest; batch++) {
++      var query = source.orderBy(FieldPath.documentId).limit(batchSize);
++      if (cursor != null) query = query.startAfterDocument(cursor);
++      final snapshot = await query
++          .get(const GetOptions(source: Source.server))
++          .timeout(const Duration(seconds: 20));
++      for (var i = 0; i < snapshot.docs.length; i++) {
++        final doc = snapshot.docs[i];
++        cursor = doc;
++        final data = doc.data();
++        if (publicVideo && videoAccess(data, null) != VideoAccess.allowed)
++          continue;
++        final values = fields.expand((field) {
++          final value = data[field];
++          return value is String
++              ? [value]
++              : value is List
++              ? value.whereType<String>()
++              : <String>[];
++        });
++        if (values.any(
++          (value) => TextUtils.normalizeHashtag(value).contains(term),
++        )) {
++          matches.add(decode(doc));
++        }
++        if (matches.length == pageSize) {
++          final exhausted =
++              i == snapshot.docs.length - 1 && snapshot.docs.length < batchSize;
++          return SearchPage(matches, cursor: cursor, hasMore: !exhausted);
++        }
++      }
++      if (snapshot.docs.length < batchSize)
++        return SearchPage(matches, cursor: cursor);
++    }
++    // No false empty result: the UI can continue from this exact cursor.
++    return SearchPage(matches, cursor: cursor, hasMore: true);
++  }
++
++  Future<SearchPage<ProfileModel>> searchUsersPage(
++    String key, {
++    DocumentSnapshot<Map<String, dynamic>>? after,
++  }) => _containsPage(
++    _firestore.collection('profiles'),
++    key,
++    ['username', 'fullname'],
++    (doc) => ProfileModel.fromMap({...doc.data(), 'userId': doc.id}),
++    after: after,
++  );
++
+   Future<List<ProfileModel>> searchUsers(String key) async =>
+-      (await _search(_firestore.collection('profiles'), 'username', key))
+-          .map((doc) => ProfileModel.fromMap({...doc.data(), 'userId': doc.id}))
+-          .toList();
++      (await searchUsersPage(key)).items;
+ 
+   Future<List<ProductModel>> searchProducts(String key) async => (await _search(
+     _firestore
+@@ -115,17 +188,44 @@
+     key,
+   )).map((doc) => StoreModel.fromMap(doc.data(), doc.id)).toList();
+ 
++  Future<SearchPage<VideoModel>> searchVideosPage(
++    String key, {
++    bool techniquesOnly = false,
++    DocumentSnapshot<Map<String, dynamic>>? after,
++  }) => _containsPage(
++    techniquesOnly
++        ? _publicVideos.where('topic', isEqualTo: 'farming_experience')
++        : _publicVideos,
++    key,
++    [
++      'description',
++      'title',
++      'hashtags',
++      'crop',
++      'growthStage',
++      'topic',
++      'username',
++    ],
++    (doc) => VideoModel.fromMap(doc.data(), doc.id),
++    after: after,
++    publicVideo: true,
++  );
++
+   Future<List<VideoModel>> searchVideos(
+     String key, {
+     bool techniquesOnly = false,
+   }) async {
+-    final query = techniquesOnly
+-        ? _publicVideos.where('topic', isEqualTo: 'farming_experience')
+-        : _publicVideos;
+-    return (await _search(query, 'description', key))
+-        .where((doc) => videoAccess(doc.data(), null) == VideoAccess.allowed)
+-        .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
+-        .toList();
++    if (techniquesOnly) {
++      return (await _search(
++            _publicVideos.where('topic', isEqualTo: 'farming_experience'),
++            'description',
++            key,
++          ))
++          .where((doc) => videoAccess(doc.data(), null) == VideoAccess.allowed)
++          .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
++          .toList();
++    }
++    return (await searchVideosPage(key)).items;
+   }
+ 
+   Future<List<VideoModel>> loadTrendingVideos() async {
+
+--- before/lib/features/search/providers/search_provider.dart
++++ after/lib/features/search/providers/search_provider.dart
+@@ -1,3 +1,4 @@
++import 'package:cloud_firestore/cloud_firestore.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:shared_preferences/shared_preferences.dart';
+ import '../../../core/providers/firebase_providers.dart';
+@@ -97,17 +98,80 @@
+ });
+ 
+ /// FutureProvider danh sách kết quả tìm kiếm người dùng
+-final userSearchResultsProvider = FutureProvider.autoDispose
+-    .family<List<ProfileModel>, String>((ref, query) {
+-      if (query.trim().isEmpty) return const [];
+-      return ref.watch(searchRepositoryProvider).searchUsers(query);
++class SearchResults<T> {
++  final List<T> items;
++  final DocumentSnapshot<Map<String, dynamic>>? cursor;
++  final bool isLoading;
++  final bool hasMore;
++  final Object? error;
++  bool get hasError => error != null;
++  List<T>? get valueOrNull => items;
++  const SearchResults({
++    this.items = const [],
++    this.cursor,
++    this.isLoading = false,
++    this.hasMore = true,
++    this.error,
++  });
++}
++
++/// Only pagination state: the matching algorithm lives in the repository.
++class SearchResultsController<T> extends StateNotifier<SearchResults<T>> {
++  final Future<SearchPage<T>> Function(DocumentSnapshot<Map<String, dynamic>>?)
++  _load;
++  SearchResultsController(this._load) : super(SearchResults<T>()) {
++    loadMore();
++  }
++  Future<void> loadMore() async {
++    if (state.isLoading || !state.hasMore) return;
++    final previous = state;
++    state = SearchResults(
++      items: previous.items,
++      cursor: previous.cursor,
++      isLoading: true,
++      hasMore: previous.hasMore,
++    );
++    try {
++      final page = await _load(previous.cursor);
++      if (!mounted) return;
++      state = SearchResults(
++        items: [...previous.items, ...page.items],
++        cursor: page.cursor,
++        hasMore: page.hasMore,
++      );
++    } catch (error) {
++      if (!mounted) return;
++      state = SearchResults(
++        items: previous.items,
++        cursor: previous.cursor,
++        hasMore: previous.hasMore,
++        error: error,
++      );
++    }
++  }
++}
++
++final userSearchResultsProvider = StateNotifierProvider.autoDispose
++    .family<
++      SearchResultsController<ProfileModel>,
++      SearchResults<ProfileModel>,
++      String
++    >((ref, key) {
++      final repo = ref.watch(searchRepositoryProvider);
++      return SearchResultsController(
++        (cursor) => repo.searchUsersPage(key, after: cursor),
++      );
+     });
+-
+-/// FutureProvider danh sách kết quả tìm kiếm video
+-final videoSearchResultsProvider = FutureProvider.autoDispose
+-    .family<List<VideoModel>, String>((ref, query) {
+-      if (query.trim().isEmpty) return const [];
+-      return ref.watch(searchRepositoryProvider).searchVideos(query);
++final videoSearchResultsProvider = StateNotifierProvider.autoDispose
++    .family<
++      SearchResultsController<VideoModel>,
++      SearchResults<VideoModel>,
++      String
++    >((ref, key) {
++      final repo = ref.watch(searchRepositoryProvider);
++      return SearchResultsController(
++        (cursor) => repo.searchVideosPage(key, after: cursor),
++      );
+     });
+ 
+ final productSearchResultsProvider = FutureProvider.autoDispose
+
+--- before/lib/features/search/layouts/search_screen.dart
++++ after/lib/features/search/layouts/search_screen.dart
+@@ -19,6 +19,7 @@
+ 
+ class _SearchScreenState extends ConsumerState<SearchScreen> {
+   final _controller = TextEditingController();
++  final _focusNode = FocusNode();
+   Timer? _debounce;
+ 
+   @override
+@@ -31,6 +32,7 @@
+   void dispose() {
+     _debounce?.cancel();
+     _controller.dispose();
++    _focusNode.dispose();
+     super.dispose();
+   }
+ 
+@@ -68,6 +70,7 @@
+           titleSpacing: 0,
+           title: TextField(
+             controller: _controller,
++            focusNode: _focusNode,
+             textInputAction: TextInputAction.search,
+             onChanged: (value) => _search(value),
+             onSubmitted: (value) => _search(value, save: true),
+@@ -129,12 +132,12 @@
+                               storeSearchResultsProvider(query),
+                             ),
+                           ),
+-                          _results(
++                          _pagedResults(
+                             ref.watch(userSearchResultsProvider(query)),
+                             (profile) => _SearchUser(profile: profile),
+-                            () => ref.invalidate(
+-                              userSearchResultsProvider(query),
+-                            ),
++                            () => ref
++                                .read(userSearchResultsProvider(query).notifier)
++                                .loadMore(),
+                           ),
+                           _techniquesView(query),
+                         ],
+@@ -245,7 +248,8 @@
+     final usersAsync = ref.watch(userSearchResultsProvider(query));
+     final techniquesAsync = ref.watch(techniqueSearchResultsProvider(query));
+ 
+-    final isLoading = productsAsync.isLoading &&
++    final isLoading =
++        productsAsync.isLoading &&
+         videosAsync.isLoading &&
+         storesAsync.isLoading &&
+         usersAsync.isLoading &&
+@@ -261,14 +265,42 @@
+     final users = usersAsync.valueOrNull ?? [];
+     final techniques = techniquesAsync.valueOrNull ?? [];
+ 
+-    final hasAnyData = products.isNotEmpty ||
++    final hasAnyData =
++        products.isNotEmpty ||
+         videos.isNotEmpty ||
+         stores.isNotEmpty ||
+         users.isNotEmpty ||
+         techniques.isNotEmpty;
+ 
++    final searchPending =
++        videosAsync.isLoading ||
++        usersAsync.isLoading ||
++        productsAsync.isLoading ||
++        storesAsync.isLoading ||
++        techniquesAsync.isLoading;
++    if (!hasAnyData && searchPending)
++      return const Center(child: CircularProgressIndicator());
+     if (!hasAnyData) {
+-      return const Center(child: Text('Không tìm thấy kết quả phù hợp.'));
++      return ListView(
++        padding: const EdgeInsets.all(12),
++        children: [
++          _searchContinuation(
++            videosAsync,
++            () =>
++                ref.read(videoSearchResultsProvider(query).notifier).loadMore(),
++          ),
++          _searchContinuation(
++            usersAsync,
++            () =>
++                ref.read(userSearchResultsProvider(query).notifier).loadMore(),
++          ),
++          if (!videosAsync.hasMore &&
++              !usersAsync.hasMore &&
++              !videosAsync.hasError &&
++              !usersAsync.hasError)
++            const Center(child: Text('Không tìm thấy kết quả phù hợp.')),
++        ],
++      );
+     }
+ 
+     return Builder(
+@@ -309,6 +341,18 @@
+               for (final u in users.take(3)) _SearchUser(profile: u),
+               const SizedBox(height: 12),
+             ],
++            _searchContinuation(
++              videosAsync,
++              () => ref
++                  .read(videoSearchResultsProvider(query).notifier)
++                  .loadMore(),
++            ),
++            _searchContinuation(
++              usersAsync,
++              () => ref
++                  .read(userSearchResultsProvider(query).notifier)
++                  .loadMore(),
++            ),
+             if (techniques.isNotEmpty) ...[
+               _sectionHeader(
+                 'Kỹ thuật (${techniques.length})',
+@@ -330,10 +374,45 @@
+           title,
+           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+         ),
+-        TextButton(
+-          onPressed: onSeeMore,
+-          child: const Text('Xem thêm'),
+-        ),
++        TextButton(onPressed: onSeeMore, child: const Text('Xem thêm')),
++      ],
++    );
++  }
++
++  Widget _searchContinuation<T>(SearchResults<T> state, VoidCallback more) {
++    final label = T == VideoModel ? 'video' : 'người dùng';
++    if (state.isLoading) return const LinearProgressIndicator();
++    if (state.hasError)
++      return TextButton(
++        onPressed: more,
++        child: Text('Không tải được $label. Thử lại'),
++      );
++    if (state.hasMore)
++      return TextButton(onPressed: more, child: Text('Tìm thêm $label'));
++    return const SizedBox.shrink();
++  }
++
++  Widget _pagedResults<T>(
++    SearchResults<T> state,
++    Widget Function(T) item,
++    VoidCallback more,
++  ) {
++    if (state.items.isEmpty && state.isLoading)
++      return const Center(child: CircularProgressIndicator());
++    return ListView(
++      padding: const EdgeInsets.all(12),
++      children: [
++        for (final value in state.items) item(value),
++        if (state.items.isEmpty && !state.isLoading && !state.hasError)
++          Padding(
++            padding: const EdgeInsets.all(16),
++            child: Text(
++              state.hasMore
++                  ? 'Chưa thấy kết quả trong phần đã tìm. Có thể tìm tiếp.'
++                  : 'Không tìm thấy kết quả phù hợp.',
++            ),
++          ),
++        _searchContinuation(state, more),
+       ],
+     );
+   }
+@@ -366,10 +445,10 @@
+           ),
+   );
+ 
+-  Widget _videosView(String query) => _results(
++  Widget _videosView(String query) => _pagedResults(
+     ref.watch(videoSearchResultsProvider(query)),
+     (video) => _videoTile(video),
+-    () => ref.invalidate(videoSearchResultsProvider(query)),
++    () => ref.read(videoSearchResultsProvider(query).notifier).loadMore(),
+   );
+ 
+   Widget _techniquesView(String query) => _results(
+
+--- before/lib/features/profile/repositories/profile_repository.dart
++++ after/lib/features/profile/repositories/profile_repository.dart
+@@ -358,8 +358,7 @@
+             .get();
+         if (profileDoc.exists) {
+           final data = profileDoc.data();
+-          final fieldKey =
+-              relation == 'followers' ? 'followers' : 'following';
++          final fieldKey = relation == 'followers' ? 'followers' : 'following';
+           final count = (data?[fieldKey] as num?)?.toInt() ?? 0;
+           yield count;
+         } else {
+@@ -388,40 +387,74 @@
+           .collection('profiles')
+           .doc(uid)
+           .collection(relation)
+-          .limit(limit)
++          .limit(limit + 1)
+           .snapshots();
+       await for (final snap in snapshots) {
+-        yield await _resolveConnections(snap.docs.map((d) => d.id));
++        yield await _resolveConnections(
++          snap.docs.map((d) => d.id).where((id) => id != 'dump').take(limit),
++        );
+       }
+     } catch (error, stack) {
+       debugPrint(
+-        '[VF23] operation=list path=profiles/$uid/$relation limit=$limit '
++        '[VF23] operation=list path=profiles/$uid/$relation limit=${limit + 1} '
+         'signedIn=${_currentUid() != null} code=${error is FirebaseException ? error.code : error.runtimeType}',
+       );
+       Error.throwWithStackTrace(error, stack);
+     }
+   }
+ 
++  // Historical Flutter resolver: document-ID whereIn chunks. Keep the current
++  // row-level error/missing handling and never query account/PII collections.
+   Future<List<ProfileModel>> _resolveConnections(Iterable<String> ids) async {
++    final ordered = ids.where((id) => id.isNotEmpty && id != 'dump').toList();
+     final result = <ProfileModel>[];
+-    for (final id in ids.where((id) => id != 'dump')) {
++    for (var offset = 0; offset < ordered.length; offset += 10) {
++      final chunk = ordered.skip(offset).take(10).toList();
++      final profiles = <String, ProfileModel>{};
+       try {
+-        final profile = await getProfile(id);
+-        result.add(
+-          profile ?? UnavailableFollowProfile(uid: id, reason: 'missing'),
+-        );
+-      } catch (error) {
+-        debugPrint(
+-          '[VF23] operation=get path=profiles/$id code=${error is FirebaseException ? error.code : error.runtimeType}',
+-        );
+-        // Keep the row and its failure explicit, without exposing cached data.
+-        // Relationship-query errors still fail the whole collection above.
+-        result.add(
+-          UnavailableFollowProfile(
+-            uid: id,
+-            reason: error is FirebaseException ? error.code : 'invalid-data',
++        final snapshot = await _firestore
++            .collection('profiles')
++            .where(FieldPath.documentId, whereIn: chunk)
++            .get(const GetOptions(source: Source.server));
++        for (final doc in snapshot.docs) {
++          try {
++            profiles[doc.id] = ProfileModel.fromMap({
++              ...doc.data(),
++              'userId': doc.id,
++            });
++          } catch (_) {
++            profiles[doc.id] = UnavailableFollowProfile(
++              uid: doc.id,
++              reason: 'invalid-data',
++            );
++          }
++        }
++        result.addAll(
++          chunk.map(
++            (id) =>
++                profiles[id] ??
++                UnavailableFollowProfile(uid: id, reason: 'missing'),
+           ),
+         );
++      } on FirebaseException {
++        // A failed member batch must not hide which rows are unavailable.
++        for (final id in chunk) {
++          try {
++            final profile = await getProfile(id);
++            result.add(
++              profile ?? UnavailableFollowProfile(uid: id, reason: 'missing'),
++            );
++          } catch (error) {
++            result.add(
++              UnavailableFollowProfile(
++                uid: id,
++                reason: error is FirebaseException
++                    ? error.code
++                    : 'invalid-data',
++              ),
++            );
++          }
++        }
+       }
+     }
+     return result;

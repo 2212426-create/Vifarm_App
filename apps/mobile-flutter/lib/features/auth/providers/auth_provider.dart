@@ -1,12 +1,12 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/constants/app_constants.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../models/profile_model.dart';
 import '../models/user_model.dart';
+import '../models/session_model.dart';
+export '../../../core/providers/firebase_providers.dart' show authStateProvider;
 import '../repositories/auth_repository.dart';
-import 'local_demo_auth_provider.dart';
 
 /// Provider cho AuthRepository
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
@@ -16,37 +16,48 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   );
 });
 
-/// Provider theo dõi trạng thái đăng nhập (stream)
-final authStateProvider = StreamProvider<User?>((ref) {
-  return ref.watch(authRepositoryProvider).authStateChanges;
+// Register every dependency synchronously. Watching an autoDispose status
+// stream after awaiting Auth restoration can repeatedly drop/recreate that
+// stream during rebuilds, causing unbounded server bootstrap reads.
+final sessionProvider = FutureProvider<SessionData?>((ref) {
+  final identity = ref.watch(authStateProvider);
+  final repository = ref.watch(authRepositoryProvider);
+  if (identity.hasError) {
+    Error.throwWithStackTrace(
+      identity.error!,
+      identity.stackTrace ?? StackTrace.current,
+    );
+  }
+  final user = identity.valueOrNull;
+  if (identity.isLoading || user == null) return Future.value(null);
+  final status = ref.watch(
+    userStatusProvider(user.uid).select(
+      (value) => (
+        role: value.valueOrNull?.role,
+        status: value.valueOrNull?.status,
+        error: value.error,
+      ),
+    ),
+  );
+  if (status.error != null) throw status.error!;
+  if (status.status == 'banned') {
+    throw const SessionException('user-disabled', 'get', 'users/{uid}');
+  }
+  return repository.bootstrap(user, initialize: true);
 });
 
 /// Provider cho user hiện tại (nullable)
 final currentUserProvider = Provider<User?>((ref) {
-  return ref.watch(authStateProvider).valueOrNull;
-});
-
-/// Provider xác định app đang chạy ở Local Demo Mode (cô lập khỏi Firebase production).
-/// Chỉ bật khi build với `--dart-define=LOCAL_DEMO_MODE=true` hoặc trong test chủ động signInDemo.
-final isLocalDemoModeProvider = Provider<bool>((ref) {
-  final demoSession = ref.watch(localDemoAuthProvider);
-  return AppConstants.localDemoMode || demoSession.isLoggedIn;
-});
-
-/// Provider xác định người dùng đã đăng nhập (Firebase hoặc Local Demo Coordinator)
-final isAuthenticatedProvider = Provider<bool>((ref) {
-  final demoAuth = ref.watch(localDemoAuthProvider);
-  if (demoAuth.isLoggedIn) return true;
-  if (AppConstants.localDemoMode) return false;
-  return ref.watch(currentUserProvider) != null;
-});
-
-/// ID người dùng hiệu lực (Local Demo ưu tiên khi bật LOCAL_DEMO_MODE=true)
-final effectiveUserIdProvider = Provider<String?>((ref) {
-  final demoAuth = ref.watch(localDemoAuthProvider);
-  if (demoAuth.isLoggedIn) return demoAuth.user!.userId;
-  if (AppConstants.localDemoMode) return null;
-  return ref.watch(currentUserProvider)?.uid;
+  final auth = ref.watch(authStateProvider);
+  final identity = auth.valueOrNull;
+  final session = ref.watch(sessionProvider);
+  return !auth.isLoading &&
+          !auth.hasError &&
+          !session.isLoading &&
+          !session.hasError &&
+          session.valueOrNull?.uid == identity?.uid
+      ? identity
+      : null;
 });
 
 /// Provider tải thông tin profile của user hiện tại
@@ -57,24 +68,19 @@ final currentUserProfileProvider = FutureProvider<ProfileModel?>((ref) async {
 });
 
 /// Provider theo dõi trạng thái user trong Firestore (kiểm tra banned)
-final userStatusProvider = StreamProvider.family<UserModel?, String>((ref, uid) {
-  return ref.watch(authRepositoryProvider).watchUserStatus(uid);
-});
+final userStatusProvider = StreamProvider.autoDispose
+    .family<UserModel?, String>((ref, uid) {
+      return ref.watch(authRepositoryProvider).watchUserStatus(uid);
+    });
 
 /// State cho quá trình đăng nhập/đăng ký
 class AuthState {
   final bool isLoading;
   final String? errorMessage;
 
-  const AuthState({
-    this.isLoading = false,
-    this.errorMessage,
-  });
+  const AuthState({this.isLoading = false, this.errorMessage});
 
-  AuthState copyWith({
-    bool? isLoading,
-    String? errorMessage,
-  }) {
+  AuthState copyWith({bool? isLoading, String? errorMessage}) {
     return AuthState(
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage,
@@ -85,22 +91,26 @@ class AuthState {
 /// Notifier xử lý các hành động xác thực (đăng nhập, đăng ký, đăng xuất, xóa tài khoản)
 class AuthNotifier extends StateNotifier<AuthState> {
   final AuthRepository _repository;
-  final Future<void> Function()? _onSignOutExtra;
+  final void Function()? _refresh;
 
-  AuthNotifier(this._repository, {Future<void> Function()? onSignOutExtra})
-      : _onSignOutExtra = onSignOutExtra,
-        super(const AuthState());
+  AuthNotifier(this._repository, [this._refresh]) : super(const AuthState());
 
   /// Đăng ký bằng email
-  Future<bool> signUp({
-    required String email,
-    required String password,
-  }) async {
+  Future<bool> signUp({required String email, required String password}) async {
+    if (state.isLoading) return false;
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       await _repository.signUpWithEmail(email: email, password: password);
+      _refresh?.call();
       state = state.copyWith(isLoading: false);
       return true;
+    } on SessionException catch (e) {
+      _refresh?.call();
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: sessionErrorMessage(e),
+      );
+      return false;
     } on FirebaseAuthException catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -117,15 +127,21 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   /// Đăng nhập bằng email
-  Future<bool> signIn({
-    required String email,
-    required String password,
-  }) async {
+  Future<bool> signIn({required String email, required String password}) async {
+    if (state.isLoading) return false;
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       await _repository.signInWithEmail(email: email, password: password);
+      _refresh?.call();
       state = state.copyWith(isLoading: false);
       return true;
+    } on SessionException catch (e) {
+      _refresh?.call();
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: sessionErrorMessage(e),
+      );
+      return false;
     } on FirebaseAuthException catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -143,11 +159,20 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   /// Đăng nhập bằng Google
   Future<bool> signInWithGoogle() async {
+    if (state.isLoading) return false;
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final user = await _repository.signInWithGoogle();
+      _refresh?.call();
       state = state.copyWith(isLoading: false);
       return user != null;
+    } on SessionException catch (e) {
+      _refresh?.call();
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: sessionErrorMessage(e),
+      );
+      return false;
     } on FirebaseAuthException catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -165,14 +190,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   /// Đăng xuất
   Future<void> signOut() async {
-    if (_onSignOutExtra != null) {
-      await _onSignOutExtra();
-    }
-    try {
-      await _repository.signOut();
-    } catch (_) {
-      // Bỏ qua lỗi Firebase signOut khi đang ở Local Demo Mode offline
-    }
+    await _repository.signOut();
   }
 
   /// Xóa tài khoản
@@ -180,6 +198,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       await _repository.deleteAccount();
+      _refresh?.call();
       state = state.copyWith(isLoading: false);
       return true;
     } catch (e) {
@@ -223,10 +242,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
 }
 
 /// Provider cho AuthNotifier
-final authNotifierProvider =
-    StateNotifierProvider<AuthNotifier, AuthState>((ref) {
+final authNotifierProvider = StateNotifierProvider<AuthNotifier, AuthState>((
+  ref,
+) {
   return AuthNotifier(
     ref.watch(authRepositoryProvider),
-    onSignOutExtra: () => ref.read(localDemoAuthProvider.notifier).signOutDemo(),
+    () => ref.invalidate(sessionProvider),
   );
 });

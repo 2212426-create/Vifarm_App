@@ -1,0 +1,16 @@
+{
+  "user_approval": "APPROVED",
+  "approved_project": "mytiktokclone-f9789",
+  "approved_candidate_sha256": "0e4dedc23d94d3a96c8cafee6f974d2504c95cfdb322c9f6e4c4cd510bb63e08",
+  "candidate_integrity": "PASS",
+  "matching_test_evidence": "135 PASS, 0 FAIL",
+  "authenticated_cli_accounts": 0,
+  "live_policy_unchanged_check": "NOT RUN - no authenticated Rules API access",
+  "current_live_backup_via_api": "NOT RUN",
+  "existing_user_supplied_snapshot_sha256": "492df2bd5c905ac3eb1af2861cfe421cfba83135110b7844cc9def8e9a5f8c87",
+  "deployment": "BLOCKED - manual Console Publish required",
+  "deployment_attempted": false,
+  "production_acceptance": "NOT RUN after Publish",
+  "user_acceptance": "PENDING",
+  "new_approval_required_for_same_file": false
+}

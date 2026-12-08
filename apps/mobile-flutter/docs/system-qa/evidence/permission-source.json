@@ -1,0 +1,1177 @@
+{
+  "firestore": [
+    {
+      "source": "..\\..\\firestore.rules",
+      "path": "/users/{userId}",
+      "line": 6,
+      "actions": {
+        "get": [
+          "request.auth != null"
+        ],
+        "list": [
+          "request.auth != null"
+        ],
+        "create": [
+          "request.auth != null && request.auth.uid == userId"
+        ],
+        "update": [
+          "request.auth != null && request.auth.uid == userId"
+        ],
+        "delete": [
+          "request.auth != null && request.auth.uid == userId"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firestore.rules",
+      "path": "/profiles/{userId}",
+      "line": 12,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "request.auth != null && request.auth.uid == userId"
+        ],
+        "update": [
+          "request.auth != null && request.auth.uid == userId"
+        ],
+        "delete": [
+          "request.auth != null && request.auth.uid == userId"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firestore.rules",
+      "path": "/profiles/{userId}/followers/{followerId}",
+      "line": 16,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "request.auth != null && request.auth.uid == followerId"
+        ],
+        "update": [
+          "request.auth != null && request.auth.uid == followerId"
+        ],
+        "delete": [
+          "request.auth != null && request.auth.uid == followerId"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firestore.rules",
+      "path": "/profiles/{userId}/following/{followingId}",
+      "line": 21,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "request.auth != null && request.auth.uid == userId"
+        ],
+        "update": [
+          "request.auth != null && request.auth.uid == userId"
+        ],
+        "delete": [
+          "request.auth != null && request.auth.uid == userId"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firestore.rules",
+      "path": "/products/{productId}",
+      "line": 28,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "request.auth != null && request.resource.data.sellerId == request.auth.uid"
+        ],
+        "update": [
+          "request.auth != null && request.resource.data.sellerId == request.auth.uid"
+        ],
+        "delete": [
+          "request.auth != null && resource.data.sellerId == request.auth.uid"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firestore.rules",
+      "path": "/stores/{storeId}",
+      "line": 35,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "request.auth != null && request.resource.data.ownerId == request.auth.uid"
+        ],
+        "update": [
+          "request.auth != null && request.resource.data.ownerId == request.auth.uid"
+        ],
+        "delete": []
+      }
+    },
+    {
+      "source": "..\\..\\firestore.rules",
+      "path": "/orders/{orderId}",
+      "line": 41,
+      "actions": {
+        "get": [
+          "request.auth != null && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid)"
+        ],
+        "list": [
+          "request.auth != null && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid)"
+        ],
+        "create": [
+          "request.auth != null && request.resource.data.buyerId == request.auth.uid"
+        ],
+        "update": [
+          "request.auth != null && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid)"
+        ],
+        "delete": []
+      }
+    },
+    {
+      "source": "..\\..\\firestore.rules",
+      "path": "/quote_requests/{quoteId}",
+      "line": 48,
+      "actions": {
+        "get": [
+          "request.auth != null && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid)"
+        ],
+        "list": [
+          "request.auth != null && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid)"
+        ],
+        "create": [
+          "request.auth != null && request.resource.data.buyerId == request.auth.uid"
+        ],
+        "update": [
+          "request.auth != null && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid)"
+        ],
+        "delete": []
+      }
+    },
+    {
+      "source": "..\\..\\firestore.rules",
+      "path": "/videos/{videoId}",
+      "line": 55,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "request.auth != null && request.resource.data.authorId == request.auth.uid"
+        ],
+        "update": [
+          "request.auth != null && resource.data.authorId == request.auth.uid"
+        ],
+        "delete": [
+          "request.auth != null && resource.data.authorId == request.auth.uid"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firestore.rules",
+      "path": "/comments/{commentId}",
+      "line": 62,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "request.auth != null && request.resource.data.authorId == request.auth.uid"
+        ],
+        "update": [],
+        "delete": [
+          "request.auth != null && resource.data.authorId == request.auth.uid"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firestore.rules",
+      "path": "/chats/{groupId}",
+      "line": 69,
+      "actions": {
+        "get": [
+          "request.auth != null && request.auth.uid in resource.data.memberIds"
+        ],
+        "list": [
+          "request.auth != null && request.auth.uid in resource.data.memberIds"
+        ],
+        "create": [
+          "request.auth != null && request.auth.uid in resource.data.memberIds"
+        ],
+        "update": [
+          "request.auth != null && request.auth.uid in resource.data.memberIds"
+        ],
+        "delete": [
+          "request.auth != null && request.auth.uid in resource.data.memberIds"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firestore.rules",
+      "path": "/chats/{groupId}/messages/{messageId}",
+      "line": 72,
+      "actions": {
+        "get": [
+          "request.auth != null"
+        ],
+        "list": [
+          "request.auth != null"
+        ],
+        "create": [
+          "request.auth != null"
+        ],
+        "update": [
+          "request.auth != null"
+        ],
+        "delete": [
+          "request.auth != null"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firestore.rules",
+      "path": "/farm_journals/{journalId}",
+      "line": 78,
+      "actions": {
+        "get": [
+          "request.auth != null"
+        ],
+        "list": [
+          "request.auth != null"
+        ],
+        "create": [
+          "request.auth != null && request.resource.data.ownerId == request.auth.uid"
+        ],
+        "update": [
+          "request.auth != null && request.resource.data.ownerId == request.auth.uid"
+        ],
+        "delete": [
+          "request.auth != null && request.resource.data.ownerId == request.auth.uid"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/users/{userId}",
+      "line": 28,
+      "actions": {
+        "get": [
+          "isSignedIn()"
+        ],
+        "list": [
+          "isSignedIn()"
+        ],
+        "create": [
+          "isOwner(userId) && request.resource.data.userId == userId && request.resource.data.role == 'user' && request.resource.data.status == 'active' && request.resource.data.keys().hasOnly([ 'userId', 'role', 'status', 'username', 'avatarUrl', 'email', 'phone', 'birthdate', 'isPrivate', 'followers', 'following', 'likes', 'createdAt' ])"
+        ],
+        "update": [
+          "(isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([ 'username', 'avatarUrl', 'email', 'phone', 'birthdate', 'isPrivate' ])) || (isAdmin() && !isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status']) && request.resource.data.get('role', 'user') in ['user', 'viewer', 'moderator', 'admin'] && request.resource.data.get('status', 'active') in ['active', 'warned', 'banned']) || (isAdminOrModerator() && !isOwner(userId) && resource.data.get('role', 'user') == 'user' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) && request.resource.data.status in ['active', 'warned', 'banned'])"
+        ],
+        "delete": [
+          "isAdmin() && !isOwner(userId)"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/users/{userId}/saved_techniques/{videoId}",
+      "line": 52,
+      "actions": {
+        "get": [
+          "isOwner(userId)"
+        ],
+        "list": [
+          "isOwner(userId)"
+        ],
+        "create": [
+          "isOwner(userId)"
+        ],
+        "update": [
+          "isOwner(userId)"
+        ],
+        "delete": [
+          "isOwner(userId)"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/stores/{storeId}",
+      "line": 58,
+      "actions": {
+        "get": [
+          "isSignedIn() && !exists(/databases/$(database)/documents/stores/$(storeId))",
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "isSignedIn() && request.resource.data.ownerId == request.auth.uid && request.resource.data.storeId == storeId && request.resource.data.status in ['draft', 'pending'] && request.resource.data.get('operatingStatus', 'active') == 'active' && request.resource.data.get('reviewedBy', null) == null && request.resource.data.get('reviewedByName', null) == null && request.resource.data.get('reviewedAt', null) == null && request.resource.data.get('rejectionReason', null) == null && request.resource.data.get('auditHistory', []) == []"
+        ],
+        "update": [
+          "(isOwner(resource.data.ownerId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([ 'ownerName', 'storeType', 'businessSubtype', 'storeName', 'avatarUrl', 'coverUrl', 'description', 'contactName', 'phone', 'address', 'region', 'pickupLocation', 'targetCategories', 'fulfillmentMethods', 'verificationDocs', 'taxCode', 'representative', 'status', 'operatingStatus', 'version', 'submittedAt', 'updatedAt' ]) && (request.resource.data.status == resource.data.status || (resource.data.status in ['draft', 'pending', 'needs_changes', 'rejected'] && request.resource.data.status in ['draft', 'pending'])) && (request.resource.data.get('operatingStatus', 'active') == resource.data.get('operatingStatus', 'active') || (resource.data.get('operatingStatus', 'active') in ['active', 'closed'] && request.resource.data.operatingStatus in ['active', 'closed']))) || (isAdminOrModerator() && !isOwner(resource.data.ownerId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([ 'status', 'operatingStatus', 'rejectionReason', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'updatedAt', 'auditHistory' ]) && request.resource.data.status in ['draft', 'pending', 'approved', 'needs_changes', 'rejected'] && request.resource.data.get('operatingStatus', 'active') in ['active', 'suspended', 'closed'])"
+        ],
+        "delete": [
+          "isAdminOrModerator()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/videos/{videoId}",
+      "line": 98,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "isSignedIn()"
+        ],
+        "update": [
+          "(isSignedIn() && resource.data.get('authorId', '') == request.auth.uid) || isAdminOrModerator()"
+        ],
+        "delete": [
+          "(isSignedIn() && resource.data.get('authorId', '') == request.auth.uid) || isAdminOrModerator()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/public_profiles/{userId}",
+      "line": 104,
+      "actions": {
+        "get": [
+          "isSignedIn()"
+        ],
+        "list": [
+          "isSignedIn()"
+        ],
+        "create": [
+          "isOwner(userId) && request.resource.data.keys().hasOnly(['username', 'avatarUrl']) && request.resource.data.username is string && request.resource.data.username.size() > 0 && request.resource.data.username.size() <= 80 && request.resource.data.avatarUrl is string && request.resource.data.avatarUrl.size() <= 2048"
+        ],
+        "update": [
+          "isOwner(userId) && request.resource.data.keys().hasOnly(['username', 'avatarUrl']) && request.resource.data.username is string && request.resource.data.username.size() > 0 && request.resource.data.username.size() <= 80 && request.resource.data.avatarUrl is string && request.resource.data.avatarUrl.size() <= 2048"
+        ],
+        "delete": []
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/profiles/{userId}",
+      "line": 115,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [],
+        "update": [],
+        "delete": []
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/profiles/{userId}/watched_videos/{videoId}",
+      "line": 118,
+      "actions": {
+        "get": [
+          "isOwner(userId)"
+        ],
+        "list": [
+          "isOwner(userId)"
+        ],
+        "create": [
+          "isOwner(userId) && request.resource.data.keys().hasOnly(['timestamp']) && request.resource.data.timestamp is int"
+        ],
+        "update": [
+          "isOwner(userId) && request.resource.data.keys().hasOnly(['timestamp']) && request.resource.data.timestamp is int"
+        ],
+        "delete": [
+          "isOwner(userId)"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/profiles/{userId}/public_videos/{videoId}",
+      "line": 125,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "isOwner(userId) || isAdminOrModerator()"
+        ],
+        "update": [
+          "isOwner(userId) || isAdminOrModerator()"
+        ],
+        "delete": [
+          "isOwner(userId) || isAdminOrModerator()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/journals/{journalId}",
+      "line": 132,
+      "actions": {
+        "get": [
+          "resource.data.privacy == 'public' || (isSignedIn() && resource.data.ownerId == request.auth.uid)"
+        ],
+        "list": [
+          "resource.data.privacy == 'public' || (isSignedIn() && resource.data.ownerId == request.auth.uid)"
+        ],
+        "create": [
+          "isSignedIn()"
+        ],
+        "update": [
+          "isSignedIn() && resource.data.ownerId == request.auth.uid"
+        ],
+        "delete": [
+          "isSignedIn() && resource.data.ownerId == request.auth.uid"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/journals/{journalId}/entries/{entryId}",
+      "line": 138,
+      "actions": {
+        "get": [
+          "get(/databases/$(database)/documents/journals/$(journalId)).data.privacy == 'public' || (isSignedIn() && get(/databases/$(database)/documents/journals/$(journalId)).data.ownerId == request.auth.uid)"
+        ],
+        "list": [
+          "get(/databases/$(database)/documents/journals/$(journalId)).data.privacy == 'public' || (isSignedIn() && get(/databases/$(database)/documents/journals/$(journalId)).data.ownerId == request.auth.uid)"
+        ],
+        "create": [
+          "isSignedIn() && get(/databases/$(database)/documents/journals/$(journalId)).data.ownerId == request.auth.uid"
+        ],
+        "update": [
+          "isSignedIn() && get(/databases/$(database)/documents/journals/$(journalId)).data.ownerId == request.auth.uid"
+        ],
+        "delete": [
+          "isSignedIn() && get(/databases/$(database)/documents/journals/$(journalId)).data.ownerId == request.auth.uid"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/products/{productId}",
+      "line": 147,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "isSignedIn()"
+        ],
+        "update": [
+          "(isSignedIn() && resource.data.get('sellerId', '') == request.auth.uid) || isAdminOrModerator()"
+        ],
+        "delete": [
+          "(isSignedIn() && resource.data.get('sellerId', '') == request.auth.uid) || isAdminOrModerator()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/carts/{userId}",
+      "line": 154,
+      "actions": {
+        "get": [
+          "isOwner(userId)"
+        ],
+        "list": [
+          "isOwner(userId)"
+        ],
+        "create": [
+          "isOwner(userId)"
+        ],
+        "update": [
+          "isOwner(userId)"
+        ],
+        "delete": [
+          "isOwner(userId)"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/quote_requests/{quoteId}",
+      "line": 159,
+      "actions": {
+        "get": [
+          "isSignedIn() && (resource.data.buyerId == request.auth.uid || resource.data.get('sellerId', '') == request.auth.uid)"
+        ],
+        "list": [
+          "isSignedIn() && (resource.data.buyerId == request.auth.uid || resource.data.get('sellerId', '') == request.auth.uid)"
+        ],
+        "create": [
+          "isSignedIn() && (resource.data.buyerId == request.auth.uid || resource.data.get('sellerId', '') == request.auth.uid)",
+          "isSignedIn()"
+        ],
+        "update": [
+          "isSignedIn() && (resource.data.buyerId == request.auth.uid || resource.data.get('sellerId', '') == request.auth.uid)"
+        ],
+        "delete": [
+          "isSignedIn() && (resource.data.buyerId == request.auth.uid || resource.data.get('sellerId', '') == request.auth.uid)"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/orders/{orderId}",
+      "line": 166,
+      "actions": {
+        "get": [
+          "isSignedIn() && (resource.data.buyerId == request.auth.uid || resource.data.get('sellerId', '') == request.auth.uid || isAdminOrModerator())"
+        ],
+        "list": [
+          "isSignedIn() && (resource.data.buyerId == request.auth.uid || resource.data.get('sellerId', '') == request.auth.uid || isAdminOrModerator())"
+        ],
+        "create": [
+          "isSignedIn()"
+        ],
+        "update": [
+          "isSignedIn() && (resource.data.buyerId == request.auth.uid || resource.data.get('sellerId', '') == request.auth.uid || isAdminOrModerator())"
+        ],
+        "delete": []
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/comments/{commentId}",
+      "line": 175,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "isSignedIn()"
+        ],
+        "update": [
+          "(isSignedIn() && resource.data.authorId == request.auth.uid) || isAdminOrModerator()"
+        ],
+        "delete": [
+          "(isSignedIn() && (resource.data.authorId == request.auth.uid || get(/databases/$(database)/documents/videos/$(resource.data.videoId)).data.authorId == request.auth.uid)) || isAdminOrModerator()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/reports/{reportId}",
+      "line": 185,
+      "actions": {
+        "get": [
+          "isAdminOrModerator()"
+        ],
+        "list": [
+          "isAdminOrModerator()"
+        ],
+        "create": [
+          "isSignedIn()"
+        ],
+        "update": [
+          "isAdminOrModerator()"
+        ],
+        "delete": [
+          "isAdminOrModerator()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/chats/{chatId}",
+      "line": 191,
+      "actions": {
+        "get": [
+          "isMember()"
+        ],
+        "list": [
+          "isMember()"
+        ],
+        "create": [
+          "isSignedIn() && request.resource.data.createdBy == request.auth.uid && request.resource.data.isGroup == true && request.resource.data.memberIds is list && request.resource.data.memberIds.size() >= 2 && request.resource.data.memberIds.size() <= 50 && request.resource.data.memberIds.toSet().size() == request.resource.data.memberIds.size() && request.resource.data.get('closed', false) == false && request.resource.data.groupName is string && request.resource.data.groupName.size() > 0 && request.resource.data.groupName.size() <= 80 && request.auth.uid in request.resource.data.memberIds"
+        ],
+        "update": [
+          "isMember() && activeGroup() && ( request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage', 'lastMessageAt']) || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinnedBy']) && request.resource.data.pinnedBy.diff(resource.data.get('pinnedBy', {})).affectedKeys().hasOnly([request.auth.uid]) && request.resource.data.pinnedBy[request.auth.uid] is bool) || (request.auth.uid == resource.data.createdBy && validMembers() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['groupName', 'avatarUrl', 'memberIds', 'closed']) && request.resource.data.groupName is string && request.resource.data.groupName.size() > 0 && request.resource.data.groupName.size() <= 80 && request.resource.data.get('closed', false) is bool) || (request.auth.uid != resource.data.createdBy && validMembers() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds']) && request.resource.data.memberIds.toSet() == resource.data.memberIds.toSet().difference([request.auth.uid].toSet())) )"
+        ],
+        "delete": []
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/chats/{chatId}/messages/{messageId}",
+      "line": 231,
+      "actions": {
+        "get": [
+          "belongsToGroup()"
+        ],
+        "list": [
+          "belongsToGroup()"
+        ],
+        "create": [
+          "belongsToGroup() && get(/databases/$(database)/documents/chats/$(chatId)).data.get('closed', false) == false && request.resource.data.senderId == request.auth.uid && request.resource.data.type in ['text', 'image', 'sticker', 'video_share'] && request.resource.data.message is string && request.resource.data.message.size() > 0 && request.resource.data.message.size() <= 4000 && request.resource.data.get('seenBy', {}).keys().hasOnly([request.auth.uid])"
+        ],
+        "update": [
+          "belongsToGroup() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenBy']) && request.resource.data.seenBy.diff(resource.data.get('seenBy', {})) .affectedKeys().hasOnly([request.auth.uid])"
+        ],
+        "delete": []
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/user_interests/{userId}",
+      "line": 253,
+      "actions": {
+        "get": [
+          "isSignedIn()"
+        ],
+        "list": [
+          "isSignedIn()"
+        ],
+        "create": [
+          "isSignedIn()"
+        ],
+        "update": [
+          "isSignedIn()"
+        ],
+        "delete": [
+          "isSignedIn()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/user_interests/{userId}/{allSubcollections=**}",
+      "line": 255,
+      "actions": {
+        "get": [
+          "isSignedIn()"
+        ],
+        "list": [
+          "isSignedIn()"
+        ],
+        "create": [
+          "isSignedIn()"
+        ],
+        "update": [
+          "isSignedIn()"
+        ],
+        "delete": [
+          "isSignedIn()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/campaign_analytics/{id}",
+      "line": 260,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "true"
+        ],
+        "update": [
+          "true"
+        ],
+        "delete": [
+          "true"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/ads/{adId}",
+      "line": 264,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "isAdminOrModerator()"
+        ],
+        "update": [
+          "isAdminOrModerator()"
+        ],
+        "delete": [
+          "isAdminOrModerator()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/ad_impressions/{id}",
+      "line": 270,
+      "actions": {
+        "get": [
+          "isAdminOrModerator()"
+        ],
+        "list": [
+          "isAdminOrModerator()"
+        ],
+        "create": [
+          "true"
+        ],
+        "update": [],
+        "delete": []
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/ad_views/{id}",
+      "line": 274,
+      "actions": {
+        "get": [
+          "isAdminOrModerator()"
+        ],
+        "list": [
+          "isAdminOrModerator()"
+        ],
+        "create": [
+          "true"
+        ],
+        "update": [],
+        "delete": []
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/ad_clicks/{id}",
+      "line": 278,
+      "actions": {
+        "get": [
+          "isAdminOrModerator()"
+        ],
+        "list": [
+          "isAdminOrModerator()"
+        ],
+        "create": [
+          "true"
+        ],
+        "update": [],
+        "delete": []
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/audit_logs/{logId}",
+      "line": 284,
+      "actions": {
+        "get": [
+          "isAdminOrModerator()"
+        ],
+        "list": [
+          "isAdminOrModerator()"
+        ],
+        "create": [
+          "isAdminOrModerator()"
+        ],
+        "update": [
+          "false"
+        ],
+        "delete": [
+          "false"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/hashtags/{tagId}",
+      "line": 290,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "isSignedIn()"
+        ],
+        "update": [
+          "isSignedIn()"
+        ],
+        "delete": [
+          "isSignedIn()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/tags/{tagId}",
+      "line": 294,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "isSignedIn()"
+        ],
+        "update": [
+          "isSignedIn()"
+        ],
+        "delete": [
+          "isSignedIn()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/likes/{likeId}",
+      "line": 300,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "isSignedIn()"
+        ],
+        "update": [],
+        "delete": [
+          "isSignedIn()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/video_summaries/{videoId}",
+      "line": 306,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "isSignedIn() || isAdminOrModerator()"
+        ],
+        "update": [
+          "isSignedIn() || isAdminOrModerator()"
+        ],
+        "delete": [
+          "isSignedIn() || isAdminOrModerator()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/public_videos/{videoId}",
+      "line": 310,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "isSignedIn() || isAdminOrModerator()"
+        ],
+        "update": [
+          "isSignedIn() || isAdminOrModerator()"
+        ],
+        "delete": [
+          "isSignedIn() || isAdminOrModerator()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/watched_videos/{id}",
+      "line": 316,
+      "actions": {
+        "get": [
+          "isSignedIn() && (resource.data.userId == request.auth.uid || request.resource.data.userId == request.auth.uid)"
+        ],
+        "list": [
+          "isSignedIn() && (resource.data.userId == request.auth.uid || request.resource.data.userId == request.auth.uid)"
+        ],
+        "create": [
+          "isSignedIn() && (resource.data.userId == request.auth.uid || request.resource.data.userId == request.auth.uid)"
+        ],
+        "update": [
+          "isSignedIn() && (resource.data.userId == request.auth.uid || request.resource.data.userId == request.auth.uid)"
+        ],
+        "delete": [
+          "isSignedIn() && (resource.data.userId == request.auth.uid || request.resource.data.userId == request.auth.uid)"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/following/{id}",
+      "line": 322,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "isSignedIn()"
+        ],
+        "update": [
+          "isSignedIn()"
+        ],
+        "delete": [
+          "isSignedIn()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/copyright_moderation_queue/{id}",
+      "line": 328,
+      "actions": {
+        "get": [
+          "isAdminOrModerator()"
+        ],
+        "list": [
+          "isAdminOrModerator()"
+        ],
+        "create": [
+          "isAdminOrModerator()",
+          "isSignedIn()"
+        ],
+        "update": [
+          "isAdminOrModerator()"
+        ],
+        "delete": [
+          "isAdminOrModerator()"
+        ]
+      }
+    },
+    {
+      "source": "..\\..\\firebase\\firestore.rules",
+      "path": "/video_fingerprints/{id}",
+      "line": 332,
+      "actions": {
+        "get": [
+          "true"
+        ],
+        "list": [
+          "true"
+        ],
+        "create": [
+          "isSignedIn() || isAdminOrModerator()"
+        ],
+        "update": [
+          "isSignedIn() || isAdminOrModerator()"
+        ],
+        "delete": [
+          "isSignedIn() || isAdminOrModerator()"
+        ]
+      }
+    }
+  ],
+  "references": {
+    "videos": [
+      "lib/features/chat/repositories/chat_repository.dart",
+      "lib/features/chat/widgets/video_share_card.dart",
+      "lib/features/comments/repositories/comment_repository.dart",
+      "lib/features/farm_journal/repositories/journal_repository.dart",
+      "lib/features/profile/repositories/profile_repository.dart",
+      "lib/features/saved_techniques/repositories/saved_techniques_repository.dart",
+      "lib/features/search/repositories/search_repository.dart",
+      "lib/features/video_feed/layouts/single_video_screen.dart",
+      "lib/features/video_feed/providers/video_provider.dart",
+      "lib/features/video_feed/repositories/video_feed_query.dart",
+      "lib/features/video_feed/repositories/video_repository.dart",
+      "lib/features/video_upload/layouts/video_description_screen.dart",
+      "lib/features/video_upload/repositories/legacy_hashtag_fixer.dart",
+      "lib/features/video_upload/repositories/upload_repository.dart",
+      "lib/main_emulator.dart"
+    ],
+    "video_summaries": [
+      "lib/features/video_feed/repositories/video_repository.dart",
+      "lib/features/video_upload/layouts/video_description_screen.dart",
+      "lib/features/video_upload/repositories/upload_repository.dart"
+    ],
+    "profiles": [
+      "lib/features/auth/repositories/auth_repository.dart",
+      "lib/features/chat/widgets/chat_list_tile.dart",
+      "lib/features/profile/repositories/profile_repository.dart",
+      "lib/features/search/repositories/search_repository.dart",
+      "lib/features/video_feed/repositories/video_repository.dart",
+      "lib/features/video_upload/layouts/video_description_screen.dart",
+      "lib/features/video_upload/repositories/upload_repository.dart"
+    ],
+    "public_videos": [
+      "lib/features/video_feed/repositories/video_repository.dart",
+      "lib/features/video_upload/layouts/video_description_screen.dart",
+      "lib/features/video_upload/repositories/upload_repository.dart"
+    ],
+    "hashtags": [
+      "lib/features/video_feed/repositories/video_repository.dart",
+      "lib/features/video_upload/repositories/upload_repository.dart"
+    ],
+    "copyright_moderation_queue": [
+      "lib/features/video_upload/repositories/upload_repository.dart"
+    ],
+    "following": [
+      "lib/features/profile/repositories/profile_repository.dart",
+      "lib/features/video_feed/repositories/video_repository.dart"
+    ],
+    "likes": [
+      "lib/features/video_feed/repositories/video_repository.dart"
+    ],
+    "user_interests": [
+      "lib/features/video_feed/repositories/video_repository.dart"
+    ],
+    "tags": [
+      "lib/features/video_feed/repositories/video_repository.dart"
+    ],
+    "watched_videos": [
+      "lib/features/video_feed/repositories/video_repository.dart"
+    ],
+    "comments": [
+      "lib/features/comments/repositories/comment_repository.dart",
+      "lib/features/video_feed/repositories/video_repository.dart"
+    ],
+    "ads": [
+      "lib/features/video_feed/repositories/video_repository.dart"
+    ],
+    "campaign_analytics": [
+      "lib/features/video_feed/repositories/video_repository.dart"
+    ],
+    "ad_impressions": [
+      "lib/features/video_feed/repositories/video_repository.dart"
+    ],
+    "ad_views": [
+      "lib/features/video_feed/repositories/video_repository.dart"
+    ],
+    "ad_clicks": [
+      "lib/features/video_feed/repositories/video_repository.dart"
+    ],
+    "reports": [
+      "lib/features/chat/widgets/chat_bubble.dart",
+      "lib/features/chat/widgets/notification_tile.dart",
+      "lib/features/video_feed/widgets/ad_player_widget.dart"
+    ],
+    "stores": [
+      "lib/features/cart/repositories/cart_repository.dart",
+      "lib/features/orders/repositories/order_repository.dart",
+      "lib/features/products/repositories/product_repository.dart",
+      "lib/features/quote_requests/repositories/quote_repository.dart",
+      "lib/features/search/repositories/search_repository.dart",
+      "lib/features/store/repositories/store_repository.dart"
+    ],
+    "users": [
+      "lib/features/auth/repositories/auth_repository.dart",
+      "lib/features/profile/repositories/profile_repository.dart",
+      "lib/features/saved_techniques/repositories/saved_techniques_repository.dart",
+      "lib/features/settings/layouts/change_password_screen.dart"
+    ],
+    "products": [
+      "lib/features/cart/repositories/cart_repository.dart",
+      "lib/features/orders/repositories/order_repository.dart",
+      "lib/features/products/repositories/product_repository.dart",
+      "lib/features/quote_requests/repositories/quote_repository.dart",
+      "lib/features/search/repositories/search_repository.dart"
+    ],
+    "saved_techniques": [
+      "lib/features/saved_techniques/repositories/saved_techniques_repository.dart"
+    ],
+    "quote_requests": [
+      "lib/features/orders/repositories/order_repository.dart",
+      "lib/features/quote_requests/repositories/quote_repository.dart"
+    ],
+    "followers": [
+      "lib/features/profile/repositories/profile_repository.dart"
+    ],
+    "orders": [
+      "lib/features/orders/repositories/order_repository.dart"
+    ],
+    "carts": [
+      "lib/features/cart/repositories/cart_repository.dart",
+      "lib/features/orders/repositories/order_repository.dart"
+    ],
+    "checkouts": [
+      "lib/features/orders/repositories/order_repository.dart"
+    ],
+    "journals": [
+      "lib/features/farm_journal/repositories/journal_repository.dart"
+    ],
+    "entries": [
+      "lib/features/farm_journal/repositories/journal_repository.dart"
+    ],
+    "comment_likes": [
+      "lib/features/comments/repositories/comment_repository.dart"
+    ],
+    "chats": [
+      "lib/features/chat/layouts/group_chat_screen.dart",
+      "lib/features/chat/layouts/group_management_screen.dart",
+      "lib/features/chat/layouts/group_settings_screen.dart",
+      "lib/features/chat/providers/chat_provider.dart",
+      "lib/features/chat/repositories/chat_repository.dart",
+      "lib/features/chat/repositories/group_chat_repository.dart",
+      "lib/features/chat/widgets/chat_list_tile.dart",
+      "lib/features/chat/widgets/create_group_bottom_sheet.dart"
+    ],
+    "messages": [
+      "lib/features/chat/layouts/group_chat_screen.dart",
+      "lib/features/chat/layouts/group_settings_screen.dart",
+      "lib/features/chat/repositories/group_chat_repository.dart"
+    ]
+  }
+}

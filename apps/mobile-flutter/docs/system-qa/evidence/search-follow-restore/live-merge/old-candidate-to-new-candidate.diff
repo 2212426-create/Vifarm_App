@@ -1,0 +1,207 @@
+--- candidate-before.rules
++++ firestore.production-candidate.rules
+@@ -32,13 +32,12 @@
+     }
+ 
+     function canReadConnections(userId) {
+-      return isSignedIn() && (
+-        isOwner(userId) || (
+-          get(/databases/$(database)/documents/profiles/$(userId)).data.get('isPrivate', false) == false &&
+-          (!exists(/databases/$(database)/documents/users/$(userId)) ||
+-            get(/databases/$(database)/documents/users/$(userId)).data.get('isPrivate', false) == false)
+-        )
+-      );
++      return isSignedIn() && (isOwner(userId) || (
++        exists(/databases/$(database)/documents/users/$(userId)) &&
++        exists(/databases/$(database)/documents/profiles/$(userId)) &&
++        get(/databases/$(database)/documents/users/$(userId)).data.get('isPrivate', false) == false &&
++        get(/databases/$(database)/documents/profiles/$(userId)).data.get('isPrivate', false) == false
++      ));
+     }
+ 
+     function validFollowData(data, uid) {
+@@ -52,14 +51,30 @@
+         request.resource.data.userId == userId &&
+         request.resource.data.role == 'user' &&
+         request.resource.data.status == 'active' &&
++        request.resource.data.get('followers', 0) == 0 &&
++        request.resource.data.get('following', 0) == 0 &&
++        request.resource.data.get('likes', 0) == 0 &&
+         request.resource.data.keys().hasOnly([
+           'userId', 'role', 'status', 'username', 'avatarUrl', 'email', 'phone',
+           'birthdate', 'isPrivate', 'followers', 'following', 'likes', 'createdAt'
+         ]);
++      function validAddressPointer() {
++        let id = request.resource.data.get('defaultDeliveryAddressId', null);
++        let previous = resource.data.get('defaultDeliveryAddressId', null);
++        return (id == null || (id is string && id.size() > 0 && id.size() <= 1500 && id.matches('^[^/]+$') &&
++          getAfter(/databases/$(database)/documents/users/$(userId)/addresses/$(id)).data.userId == userId &&
++          getAfter(/databases/$(database)/documents/users/$(userId)/addresses/$(id)).data.isDefault == true)) &&
++          (previous == null || previous == id ||
++            !existsAfter(/databases/$(database)/documents/users/$(userId)/addresses/$(previous)) ||
++            getAfter(/databases/$(database)/documents/users/$(userId)/addresses/$(previous)).data.isDefault == false);
++      }
+       allow update: if
+         (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+-          'username', 'avatarUrl', 'email', 'phone', 'birthdate', 'isPrivate',
+           'addressBookUpdatedAt', 'defaultDeliveryAddressId'
++        ]) && request.resource.data.addressBookUpdatedAt is int &&
++          request.resource.data.addressBookUpdatedAt >= 0 && validAddressPointer()) ||
++        (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
++          'username', 'avatarUrl', 'email', 'phone', 'birthdate', 'isPrivate'
+         ])) ||
+         (isAdmin() && !isOwner(userId) &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status']) &&
+@@ -71,21 +86,44 @@
+           request.resource.data.status in ['active', 'warned', 'banned']);
+       allow delete: if isAdmin() && !isOwner(userId);
+ 
++      match /addresses/{addressId} {
++        function validAddress() {
++          let d = request.resource.data;
++          return d.keys().hasOnly(['id', 'userId', 'recipientName', 'phone', 'province',
++            'district', 'ward', 'detailAddress', 'isDefault', 'latitude', 'longitude', 'createdAt', 'updatedAt']) &&
++            d.id == addressId && d.userId == userId &&
++            d.recipientName is string && d.recipientName.size() > 0 && d.recipientName.size() <= 120 &&
++            d.phone is string && d.phone.matches('^[+]?[0-9]{9,15}$') &&
++            d.province is string && d.province.size() > 0 && d.province.size() <= 120 &&
++            d.district is string && d.district.size() <= 120 &&
++            d.ward is string && d.ward.size() > 0 && d.ward.size() <= 120 &&
++            d.detailAddress is string && d.detailAddress.size() > 0 && d.detailAddress.size() <= 500 &&
++            d.isDefault is bool && d.createdAt is int && d.createdAt >= 0 &&
++            d.updatedAt is int && d.updatedAt >= d.createdAt &&
++            (d.get('latitude', null) == null || (d.latitude is number && d.latitude >= -90 && d.latitude <= 90)) &&
++            (d.get('longitude', null) == null || (d.longitude is number && d.longitude >= -180 && d.longitude <= 180)) &&
++            (d.isDefault == (getAfter(/databases/$(database)/documents/users/$(userId)).data.get('defaultDeliveryAddressId', null) == addressId));
++        }
++        allow get, list: if isOwner(userId);
++        allow create: if isOwner(userId) && validAddress();
++        allow update: if isOwner(userId) && validAddress() &&
++          request.resource.data.createdAt == resource.data.createdAt;
++        allow delete: if isOwner(userId) &&
++          getAfter(/databases/$(database)/documents/users/$(userId)).data.get('defaultDeliveryAddressId', null) != addressId;
++      }
++
++      match /cart/{cartItemId} {
++        allow read, write: if isOwner(userId);
++      }
++
+       match /saved_techniques/{videoId} {
+         allow read, write: if isOwner(userId);
+       }
+-
+-      match /addresses/{addressId} {
+-        allow read, write: if isOwner(userId);
+-      }
+-
+-      match /cart/{cartItemId} {
+-        allow read, write: if isOwner(userId);
+-      }
+     }
+ 
+     // 2. Stores collection (Gian hàng)
+     match /stores/{storeId} {
++      // Registration first checks whether its new document already exists.
+       allow get: if isSignedIn() && !exists(/databases/$(database)/documents/stores/$(storeId));
+       allow read: if true;
+       allow create: if isSignedIn() &&
+@@ -105,7 +143,7 @@
+             'coverUrl', 'description', 'contactName', 'phone', 'address', 'region',
+             'pickupLocation', 'targetCategories', 'fulfillmentMethods',
+             'verificationDocs', 'taxCode', 'representative', 'status',
+-            'operatingStatus', 'version', 'submittedAt', 'updatedAt', 'shippingConfiguration'
++            'operatingStatus', 'version', 'submittedAt', 'updatedAt'
+           ]) &&
+           (request.resource.data.status == resource.data.status ||
+             (resource.data.status in ['draft', 'pending', 'needs_changes', 'rejected'] &&
+@@ -231,19 +269,27 @@
+ 
+     match /profiles/{userId} {
+       allow read: if true;
++      function validProfile() {
++        let d = request.resource.data;
++        return d.get('userId', userId) == userId && d.username is string && d.username.size() > 0 &&
++          d.username.size() <= 80 && d.get('fullname', '') is string && d.get('fullname', '').size() <= 160 &&
++          d.get('avatar', '') is string && d.get('avatar', '').size() <= 2048 &&
++          d.get('avatarUrl', '') is string && d.get('avatarUrl', '').size() <= 2048 &&
++          d.get('bio', '') is string && d.get('bio', '').size() <= 1000 && d.get('isPrivate', false) is bool &&
++          d.get('searchPrefixes', []) is list && d.get('searchPrefixes', []).size() <= 1000;
++      }
+       allow create: if isOwner(userId) &&
++        getAfter(/databases/$(database)/documents/users/$(userId)).data.get('status', 'active') != 'banned' && validProfile() &&
++        request.resource.data.keys().hasOnly(['userId', 'username', 'fullname', 'avatar',
++          'bio', 'followers', 'following', 'likes', 'isPrivate', 'birthdate', 'searchPrefixes']) &&
+         request.resource.data.userId == userId &&
+-        request.resource.data.keys().hasOnly([
+-          'userId', 'username', 'fullname', 'avatar', 'avatarUrl', 'bio',
+-          'searchPrefixes', 'isPrivate', 'followers', 'following', 'likes',
+-          'birthdate', 'createdAt', 'updatedAt'
+-        ]);
+-      allow update: if (isOwner(userId) &&
++        request.resource.data.followers == 0 && request.resource.data.following == 0 &&
++        request.resource.data.likes == 0 && request.resource.data.get('birthdate', '') == '';
++      allow update: if isOwner(userId) && activeFollower() && validProfile() &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+-          'username', 'fullname', 'avatar', 'avatarUrl', 'bio', 'searchPrefixes',
+-          'isPrivate', 'updatedAt', 'birthdate'
+-        ])) || isAdminOrModerator();
+-      allow delete: if isAdmin();
++          'username', 'fullname', 'avatar', 'avatarUrl', 'bio', 'isPrivate', 'searchPrefixes', 'birthdate'
++        ]) && request.resource.data.get('birthdate', '') == resource.data.get('birthdate', '');
++
+ 
+       // Parent read permission does not apply to these subcollections.
+       match /following/{targetId} {
+@@ -290,7 +336,7 @@
+               'description', 'hashtags', 'topic', 'isSponsored',
+               'crop', 'growthStage', 'region', 'relatedJournalId'
+             ]));
+-        allow delete: if isAdminOrModerator();
++        allow delete: if isAdminOrModerator() || isOwner(userId);
+       }
+     }
+ 
+@@ -415,19 +461,17 @@
+       }
+     }
+ 
++
+     match /user_interests/{userId} {
+-      allow read, write: if isOwner(userId);
++      allow read, write: if isSignedIn();
+       match /{allSubcollections=**} {
+-        allow read, write: if isOwner(userId);
++        allow read, write: if isSignedIn();
+       }
+     }
+ 
+     match /campaign_analytics/{id} {
+-      allow read: if true;
+-      allow create, update: if isSignedIn();
+-      allow delete: if isAdminOrModerator();
+-    }
+-
++      allow read, write: if true;
++    }
+     // 12. Ads collection
+     match /ads/{adId} {
+       allow read: if true;
+@@ -437,15 +481,15 @@
+     // 13. Ad Metrics (Impressions, Views, Clicks)
+     match /ad_impressions/{id} {
+       allow read: if isAdminOrModerator();
+-      allow create: if isSignedIn();
++      allow create: if true;
+     }
+     match /ad_views/{id} {
+       allow read: if isAdminOrModerator();
+-      allow create: if isSignedIn();
++      allow create: if true;
+     }
+     match /ad_clicks/{id} {
+       allow read: if isAdminOrModerator();
+-      allow create: if isSignedIn();
++      allow create: if true;
+     }
+ 
+     // 14. Audit Logs

@@ -1,0 +1,30 @@
+{
+  "gate_status": "FAIL",
+  "deployment_status": "BLOCKED",
+  "live_published_verified": false,
+  "candidate_sha256": "60c507af9099dd1eb85135ba654b72b4e006098341bc746a633648b25d97192b",
+  "existing_contracts": {
+    "pass": 89,
+    "backup_policy_checks": 22,
+    "candidate_policy_checks": 67
+  },
+  "additional_existing_auth_address_contracts": {
+    "pass": 26,
+    "fail": 8
+  },
+  "failed_checks": [
+    "oversized profile avatar rejected",
+    "new profile forged counters rejected",
+    "address forged owner rejected",
+    "address malformed fields rejected",
+    "address creation time immutable",
+    "default pointer cannot target missing address",
+    "one-sided default flag rejected",
+    "cannot delete active default alone"
+  ],
+  "notes": [
+    "Probe harness recorded assertion failures and continued collecting results; CLI exit 0 indicates harness completion, NOT gate success.",
+    "Published-to-candidate diff is against supplied backup, NOT a verified latest live export.",
+    "No Rules/application changes, deployment, APK rebuild, or production test writes in this gate turn."
+  ]
+}

@@ -1,156 +1,263 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/text_utils.dart';
 import '../../auth/models/profile_model.dart';
+import '../../products/models/product_model.dart';
+import '../../store/models/store_model.dart';
 import '../../video_feed/models/video_model.dart';
+import '../../video_feed/models/video_access.dart';
 
-/// Repository thực hiện các truy vấn tìm kiếm người dùng, video, hashtag và 7-day trending
+/// A bounded portion of the original normalized substring search.
+/// A cursor remains available even when this portion has no matches.
+class SearchPage<T> {
+  final List<T> items;
+  final DocumentSnapshot<Map<String, dynamic>>? cursor;
+  final bool hasMore;
+  const SearchPage(this.items, {this.cursor, this.hasMore = false});
+}
+
 class SearchRepository {
   final FirebaseFirestore _firestore;
+  SearchRepository({required FirebaseFirestore firestore})
+    : _firestore = firestore;
+  static const pageSize = 20;
 
-  SearchRepository({
-    required this._firestore,
-  });
+  /// Server-side bounded prefix queries with resilient fallbacks.
+  Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>> _search(
+    Query<Map<String, dynamic>> query,
+    String field,
+    String key,
+  ) async {
+    final normalized = TextUtils.normalizeHashtag(key);
+    if (normalized.isEmpty) return [];
+    final raw = key.trim().replaceAll('#', '');
+    final variants = {
+      raw,
+      raw.toLowerCase(),
+      if (raw.isNotEmpty) '${raw[0].toUpperCase()}${raw.substring(1)}',
+    };
 
-  /// Tìm kiếm người dùng theo username/fullname (Hỗ trợ tiếng Việt không dấu)
-  Future<List<ProfileModel>> searchUsers(String key) async {
-    final cleanKey = TextUtils.removeDiacritics(key);
-    if (cleanKey.isEmpty) return [];
+    final map = <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
 
-    final snapshot = await _firestore
-        .collection(AppConstants.profilesCollection)
-        .limit(30)
-        .get();
+    // Strategy 1: searchPrefixes arrayContains query
+    try {
+      final snap = await query
+          .where('searchPrefixes', arrayContains: normalized)
+          .limit(pageSize)
+          .get();
+      for (final doc in snap.docs) {
+        map[doc.id] = doc;
+      }
+    } catch (_) {}
 
-    return snapshot.docs
-        .map((doc) => ProfileModel.fromMap(doc.data()))
-        .where((profile) {
-          final normUsername = TextUtils.removeDiacritics(profile.username);
-          final normFullname = TextUtils.removeDiacritics(profile.fullname);
-          return normUsername.contains(cleanKey) || normFullname.contains(cleanKey);
-        })
-        .take(15)
-        .toList();
-  }
+    // Strategy 2: orderBy prefix range query
+    for (final prefix in variants) {
+      if (prefix.isEmpty) continue;
+      try {
+        final snap = await query
+            .orderBy(field)
+            .startAt([prefix])
+            .endAt(['$prefix\uf8ff'])
+            .limit(pageSize)
+            .get();
+        for (final doc in snap.docs) {
+          map[doc.id] = doc;
+        }
+      } catch (_) {}
+    }
 
-  /// Tìm kiếm video theo mô tả, hashtag, cây trồng, chủ đề kỹ thuật (Chuẩn hóa tiếng Việt không dấu)
-  Future<List<VideoModel>> searchVideos(String key) async {
-    final cleanKey = TextUtils.removeDiacritics(key);
-    if (cleanKey.isEmpty) return [];
+    // Strategy 3: Bounded client-side normalized fallback query if indexed queries return fewer results
+    if (map.length < pageSize) {
+      try {
+        final fallbackSnap = await query.limit(50).get();
+        for (final doc in fallbackSnap.docs) {
+          if (map.containsKey(doc.id)) continue;
+          final data = doc.data();
+          final val = (data[field] as String? ?? '').toLowerCase();
+          final valNorm = TextUtils.removeDiacritics(val);
+          final username = (data['username'] as String? ?? '').toLowerCase();
+          final usernameNorm = TextUtils.removeDiacritics(username);
+          final fullname = (data['fullname'] as String? ?? '').toLowerCase();
+          final fullnameNorm = TextUtils.removeDiacritics(fullname);
 
-    final snapshot = await _firestore
-        .collection(AppConstants.videosCollection)
-        .where('moderationStatus', isEqualTo: 'approved')
-        .limit(100)
-        .get();
-
-    final allApproved = snapshot.docs
-        .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
-        .where((v) => v.moderationStatus == 'approved' && v.isPublic)
-        .toList();
-
-    final matched = allApproved.where((video) {
-      final normDesc = TextUtils.removeDiacritics(video.description);
-      final normCrop = TextUtils.removeDiacritics(video.crop ?? '');
-      final normStage = TextUtils.removeDiacritics(video.growthStage ?? '');
-      final normTopic = TextUtils.removeDiacritics(video.technicalTopic ?? '');
-      final normUser = TextUtils.removeDiacritics(video.username);
-
-      final matchesHashtag = video.hashtags.any((tag) {
-        final normTag = TextUtils.normalizeHashtag(tag);
-        return normTag.contains(cleanKey);
-      });
-
-      return normDesc.contains(cleanKey) ||
-          normCrop.contains(cleanKey) ||
-          normStage.contains(cleanKey) ||
-          normTopic.contains(cleanKey) ||
-          normUser.contains(cleanKey) ||
-          matchesHashtag;
-    }).toList();
-
-    // Sắp xếp ưu tiên độ liên quan (tên cây trồng / hashtag khớp chính xác lên đầu)
-    matched.sort((a, b) {
-      final aCropExact = TextUtils.removeDiacritics(a.crop ?? '') == cleanKey ? 1 : 0;
-      final bCropExact = TextUtils.removeDiacritics(b.crop ?? '') == cleanKey ? 1 : 0;
-      if (aCropExact != bCropExact) return bCropExact.compareTo(aCropExact);
-      return b.timestamp.compareTo(a.timestamp);
-    });
-
-    return matched.take(20).toList();
-  }
-
-  /// Tải các video THỊNH HÀNH 7 NGẦN NHẤT (dựa trên thời gian 7 ngày & tương tác thực tế)
-  Future<List<VideoModel>> loadTrendingVideos() async {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final sevenDaysAgo = now - (7 * 86400 * 1000);
-
-    final snapshot = await _firestore
-        .collection(AppConstants.videosCollection)
-        .where('moderationStatus', isEqualTo: 'approved')
-        .limit(150)
-        .get();
-
-    final approved = snapshot.docs
-        .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
-        .where((v) => v.moderationStatus == 'approved' && v.isPublic)
-        .toList();
-
-    // Lọc video trong cửa sổ 7 ngày
-    final recentVideos = approved.where((v) => v.timestamp >= sevenDaysAgo).toList();
-
-    final listToRank = recentVideos.isNotEmpty ? recentVideos : approved;
-
-    // Tính điểm thịnh hành 7 ngày: watchCount + likes * 2 + comments * 3 + recency decay
-    listToRank.sort((a, b) {
-      final scoreA = a.watchCount + (a.totalLikes * 2) + (a.totalComments * 3);
-      final scoreB = b.watchCount + (b.totalLikes * 2) + (b.totalComments * 3);
-      return scoreB.compareTo(scoreA);
-    });
-
-    return listToRank.take(20).toList();
-  }
-
-  /// Thu thập các hashtag thịnh hành thực tế từ các video 7 ngày gần nhất
-  Future<List<String>> loadTrendingTags() async {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final sevenDaysAgo = now - (7 * 86400 * 1000);
-
-    final snapshot = await _firestore
-        .collection(AppConstants.videosCollection)
-        .where('moderationStatus', isEqualTo: 'approved')
-        .limit(100)
-        .get();
-
-    final Map<String, int> tagCounts = {};
-
-    for (final doc in snapshot.docs) {
-      final data = doc.data();
-      final ts = (data['timestamp'] as num?)?.toInt() ?? 0;
-      if (ts < sevenDaysAgo) continue;
-
-      final hashtags = data['hashtags'] as List<dynamic>?;
-      if (hashtags != null) {
-        final Set<String> seenInDoc = {};
-        for (final tag in hashtags) {
-          final normTag = TextUtils.normalizeHashtag(tag.toString());
-          if (normTag.isNotEmpty && !seenInDoc.contains(normTag)) {
-            seenInDoc.add(normTag);
-            tagCounts[normTag] = (tagCounts[normTag] ?? 0) + 1;
+          if (val.contains(raw.toLowerCase()) ||
+              valNorm.contains(normalized) ||
+              username.contains(raw.toLowerCase()) ||
+              usernameNorm.contains(normalized) ||
+              fullname.contains(raw.toLowerCase()) ||
+              fullnameNorm.contains(normalized)) {
+            map[doc.id] = doc;
+            if (map.length >= pageSize) break;
           }
         }
+      } catch (_) {}
+    }
+
+    return map.values.take(pageSize).toList();
+  }
+
+  Query<Map<String, dynamic>> get _publicVideos => _firestore
+      .collection('videos')
+      .where('isPublic', isEqualTo: true)
+      .where('status', isEqualTo: 'active')
+      .where('moderationStatus', isEqualTo: 'approved');
+
+  // Restore the historical contains semantics, rather than requiring fields
+  // backfilled by a production migration. Walk the authorized collection in
+  // bounded, resumable windows instead of silently searching only its first 50.
+  Future<SearchPage<T>> _containsPage<T>(
+    Query<Map<String, dynamic>> source,
+    String key,
+    List<String> fields,
+    T Function(QueryDocumentSnapshot<Map<String, dynamic>>) decode, {
+    DocumentSnapshot<Map<String, dynamic>>? after,
+    bool publicVideo = false,
+  }) async {
+    final term = TextUtils.normalizeHashtag(key);
+    if (term.isEmpty) return const SearchPage([]);
+    final matches = <T>[];
+    var cursor = after;
+    const batchSize = 50;
+    const batchesPerRequest = 4;
+    for (var batch = 0; batch < batchesPerRequest; batch++) {
+      var query = source.orderBy(FieldPath.documentId).limit(batchSize);
+      if (cursor != null) query = query.startAfterDocument(cursor);
+      final snapshot = await query
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 20));
+      for (var i = 0; i < snapshot.docs.length; i++) {
+        final doc = snapshot.docs[i];
+        cursor = doc;
+        final data = doc.data();
+        if (publicVideo && videoAccess(data, null) != VideoAccess.allowed)
+          continue;
+        final values = fields.expand((field) {
+          final value = data[field];
+          return value is String
+              ? [value]
+              : value is List
+              ? value.whereType<String>()
+              : <String>[];
+        });
+        if (values.any(
+          (value) => TextUtils.normalizeHashtag(value).contains(term),
+        )) {
+          matches.add(decode(doc));
+        }
+        if (matches.length == pageSize) {
+          final exhausted =
+              i == snapshot.docs.length - 1 && snapshot.docs.length < batchSize;
+          return SearchPage(matches, cursor: cursor, hasMore: !exhausted);
+        }
+      }
+      if (snapshot.docs.length < batchSize)
+        return SearchPage(matches, cursor: cursor);
+    }
+    // No false empty result: the UI can continue from this exact cursor.
+    return SearchPage(matches, cursor: cursor, hasMore: true);
+  }
+
+  Future<SearchPage<ProfileModel>> searchUsersPage(
+    String key, {
+    DocumentSnapshot<Map<String, dynamic>>? after,
+  }) => _containsPage(
+    _firestore.collection('profiles'),
+    key,
+    ['username', 'fullname'],
+    (doc) => ProfileModel.fromMap({...doc.data(), 'userId': doc.id}),
+    after: after,
+  );
+
+  Future<List<ProfileModel>> searchUsers(String key) async =>
+      (await searchUsersPage(key)).items;
+
+  Future<List<ProductModel>> searchProducts(String key) async => (await _search(
+    _firestore
+        .collection('products')
+        .where('status', isEqualTo: 'active')
+        .where('moderationStatus', isEqualTo: 'approved'),
+    'name',
+    key,
+  )).map((doc) => ProductModel.fromMap(doc.data(), doc.id)).toList();
+
+  Future<List<StoreModel>> searchStores(String key) async => (await _search(
+    _firestore
+        .collection('stores')
+        .where('status', isEqualTo: 'approved')
+        .where('operatingStatus', isEqualTo: 'active'),
+    'storeName',
+    key,
+  )).map((doc) => StoreModel.fromMap(doc.data(), doc.id)).toList();
+
+  Future<SearchPage<VideoModel>> searchVideosPage(
+    String key, {
+    bool techniquesOnly = false,
+    DocumentSnapshot<Map<String, dynamic>>? after,
+  }) => _containsPage(
+    techniquesOnly
+        ? _publicVideos.where('topic', isEqualTo: 'farming_experience')
+        : _publicVideos,
+    key,
+    [
+      'description',
+      'title',
+      'hashtags',
+      'crop',
+      'growthStage',
+      'topic',
+      'username',
+    ],
+    (doc) => VideoModel.fromMap(doc.data(), doc.id),
+    after: after,
+    publicVideo: true,
+  );
+
+  Future<List<VideoModel>> searchVideos(
+    String key, {
+    bool techniquesOnly = false,
+  }) async {
+    if (techniquesOnly) {
+      return (await _search(
+            _publicVideos.where('topic', isEqualTo: 'farming_experience'),
+            'description',
+            key,
+          ))
+          .where((doc) => videoAccess(doc.data(), null) == VideoAccess.allowed)
+          .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
+          .toList();
+    }
+    return (await searchVideosPage(key)).items;
+  }
+
+  Future<List<VideoModel>> loadTrendingVideos() async {
+    final since = DateTime.now()
+        .subtract(const Duration(days: 7))
+        .millisecondsSinceEpoch;
+    final snapshot = await _publicVideos
+        .where('timestamp', isGreaterThanOrEqualTo: since)
+        .orderBy('timestamp', descending: true)
+        .limit(40)
+        .get();
+    final videos = snapshot.docs
+        .where((doc) => videoAccess(doc.data(), null) == VideoAccess.allowed)
+        .map((doc) => VideoModel.fromMap(doc.data(), doc.id))
+        .toList();
+    videos.sort(
+      (a, b) => (b.watchCount + b.totalLikes * 2 + b.totalComments * 3)
+          .compareTo(a.watchCount + a.totalLikes * 2 + a.totalComments * 3),
+    );
+    return videos.take(pageSize).toList();
+  }
+
+  Future<List<String>> loadTrendingTags() async {
+    final counts = <String, int>{};
+    for (final video in await loadTrendingVideos()) {
+      for (final tag
+          in video.hashtags.map(TextUtils.normalizeHashtag).toSet()) {
+        if (tag.isNotEmpty) counts[tag] = (counts[tag] ?? 0) + 1;
       }
     }
-
-    final sortedEntries = tagCounts.entries.toList()
+    final entries = counts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-
-    final result = sortedEntries.map((e) => '#${e.key}').take(10).toList();
-
-    if (result.isEmpty) {
-      return ['#saurien', '#lamdong', '#nongnghiep', '#caphe', '#phantron'];
-    }
-
-    return result;
+    return entries.take(10).map((entry) => '#${entry.key}').toList();
   }
 }

@@ -1,0 +1,88 @@
+{
+  "started_utc": "2026-12-05T04:19:09.014525+00:00",
+  "phase": "Checkpoint: feasible source stabilization and available checks completed; acceptance dependencies outstanding",
+  "completed": [
+    "initial Git/baseline/report scan",
+    "Follow canonical schema audit; stream synchronization implemented",
+    "SYS source inventory",
+    "Admin lock repair/typecheck/build",
+    "Python/API attempts",
+    "Root Rules Emulator observations",
+    "17 production Dart files stabilized; 20 targeted regression tests added",
+    "Admin typecheck/build and fresh browser config-error guard verified",
+    "Final APK built/installed; public Home actual video and runtime IDs verified",
+    "Five centralized QA documents and bug/permission evidence written",
+    "Own local RecSys/Vite QA processes stopped"
+  ],
+  "blocked": [
+    "Published Firestore/RTDB Rules",
+    "authorized User A/B, Seller, Moderator/Admin accounts and write scope",
+    "commerce backend/private storage",
+    "RecSys local torch dependency",
+    "Admin Firebase runtime configuration",
+    "dedicated Android window; concurrent device use invalidated tab smoke",
+    "runtime permission exception without recoverable stack; needs dedicated repro"
+  ],
+  "status": "PARTIAL",
+  "updated_utc": "2026-12-05T05:40:59.870635+00:00",
+  "results": {
+    "flutter": "209 PASS / 6 SKIP",
+    "analyze": "0 error / 0 warning / 64 info",
+    "feed_contract": "21 PASS fixture",
+    "repository_security": "FAIL; 8 observations",
+    "apk": "built and installed; hash in evidence/apk-manifest.json",
+    "e2e": "0 complete journeys accepted"
+  },
+  "resume_order": [
+    "Obtain Published Firestore/RTDB Rules and scoped test accounts",
+    "Dedicated Android Follow + Lam Dong smoke; capture full exception stack",
+    "Review minimal Rules diff and repeat emulator allow/deny before Admin approval",
+    "Commerce/private-media trusted backend decisions",
+    "Run remaining SYS/E2E/TX role and offline acceptance"
+  ],
+  "user_acceptance": "PENDING",
+  "latest_scoped_report": "FOLLOW_SYSTEM_HOTFIX_REPORT.md",
+  "reopen_social_delivery": {
+    "updated_utc": "2026-12-05T07:36:13.349903+00:00",
+    "head": "1b6c583efc876bca4da4321e6089a10ff900ff4c",
+    "apk_sha256": "78e1b3feae487f52897b6f19af41e3fcf1809746320b5f447dde3c9940e9b737",
+    "installed_matches_build": true,
+    "flutter": "228 PASS / 6 SKIP",
+    "analyze": "0 error / 0 warning / 94 info",
+    "emulator": "21 Feed + 22 Social/Delivery fixture cases PASS",
+    "android": "Real screen entry/form/checkout/product/public playback/back gesture verified; relation/address permissions denied",
+    "blocked": [
+      "Published Rules/version",
+      "authorized A/B–Seller test accounts and write scope",
+      "trusted transaction backend",
+      "real address/config/order/quote/stock and shipment E2E"
+    ],
+    "resume": [
+      "Review Published policy and minimum fragment without deployment",
+      "Allow/deny Emulator against merged Published candidate",
+      "Admin approval for deployment",
+      "Authorized social and delivery journeys on final APK"
+    ],
+    "report": "SOCIAL_DELIVERY_REOPEN_REPORT.md"
+  },
+  "follow_hotfix": {
+    "updated_utc": "2026-12-05T08:52:10.294206+00:00",
+    "published_rules": "PROVIDED BY USER; archived original",
+    "candidate": "apps/mobile-flutter/firestore.follow-hotfix.rules",
+    "rules_sha256": "73d66fa63b2b54c3e23c974d3eaa821913900088ce46c00b89c33ee14ca830e8",
+    "complete_policy_emulator": "86 PASS",
+    "android_native_sdk_emulator": "1 PASS scenario; cleanup incident documented",
+    "flutter_test": "233 PASS / 6 SKIP",
+    "analyze": "0 error / 0 warning / 95 info",
+    "deployment": "BLOCKED — WAITING FOR ADMIN APPROVAL/PUBLISH CONFIRMATION",
+    "production_runtime": "BLOCKED — app reinstall approval and authorized A/B test scope",
+    "user_acceptance": "NOT RUN",
+    "qa_incident": "Integration runner reused real appId and default cleanup removed app; local data preservation not claimed. Runner now requires isolated QA host and --no-uninstall; isolated rerun NOT RUN.",
+    "next_steps": [
+      "Admin review exact diff; backup current Console snapshot/version; Publish only tested full candidate",
+      "User allows APK reinstall or installs provided debug APK; sign in again if needed",
+      "Provide two authorized test accounts/Follow write scope",
+      "Run F01–F20 on actual Firebase and Android after Publish confirmation; capture server-source verification"
+    ]
+  }
+}

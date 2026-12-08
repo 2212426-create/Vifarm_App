@@ -1,0 +1,156 @@
+--- firestore.published.rules
++++ firestore.auth-session-hotfix.rules
+@@ -22,6 +22,26 @@
+ 
+     function isAdminOrModerator() {
+       return hasStaffRole(['admin', 'moderator']);
++    }
++
++    // Social graph: relation documents are authoritative; never write profile counters.
++    function activeFollower() {
++      return isSignedIn() &&
++        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
++        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', 'active') != 'banned';
++    }
++
++    function canReadConnections(userId) {
++      return isSignedIn() && (isOwner(userId) || (
++        exists(/databases/$(database)/documents/users/$(userId)) &&
++        exists(/databases/$(database)/documents/profiles/$(userId)) &&
++        get(/databases/$(database)/documents/users/$(userId)).data.get('isPrivate', false) == false &&
++        get(/databases/$(database)/documents/profiles/$(userId)).data.get('isPrivate', false) == false
++      ));
++    }
++
++    function validFollowData(data, uid) {
++      return data.keys().hasOnly(['userID']) && data.userID == uid;
+     }
+ 
+     // 1. Users collection - protect PII (email, phone, birthdate)
+@@ -35,7 +55,17 @@
+           'userId', 'role', 'status', 'username', 'avatarUrl', 'email', 'phone',
+           'birthdate', 'isPrivate', 'followers', 'following', 'likes', 'createdAt'
+         ]);
++      function validAddressPointer() {
++        let id = request.resource.data.get('defaultDeliveryAddressId', null);
++        return id == null || (id is string && id.size() > 0 && id.size() <= 1500 && id.matches('^[^/]+$') &&
++          getAfter(/databases/$(database)/documents/users/$(userId)/addresses/$(id)).data.userId == userId &&
++          getAfter(/databases/$(database)/documents/users/$(userId)/addresses/$(id)).data.isDefault == true);
++      }
+       allow update: if
++        (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
++          'addressBookUpdatedAt', 'defaultDeliveryAddressId'
++        ]) && request.resource.data.addressBookUpdatedAt is int &&
++          request.resource.data.addressBookUpdatedAt >= 0 && validAddressPointer()) ||
+         (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+           'username', 'avatarUrl', 'email', 'phone', 'birthdate', 'isPrivate'
+         ])) ||
+@@ -48,6 +78,32 @@
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+           request.resource.data.status in ['active', 'warned', 'banned']);
+       allow delete: if isAdmin() && !isOwner(userId);
++
++      match /addresses/{addressId} {
++        function validAddress() {
++          let d = request.resource.data;
++          return d.keys().hasOnly(['id', 'userId', 'recipientName', 'phone', 'province',
++            'district', 'ward', 'detailAddress', 'isDefault', 'latitude', 'longitude', 'createdAt', 'updatedAt']) &&
++            d.id == addressId && d.userId == userId &&
++            d.recipientName is string && d.recipientName.size() > 0 && d.recipientName.size() <= 120 &&
++            d.phone is string && d.phone.matches('^[+]?[0-9]{9,15}$') &&
++            d.province is string && d.province.size() > 0 && d.province.size() <= 120 &&
++            d.district is string && d.district.size() <= 120 &&
++            d.ward is string && d.ward.size() > 0 && d.ward.size() <= 120 &&
++            d.detailAddress is string && d.detailAddress.size() > 0 && d.detailAddress.size() <= 500 &&
++            d.isDefault is bool && d.createdAt is int && d.createdAt >= 0 &&
++            d.updatedAt is int && d.updatedAt >= d.createdAt &&
++            (d.get('latitude', null) == null || (d.latitude is number && d.latitude >= -90 && d.latitude <= 90)) &&
++            (d.get('longitude', null) == null || (d.longitude is number && d.longitude >= -180 && d.longitude <= 180)) &&
++            (d.isDefault == (getAfter(/databases/$(database)/documents/users/$(userId)).data.get('defaultDeliveryAddressId', null) == addressId));
++        }
++        allow get, list: if isOwner(userId);
++        allow create: if isOwner(userId) && validAddress();
++        allow update: if isOwner(userId) && validAddress() &&
++          request.resource.data.createdAt == resource.data.createdAt;
++        allow delete: if isOwner(userId) &&
++          getAfter(/databases/$(database)/documents/users/$(userId)).data.get('defaultDeliveryAddressId', null) != addressId;
++      }
+ 
+       match /saved_techniques/{videoId} {
+         allow read, write: if isOwner(userId);
+@@ -97,7 +153,8 @@
+     // 3. Videos collection — strict moderation & copyright isolation
+     match /videos/{videoId} {
+       allow read: if
+-        (resource.data.moderationStatus == 'approved' && resource.data.get('isPublic', true) == true) ||
++        (resource.data.moderationStatus == 'approved' && resource.data.get('isPublic', false) == true &&
++          resource.data.get('status', '') == 'active') ||
+         isOwner(resource.data.authorId) ||
+         isAdminOrModerator();
+ 
+@@ -201,6 +258,54 @@
+ 
+     match /profiles/{userId} {
+       allow read: if true;
++      function validProfile() {
++        let d = request.resource.data;
++        return d.get('userId', userId) == userId && d.username is string && d.username.size() > 0 &&
++          d.username.size() <= 80 && d.get('fullname', '') is string && d.get('fullname', '').size() <= 160 &&
++          d.get('avatar', '') is string && d.get('avatar', '').size() <= 2048 &&
++          d.get('avatarUrl', '') is string && d.get('avatarUrl', '').size() <= 2048 &&
++          d.get('bio', '') is string && d.get('bio', '').size() <= 1000 && d.get('isPrivate', false) is bool &&
++          d.get('searchPrefixes', []) is list && d.get('searchPrefixes', []).size() <= 1000;
++      }
++      allow create: if isOwner(userId) &&
++        getAfter(/databases/$(database)/documents/users/$(userId)).data.get('status', 'active') != 'banned' && validProfile() &&
++        request.resource.data.keys().hasOnly(['userId', 'username', 'fullname', 'avatar',
++          'bio', 'followers', 'following', 'likes', 'isPrivate', 'birthdate', 'searchPrefixes']) &&
++        request.resource.data.userId == userId &&
++        request.resource.data.followers == 0 && request.resource.data.following == 0 &&
++        request.resource.data.likes == 0 && request.resource.data.get('birthdate', '') == '';
++      allow update: if isOwner(userId) && activeFollower() && validProfile() &&
++        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
++          'username', 'fullname', 'avatar', 'avatarUrl', 'bio', 'isPrivate', 'searchPrefixes', 'birthdate'
++        ]) && request.resource.data.get('birthdate', '') == resource.data.get('birthdate', '');
++
++
++      // Parent read permission does not apply to these subcollections.
++      match /following/{targetId} {
++        allow get, list: if canReadConnections(userId);
++        allow create, update: if activeFollower() && isOwner(userId) &&
++          targetId != userId && targetId != 'dump' && userId != 'dump' &&
++          exists(/databases/$(database)/documents/profiles/$(targetId)) &&
++          exists(/databases/$(database)/documents/users/$(targetId)) &&
++          get(/databases/$(database)/documents/users/$(targetId)).data.get('status', 'active') != 'banned' &&
++          validFollowData(request.resource.data, targetId) &&
++          validFollowData(getAfter(/databases/$(database)/documents/profiles/$(targetId)/followers/$(userId)).data, userId);
++        allow delete: if activeFollower() && isOwner(userId) &&
++          !existsAfter(/databases/$(database)/documents/profiles/$(targetId)/followers/$(userId));
++      }
++
++      match /followers/{actorId} {
++        allow get, list: if canReadConnections(userId);
++        allow create, update: if activeFollower() && isOwner(actorId) &&
++          actorId != userId && actorId != 'dump' && userId != 'dump' &&
++          exists(/databases/$(database)/documents/profiles/$(userId)) &&
++          exists(/databases/$(database)/documents/users/$(userId)) &&
++          get(/databases/$(database)/documents/users/$(userId)).data.get('status', 'active') != 'banned' &&
++          validFollowData(request.resource.data, actorId) &&
++          validFollowData(getAfter(/databases/$(database)/documents/profiles/$(actorId)/following/$(userId)).data, userId);
++        allow delete: if activeFollower() && isOwner(actorId) &&
++          !existsAfter(/databases/$(database)/documents/profiles/$(actorId)/following/$(userId));
++      }
+ 
+       match /watched_videos/{videoId} {
+         allow read, delete: if isOwner(userId);
+@@ -433,7 +538,9 @@
+     // 19. Following relationship
+     match /following/{id} {
+       allow read: if true;
+-      allow write: if isSignedIn();
++      // No supported client uses this legacy root as the social graph.
++      // Preserve documents/reads; stop arbitrary authenticated writes.
++      allow write: if false;
+     }
+ 
+     // 20. Copyright Analysis & Moderation (Server/Admin only)

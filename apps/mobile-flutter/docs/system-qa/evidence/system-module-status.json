@@ -1,0 +1,122 @@
+[
+  {
+    "id": "SYS-01",
+    "title": "Startup/config/session",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-02",
+    "title": "Auth/account",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-03",
+    "title": "Three feeds",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-04",
+    "title": "Player",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-05",
+    "title": "Video upload/moderation",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-06",
+    "title": "Social",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-07",
+    "title": "Profile/avatar",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-08",
+    "title": "Search/hashtags",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-09",
+    "title": "Direct chat",
+    "status": "BLOCKED"
+  },
+  {
+    "id": "SYS-10",
+    "title": "Groups",
+    "status": "BLOCKED"
+  },
+  {
+    "id": "SYS-11",
+    "title": "Sharing",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-12",
+    "title": "Notifications",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-13",
+    "title": "Marketplace",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-14",
+    "title": "Store/seller",
+    "status": "BLOCKED"
+  },
+  {
+    "id": "SYS-15",
+    "title": "Cart/checkout",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-16",
+    "title": "Orders/quotes/inventory",
+    "status": "BLOCKED"
+  },
+  {
+    "id": "SYS-17",
+    "title": "Farm journals",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-18",
+    "title": "Technique library",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-19",
+    "title": "Location/weather",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-20",
+    "title": "AI/RecSys/fingerprint",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-21",
+    "title": "Admin Web",
+    "status": "BLOCKED"
+  },
+  {
+    "id": "SYS-22",
+    "title": "Rules/index/permissions",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-23",
+    "title": "Cloudinary/media",
+    "status": "PARTIAL"
+  },
+  {
+    "id": "SYS-24",
+    "title": "UI/navigation/performance",
+    "status": "PARTIAL"
+  }
+]

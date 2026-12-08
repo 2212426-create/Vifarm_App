@@ -1,8 +1,9 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:toptop_flutter/core/router/auth_navigation.dart';
+import 'feed_author_avatar.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -13,7 +14,6 @@ import '../services/volume_sync_service.dart';
 import '../../../shared/widgets/share_button.dart';
 import '../../../shared/widgets/universal_share_bottom_sheet.dart';
 import '../../comments/widgets/comment_bottom_sheet.dart';
-import '../../profile/providers/profile_provider.dart';
 
 /// Sidebar chứa các nút tương tác (Avatar, Like, Bình luận, Lưu kỹ thuật, Chia sẻ, Tắt/Bật âm)
 class VideoActionBar extends ConsumerWidget {
@@ -30,164 +30,10 @@ class VideoActionBar extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // 1. Tác giả Avatar
-          Consumer(
-            builder: (context, ref, child) {
-              final currentUser = ref.watch(currentUserProvider);
-              final authorProfile = ref
-                  .watch(videoAuthorProfileProvider(video.authorId))
-                  .valueOrNull;
-              final avatarUrl = authorProfile?.avatarUrl ?? '';
-
-              return GestureDetector(
-                onTap: () {
-                  if (currentUser != null &&
-                      currentUser.uid == video.authorId) {
-                    context.go('/profile');
-                  } else {
-                    context.push('/user/${video.authorId}');
-                  }
-                },
-                child: RepaintBoundary(
-                  child: Stack(
-                    alignment: Alignment.bottomCenter,
-                    clipBehavior: Clip.none,
-                    children: [
-                      Container(
-                        width: 50,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 1.5),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Colors.black38,
-                              blurRadius: 4,
-                              offset: Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: ClipOval(
-                          child: avatarUrl.isNotEmpty
-                              ? CachedNetworkImage(
-                                  imageUrl: avatarUrl,
-                                  fit: BoxFit.cover,
-                                  memCacheWidth: 100,
-                                  placeholder: (context, url) => Container(
-                                    color: Colors.grey[850],
-                                    child: const Icon(
-                                      Icons.person,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                  errorWidget: (context, url, error) =>
-                                      Container(
-                                        color: Colors.grey[850],
-                                        child: const Icon(
-                                          Icons.person,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                )
-                              : Image.asset(
-                                  'assets/images/default_avatar.png',
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) =>
-                                      Container(
-                                        color: Colors.grey[850],
-                                        child: const Icon(
-                                          Icons.person,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                ),
-                        ),
-                      ),
-                      if (currentUser?.uid != video.authorId)
-                        Consumer(
-                          builder: (context, ref, child) {
-                            final isFollowing = currentUser != null
-                                ? ref
-                                          .watch(
-                                            followStatusStreamProvider(
-                                              '${currentUser.uid}_${video.authorId}',
-                                            ),
-                                          )
-                                          .valueOrNull ??
-                                      false
-                                : false;
-
-                            if (isFollowing) return const SizedBox.shrink();
-
-                            return Positioned(
-                              bottom: -6,
-                              child: GestureDetector(
-                                onTap: () async {
-                                  HapticFeedback.lightImpact();
-                                  if (currentUser == null) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Vui lòng đăng nhập để theo dõi nhà vườn!',
-                                        ),
-                                      ),
-                                    );
-                                    context.go('/auth');
-                                    return;
-                                  }
-
-                                  final myProfile = ref
-                                      .read(currentUserProfileProvider)
-                                      .valueOrNull;
-                                  final myUsername =
-                                      myProfile?.username ??
-                                      currentUser.email?.split('@')[0] ??
-                                      '';
-
-                                  await ref
-                                      .read(profileRepositoryProvider)
-                                      .followUser(
-                                        currentUid: currentUser.uid,
-                                        targetUid: video.authorId,
-                                        currentUsername: myUsername,
-                                      );
-
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Đã theo dõi @${authorProfile?.username ?? video.username}',
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                },
-                                child: Container(
-                                  width: 20,
-                                  height: 20,
-                                  decoration: const BoxDecoration(
-                                    color: AppTheme.primaryColor,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Center(
-                                    child: Icon(
-                                      Icons.add,
-                                      color: Colors.white,
-                                      size: 14,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            },
+          FeedAuthorAvatar(
+            key: ValueKey(video.authorId),
+            authorId: video.authorId,
           ),
-          const SizedBox(height: 20),
 
           // 2. Nút Thích (Like)
           Consumer(
@@ -222,31 +68,62 @@ class VideoActionBar extends ConsumerWidget {
                         content: Text('Vui lòng đăng nhập để thích video!'),
                       ),
                     );
-                    context.go('/auth');
+                    requestAuthentication(context);
                     return;
                   }
+                  final targetState = !isLiked;
+                  debugPrint('[LIKE_TAP] LIKE_BUTTON_TAP videoId=${video.videoId}, currentUid=${currentUser.uid}');
+                  debugPrint('[LIKE_TAP] CURRENT_STATE isLiked=$isLiked');
+                  debugPrint('[LIKE_TAP] DESIRED_STATE targetState=$targetState');
+
                   final username =
                       userProfile?.username ??
                       currentUser.email?.split('@')[0] ??
                       '';
-                  await ref
-                      .read(videoRepositoryProvider)
-                      .toggleLike(
-                        videoId: video.videoId,
-                        authorId: video.authorId,
-                        currentUid: currentUser.uid,
-                        isLiked: !isLiked,
-                        currentUsername: username,
-                      );
+                  try {
+                    await ref
+                        .read(videoRepositoryProvider)
+                        .toggleLike(
+                          videoId: video.videoId,
+                          authorId: video.authorId,
+                          currentUid: currentUser.uid,
+                          isLiked: targetState,
+                          currentUsername: username,
+                        );
 
-                  ref
-                      .read(videoRepositoryProvider)
-                      .logRecSysInteraction(
-                        userId: currentUser.uid,
-                        videoId: video.videoId,
-                        playTimeMs: 0,
-                        isLike: !isLiked,
+                    debugPrint('[LIKE_TAP] UI_STATE_UPDATED videoId=${video.videoId}, targetState=$targetState');
+
+                    ref
+                        .read(videoRepositoryProvider)
+                        .logRecSysInteraction(
+                          userId: currentUser.uid,
+                          videoId: video.videoId,
+                          playTimeMs: 0,
+                          isLike: targetState,
+                        );
+                  } catch (e) {
+                    debugPrint('[LIKE_TAP] TRANSACTION_FAILED error=$e');
+                    if (context.mounted) {
+                      String msg = 'Không thể cập nhật lượt thích. Vui lòng thử lại sau.';
+                      if (e is FirebaseException) {
+                        if (e.code == 'permission-denied') {
+                          msg = 'Chưa được cấp quyền cập nhật lượt thích.';
+                        } else if (e.code == 'unauthenticated') {
+                          msg = 'Vui lòng đăng nhập lại để thích video.';
+                        } else if (e.code == 'unavailable') {
+                          msg = 'Máy chủ tạm thời bận. Vui lòng thử lại sau.';
+                        } else if (e.code == 'network-request-failed') {
+                          msg = 'Không thể kết nối mạng. Vui lòng kiểm tra internet.';
+                        }
+                      }
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(msg),
+                          duration: const Duration(seconds: 2),
+                        ),
                       );
+                    }
+                  }
                 },
               );
             },
@@ -274,7 +151,7 @@ class VideoActionBar extends ConsumerWidget {
                         content: Text('Vui lòng đăng nhập để bình luận!'),
                       ),
                     );
-                    context.go('/auth');
+                    requestAuthentication(context);
                     return;
                   }
                   _showCommentsBottomSheet(
@@ -319,7 +196,7 @@ class VideoActionBar extends ConsumerWidget {
                         content: Text('Vui lòng đăng nhập để lưu video!'),
                       ),
                     );
-                    context.go('/auth');
+                    requestAuthentication(context);
                     return;
                   }
 

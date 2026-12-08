@@ -28,12 +28,37 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         imageQuality: 85, // Giới hạn kích thước ảnh
       );
 
-      if (pickedFile != null) {
+      if (pickedFile != null && mounted) {
+        final bytes = await pickedFile.readAsBytes();
+        if (!mounted) return;
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Ảnh đại diện mới'),
+            content: Image.memory(
+              bytes,
+              width: 220,
+              height: 220,
+              fit: BoxFit.cover,
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Hủy'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Sử dụng ảnh'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted) return;
         setState(() {
           _isSavingAvatar = true;
         });
 
-        // 1. Tải lên Firebase Storage và cập nhật Firestore
+        // Upload Cloudinary rồi cập nhật hai hồ sơ bằng batch.
         await ref.read(profileRepositoryProvider).updateAvatar(uid, pickedFile);
 
         // 2. Làm mới profile
