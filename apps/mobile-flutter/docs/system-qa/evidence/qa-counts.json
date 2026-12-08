@@ -1,0 +1,16 @@
+{
+  "inventory_entry_points": 69,
+  "mobile_screens": 52,
+  "mobile_routes": 54,
+  "admin_pages": 9,
+  "api_endpoints": 8,
+  "bugs": 36,
+  "severity": {
+    "P0": 12,
+    "P1": 20,
+    "P2": 4
+  },
+  "code_changed": 19,
+  "blocked": 15,
+  "accepted_complete_business_e2e": 0
+}

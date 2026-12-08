@@ -1,0 +1,9 @@
+{
+  "pid": "28345",
+  "initial_bootstrap_reads": 2,
+  "after_15s_bootstrap_reads": 2,
+  "bootstraps_completed": 2,
+  "navigator_assertion": false,
+  "installed_sha256": "47e679174b3a4a1940f1efd4fd09e4a0f72f8ee46c2a80f05c60028d9279dd00",
+  "stopped_for_read_loop": false
+}

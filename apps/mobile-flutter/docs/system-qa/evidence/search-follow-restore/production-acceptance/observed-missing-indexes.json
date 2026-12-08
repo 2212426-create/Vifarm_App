@@ -1,0 +1,32 @@
+[
+  {
+    "query": "videos where isPublic==true and status==active and moderationStatus==approved and timestamp>=1795879181135 order by -timestamp, -__name__",
+    "code": "failed-precondition",
+    "console_create_link": "https://console.firebase.google.com/v1/r/project/mytiktokclone-f9789/firestore/indexes?create_composite=ClJwcm9qZWN0cy9teXRpa3Rva2Nsb25lLWY5Nzg5L2RhdGFiYXNlcy8oZGVmYXVsdCkvY29sbGVjdGlvbkdyb3Vwcy92aWRlb3MvaW5kZXhlcy9fEAEaDAoIaXNQdWJsaWMQARoUChBtb2RlcmF0aW9uU3RhdHVzEAEaCgoGc3RhdHVzEAEaDQoJdGltZXN0YW1wEAIaDAoIX19uYW1lX18QAg",
+    "deployed": false
+  },
+  {
+    "query": "products where status==active and moderationStatus==approved order by name, __name__",
+    "code": "failed-precondition",
+    "console_create_link": "https://console.firebase.google.com/v1/r/project/mytiktokclone-f9789/firestore/indexes?create_composite=ClRwcm9qZWN0cy9teXRpa3Rva2Nsb25lLWY5Nzg5L2RhdGFiYXNlcy8oZGVmYXVsdCkvY29sbGVjdGlvbkdyb3Vwcy9wcm9kdWN0cy9pbmRleGVzL18QARoUChBtb2RlcmF0aW9uU3RhdHVzEAEaCgoGc3RhdHVzEAEaCAoEbmFtZRABGgwKCF9fbmFtZV9fEAE",
+    "deployed": false
+  },
+  {
+    "query": "stores where status==approved and operatingStatus==active order by storeName, __name__",
+    "code": "failed-precondition",
+    "console_create_link": "https://console.firebase.google.com/v1/r/project/mytiktokclone-f9789/firestore/indexes?create_composite=ClJwcm9qZWN0cy9teXRpa3Rva2Nsb25lLWY5Nzg5L2RhdGFiYXNlcy8oZGVmYXVsdCkvY29sbGVjdGlvbkdyb3Vwcy9zdG9yZXMvaW5kZXhlcy9fEAEaEwoPb3BlcmF0aW5nU3RhdHVzEAEaCgoGc3RhdHVzEAEaDQoJc3RvcmVOYW1lEAEaDAoIX19uYW1lX18QAQ",
+    "deployed": false
+  },
+  {
+    "query": "videos where isPublic==true and status==active and moderationStatus==approved and topic==farming_experience order by description, __name__",
+    "code": "failed-precondition",
+    "console_create_link": "https://console.firebase.google.com/v1/r/project/mytiktokclone-f9789/firestore/indexes?create_composite=ClJwcm9qZWN0cy9teXRpa3Rva2Nsb25lLWY5Nzg5L2RhdGFiYXNlcy8oZGVmYXVsdCkvY29sbGVjdGlvbkdyb3Vwcy92aWRlb3MvaW5kZXhlcy9fEAEaDAoIaXNQdWJsaWMQARoUChBtb2RlcmF0aW9uU3RhdHVzEAEaCgoGc3RhdHVzEAEaCQoFdG9waWMQARoPCgtkZXNjcmlwdGlvbhABGgwKCF9fbmFtZV9fEAE",
+    "deployed": false
+  },
+  {
+    "query": "videos where isPublic==true and moderationStatus==approved and status==active and authorIdin[6 redacted author UIDs] order by -timestamp, -__name__",
+    "code": "failed-precondition",
+    "console_create_link": "https://console.firebase.google.com/v1/r/project/mytiktokclone-f9789/firestore/indexes?create_composite=ClJwcm9qZWN0cy9teXRpa3Rva2Nsb25lLWY5Nzg5L2RhdGFiYXNlcy8oZGVmYXVsdCkvY29sbGVjdGlvbkdyb3Vwcy92aWRlb3MvaW5kZXhlcy9fEAEaDAoIYXV0aG9ySWQQARoMCghpc1B1YmxpYxABGhQKEG1vZGVyYXRpb25TdGF0dXMQARoKCgZzdGF0dXMQARoNCgl0aW1lc3RhbXAQAhoMCghfX25hbWVfXxAC",
+    "deployed": false
+  }
+]

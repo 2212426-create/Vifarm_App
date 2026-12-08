@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'core/providers/firebase_providers.dart';
+import 'features/auth/providers/auth_provider.dart';
 import 'core/providers/theme_provider.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
@@ -37,7 +37,7 @@ class _ViFarmAppState extends ConsumerState<ViFarmApp>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final currentUid = ref.read(authStateProvider).valueOrNull?.uid;
+      final currentUid = ref.read(currentUserProvider)?.uid;
       if (currentUid == null) return;
 
       final chatRepo = ref.read(chatRepositoryProvider);

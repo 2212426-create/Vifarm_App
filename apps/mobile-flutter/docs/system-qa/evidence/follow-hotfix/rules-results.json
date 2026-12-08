@@ -1,0 +1,432 @@
+[
+  {
+    "phase": "published-repro",
+    "name": "Following list denied despite parent read",
+    "status": "PASS"
+  },
+  {
+    "phase": "published-repro",
+    "name": "Followers list denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "published-repro",
+    "name": "Follow status document get denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "published-repro",
+    "name": "Follow repository first failed read",
+    "status": "PASS"
+  },
+  {
+    "phase": "published-repro",
+    "name": "Unfollow repository first failed read",
+    "status": "PASS"
+  },
+  {
+    "phase": "published-repro",
+    "name": "profile counter write denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "published-repro",
+    "name": "users counter write denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "published-repro",
+    "name": "Following feed fails at relationships",
+    "status": "PASS"
+  },
+  {
+    "phase": "published-repro",
+    "name": "legacy root arbitrary write reproducible",
+    "status": "PASS"
+  },
+  {
+    "phase": "published",
+    "name": "regression: own cart write",
+    "status": "PASS"
+  },
+  {
+    "phase": "published",
+    "name": "regression: foreign cart write",
+    "status": "PASS"
+  },
+  {
+    "phase": "published",
+    "name": "regression: owner user bio fields remain whitelisted",
+    "status": "PASS"
+  },
+  {
+    "phase": "published",
+    "name": "regression: self role escalation",
+    "status": "PASS"
+  },
+  {
+    "phase": "published",
+    "name": "regression: public profile get",
+    "status": "PASS"
+  },
+  {
+    "phase": "published",
+    "name": "regression: member group message read",
+    "status": "PASS"
+  },
+  {
+    "phase": "published",
+    "name": "regression: outsider group message read",
+    "status": "PASS"
+  },
+  {
+    "phase": "published",
+    "name": "regression: own order read",
+    "status": "PASS"
+  },
+  {
+    "phase": "published",
+    "name": "regression: foreign order read",
+    "status": "PASS"
+  },
+  {
+    "phase": "published",
+    "name": "regression: store read preserved",
+    "status": "PASS"
+  },
+  {
+    "phase": "published",
+    "name": "regression: creator cannot self-approve",
+    "status": "PASS"
+  },
+  {
+    "phase": "published",
+    "name": "regression: moderator moderation preserved",
+    "status": "PASS"
+  },
+  {
+    "phase": "published",
+    "name": "regression: private addresses still denied (out of scope)",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "own Following exact query",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "own Followers exact query",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "own relation status get",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "authenticated public-profile graph read",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "private graph owner can read",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "public Follow author query",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "public For You query unchanged",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "guest public feed query",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "owner pending video read preserved",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "idempotent repeated Follow with derived counters",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "concurrent same-UID clients follow once",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "unfollow twice leaves zero, no negative counters",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "follow after unfollow succeeds",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "follow/unfollow competing transactions remain mirrored",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "guest graph write denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "impersonated follow denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "impersonated unfollow denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "self follow denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "reserved sentinel follow denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "banned actor denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "banned target denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "one-sided Following create denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "one-sided Followers create denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "one-sided delete denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "arbitrary profile counter denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "negative own profile counter denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "users mirror counter denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "private users flag graph list denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "private profiles flag graph list denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "guest graph list denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "legacy root create denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "legacy root update denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "Follow batch cannot mutate unrelated role",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "Follow batch cannot mutate unrelated email",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "Follow batch cannot mutate unrelated followers",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "Follow batch cannot mutate unrelated following",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "arbitrary metadata / mismatch denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "deleting one existing side denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "guest direct pair write denied without repository reads",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "legacy root third-party delete denied",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "outsider cannot read private video",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "outsider cannot read hidden video",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "outsider cannot read inactive video",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "outsider cannot read deleted video",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "outsider cannot read pending video",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "outsider cannot read rejected video",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "outsider cannot read missingPublic video",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix-negative",
+    "name": "outsider cannot read missingStatus video",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "follow private target does not reveal private graph/video",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "repair legacy one-sided relation atomically",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "unfollow orphaned deleted target",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "regression: own cart write",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "regression: foreign cart write",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "regression: owner user bio fields remain whitelisted",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "regression: self role escalation",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "regression: public profile get",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "regression: member group message read",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "regression: outsider group message read",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "regression: own order read",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "regression: foreign order read",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "regression: store read preserved",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "regression: creator cannot self-approve",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "regression: moderator moderation preserved",
+    "status": "PASS"
+  },
+  {
+    "phase": "hotfix",
+    "name": "regression: private addresses still denied (out of scope)",
+    "status": "PASS"
+  }
+]

@@ -1,3 +1,4 @@
+import 'package:toptop_flutter/core/router/auth_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -36,7 +37,9 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
   @override
   Widget build(BuildContext context) {
     final currentUser = ref.watch(currentUserProvider);
-    final productAsync = ref.watch(productDetailStreamProvider(widget.productId));
+    final productAsync = ref.watch(
+      productDetailStreamProvider(widget.productId),
+    );
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
@@ -77,15 +80,22 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
-                        color: isFixedPrice ? AppColors.primary.withAlpha(40) : AppColors.accentBrown.withAlpha(40),
+                        color: isFixedPrice
+                            ? AppColors.primary.withAlpha(40)
+                            : AppColors.accentBrown.withAlpha(40),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         isFixedPrice ? 'Giá niêm yết' : 'Yêu cầu báo giá',
                         style: TextStyle(
-                          color: isFixedPrice ? AppColors.primary : AppColors.accentBrown,
+                          color: isFixedPrice
+                              ? AppColors.primary
+                              : AppColors.accentBrown,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                         ),
@@ -115,7 +125,11 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
                               errorBuilder: (context, error, stackTrace) =>
                                   const Icon(Icons.image, color: Colors.grey),
                             )
-                          : const Icon(Icons.grass, color: AppColors.primary, size: 36),
+                          : const Icon(
+                              Icons.grass,
+                              color: AppColors.primary,
+                              size: 36,
+                            ),
                     ),
                     const SizedBox(width: 12),
 
@@ -127,7 +141,10 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
                             product.name,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
                           ),
                           const SizedBox(height: 4),
                           Text(
@@ -135,12 +152,17 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
-                              color: isFixedPrice ? AppColors.primary : AppColors.accentBrown,
+                              color: isFixedPrice
+                                  ? AppColors.primary
+                                  : AppColors.accentBrown,
                             ),
                           ),
                           Text(
                             'Khu vực: ${product.region}',
-                            style: const TextStyle(fontSize: 12, color: Colors.grey),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey,
+                            ),
                           ),
                         ],
                       ),
@@ -151,20 +173,26 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
 
                 // Variants if present
                 if (product.variants.isNotEmpty) ...[
-                  const Text('Chọn quy cách:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const Text(
+                    'Chọn quy cách:',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
                     children: product.variants.map((v) {
-                      final isSelected = _selectedVariant?.variantId == v.variantId;
+                      final isSelected =
+                          _selectedVariant?.variantId == v.variantId;
                       return ChoiceChip(
                         label: Text('${v.name} (${_formatVND(v.price)})'),
                         selected: isSelected,
                         selectedColor: AppColors.primary,
                         labelStyle: TextStyle(
                           fontSize: 11,
-                          color: isSelected ? Colors.white : (isDark ? Colors.white : Colors.black87),
+                          color: isSelected
+                              ? Colors.white
+                              : (isDark ? Colors.white : Colors.black87),
                         ),
                         onSelected: (selected) {
                           if (selected) setState(() => _selectedVariant = v);
@@ -188,16 +216,22 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
                           IconButton(
                             icon: const Icon(Icons.remove, size: 16),
                             onPressed: _quantity > product.minOrderQuantity
-                                ? () => setState(() => _quantity -= product.quantityStep)
+                                ? () => setState(
+                                    () => _quantity -= product.quantityStep,
+                                  )
                                 : null,
                           ),
                           Text(
-                            product.isDecimalAllowed ? _quantity.toStringAsFixed(1) : _quantity.toInt().toString(),
+                            product.isDecimalAllowed
+                                ? _quantity.toStringAsFixed(1)
+                                : _quantity.toInt().toString(),
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                           IconButton(
                             icon: const Icon(Icons.add, size: 16),
-                            onPressed: () => setState(() => _quantity += product.quantityStep),
+                            onPressed: () => setState(
+                              () => _quantity += product.quantityStep,
+                            ),
                           ),
                         ],
                       ),
@@ -207,20 +241,27 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
                     Expanded(
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: isFixedPrice ? AppColors.primary : AppColors.accentBrown,
+                          backgroundColor: isFixedPrice
+                              ? AppColors.primary
+                              : AppColors.accentBrown,
                         ),
                         onPressed: () async {
                           if (currentUser == null) {
-                            Navigator.pop(context);
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Vui lòng đăng nhập để thao tác!')),
+                              const SnackBar(
+                                content: Text(
+                                  'Vui lòng đăng nhập để thao tác!',
+                                ),
+                              ),
                             );
-                            context.go('/auth');
+                            requestAuthentication(context);
                             return;
                           }
 
                           if (isFixedPrice) {
-                            await ref.read(cartProvider.notifier).addToCart(
+                            await ref
+                                .read(cartProvider.notifier)
+                                .addToCart(
                                   userId: currentUser.uid,
                                   product: product,
                                   variant: _selectedVariant,
@@ -230,7 +271,9 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
                               Navigator.pop(context);
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text('Đã thêm ${product.name} vào giỏ!'),
+                                  content: Text(
+                                    'Đã thêm ${product.name} vào giỏ!',
+                                  ),
                                   action: SnackBarAction(
                                     label: 'Xem giỏ',
                                     textColor: Colors.yellow,
@@ -240,9 +283,13 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
                               );
                             }
                           } else {
-                            await ref.read(quoteRepositoryProvider).createQuoteRequest(
+                            await ref
+                                .read(quoteRepositoryProvider)
+                                .createQuoteRequest(
                                   buyerId: currentUser.uid,
-                                  buyerName: currentUser.email?.split('@')[0] ?? 'Người mua',
+                                  buyerName:
+                                      currentUser.email?.split('@')[0] ??
+                                      'Người mua',
                                   product: product,
                                   variant: _selectedVariant,
                                   quantity: _quantity,
@@ -250,15 +297,22 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
                             if (mounted) {
                               Navigator.pop(context);
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Đã gửi yêu cầu báo giá!')),
+                                const SnackBar(
+                                  content: Text('Đã gửi yêu cầu báo giá!'),
+                                ),
                               );
-                              context.push('/chat/${product.sellerId}?name=${Uri.encodeComponent(product.sellerName)}');
+                              context.push(
+                                '/chat/${product.sellerId}?name=${Uri.encodeComponent(product.sellerName)}',
+                              );
                             }
                           }
                         },
                         child: Text(
                           isFixedPrice ? 'Thêm vào giỏ' : 'Báo Giá',
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),

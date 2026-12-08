@@ -1,3 +1,5 @@
+import '../../../core/utils/text_utils.dart';
+
 /// Model hồ sơ người dùng - ánh xạ từ Firestore collection "profiles"
 /// Port từ Profile.java trong Android project
 class ProfileModel {
@@ -41,17 +43,18 @@ class ProfileModel {
   }
 
   Map<String, dynamic> toMap() => {
-        'userId': userId,
-        'username': username,
-        'fullname': fullname,
-        'avatar': avatarUrl,
-        'bio': bio,
-        'followers': followers,
-        'following': following,
-        'likes': likes,
-        'isPrivate': isPrivate,
-        'birthdate': birthdate,
-      };
+    'userId': userId,
+    'username': username,
+    'searchPrefixes': TextUtils.searchPrefixes([username, fullname]),
+    'fullname': fullname,
+    'avatar': avatarUrl,
+    'bio': bio,
+    'followers': followers,
+    'following': following,
+    'likes': likes,
+    'isPrivate': isPrivate,
+    'birthdate': birthdate,
+  };
 
   ProfileModel copyWith({
     String? userId,

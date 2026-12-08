@@ -1,0 +1,222 @@
+[
+  {
+    "file": "apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 94,
+    "context": [
+      "",
+      "        if (currentUser != null) {",
+      "            DocumentReference docRef = db.collection(\"profiles\").document(currentUserID)",
+      "                    .collection(\"following\").document(userId);",
+      "            docRef.get().addOnCompleteListener(new OnCompleteListener<DocumentSnapshot>() {"
+    ]
+  },
+  {
+    "file": "apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 134,
+    "context": [
+      "                Data.put(\"userID\", userId);",
+      "",
+      "                db.collection(\"profiles\").document(currentUserID)",
+      "                        .collection(\"following\").document(userId)",
+      "                        .set(Data)"
+    ]
+  },
+  {
+    "file": "apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 178,
+    "context": [
+      "            public void onClick(View view) {",
+      "                if (currentUser == null) return;",
+      "                db.collection(\"profiles\").document(currentUserID)",
+      "                        .collection(\"following\").document(userId)",
+      "                        .delete()"
+    ]
+  },
+  {
+    "file": "apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 255,
+    "context": [
+      "                int count = queryDocumentSnapshots != null ? queryDocumentSnapshots.size() : 0;",
+      "                db.collection(\"profiles\").document(uid).update(\"followers\", count);",
+      "            });",
+      "        db.collection(\"profiles\").document(uid).collection(\"following\").get()",
+      "            .addOnSuccessListener(queryDocumentSnapshots -> {"
+    ]
+  },
+  {
+    "file": "apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 190,
+    "context": [
+      "",
+      "        if (user != null) {",
+      "            db.collection(\"profiles\").document(currentUserID)",
+      "                    .collection(\"following\").document(userId).get().addOnCompleteListener(task -> {",
+      "                if (task.isSuccessful() && task.getResult() != null && task.getResult().exists()) {"
+    ]
+  },
+  {
+    "file": "apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 366,
+    "context": [
+      "                db.collection(\"profiles\").document(uid).update(\"followers\", count);",
+      "            });",
+      "        // Đếm số lượng người đang theo dõi (following) trong sub-collection",
+      "        db.collection(\"profiles\").document(uid).collection(\"following\").get()",
+      "            .addOnSuccessListener(queryDocumentSnapshots -> {"
+    ]
+  },
+  {
+    "file": "apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 379,
+    "context": [
+      "        btn.setOnClickListener(view -> {",
+      "            if (user == null) { startActivity(new Intent(ProfileActivity.this, MainActivity.class)); return; }",
+      "            Map<String, Object> data = new HashMap<>(); data.put(\"userID\", userId);",
+      "            db.collection(\"profiles\").document(currentUserID).collection(\"following\").document(userId).set(data).addOnSuccessListener(aVoid -> {",
+      "                syncFollowCounts(currentUserID);"
+    ]
+  },
+  {
+    "file": "apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 407,
+    "context": [
+      "        btn.setText(\"Unfollow\");",
+      "        btn.setOnClickListener(view -> {",
+      "            if (user == null) return;",
+      "            db.collection(\"profiles\").document(currentUserID).collection(\"following\").document(userId).delete().addOnSuccessListener(aVoid -> {",
+      "                syncFollowCounts(currentUserID);"
+    ]
+  },
+  {
+    "file": "apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\FollowingListFragment.java",
+    "line": 109,
+    "context": [
+      "        FirebaseAuth mAuth = FirebaseAuth.getInstance();",
+      "        FirebaseUser user = mAuth.getCurrentUser();",
+      "",
+      "        db.collection(\"profiles\").document(user.getUid()).collection(\"following\").get().addOnCompleteListener(new OnCompleteListener<QuerySnapshot>() {",
+      "            @Override"
+    ]
+  },
+  {
+    "file": "apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 212,
+    "context": [
+      "",
+      "        if (user != null && !userId.equals(currentUserID)) {",
+      "            db.collection(\"profiles\").document(currentUserID)",
+      "                    .collection(\"following\").document(userId).get().addOnCompleteListener(task -> {",
+      "                if (isAdded() && task.isSuccessful() && task.getResult() != null) {"
+    ]
+  },
+  {
+    "file": "apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 387,
+    "context": [
+      "                int count = queryDocumentSnapshots != null ? queryDocumentSnapshots.size() : 0;",
+      "                db.collection(\"profiles\").document(uid).update(\"followers\", count);",
+      "            });",
+      "        db.collection(\"profiles\").document(uid).collection(\"following\").get()",
+      "            .addOnSuccessListener(queryDocumentSnapshots -> {"
+    ]
+  },
+  {
+    "file": "apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 401,
+    "context": [
+      "            if (currentUserID == null || userId == null) return;",
+      "            Map<String, Object> data = new HashMap<>();",
+      "            data.put(\"userID\", userId);",
+      "            db.collection(\"profiles\").document(currentUserID).collection(\"following\").document(userId).set(data)",
+      "                    .addOnSuccessListener(aVoid -> {"
+    ]
+  },
+  {
+    "file": "apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 432,
+    "context": [
+      "        btn.setText(\"Unfollow\");",
+      "        btn.setOnClickListener(view -> {",
+      "            if (currentUserID == null || userId == null) return;",
+      "            db.collection(\"profiles\").document(currentUserID).collection(\"following\").document(userId).delete()",
+      "                    .addOnSuccessListener(aVoid -> {"
+    ]
+  },
+  {
+    "file": "apps\\mobile-flutter\\integration_test\\follow_firestore_test.dart",
+    "line": 93,
+    "context": [
+      "      final edge = await a.db",
+      "          .collection('profiles')",
+      "          .doc(uid)",
+      "          .collection('following')",
+      "          .doc(target)"
+    ]
+  },
+  {
+    "file": "apps\\mobile-flutter\\integration_test\\follow_firestore_test.dart",
+    "line": 150,
+    "context": [
+      "        a.db",
+      "            .collection('profiles')",
+      "            .doc(target)",
+      "            .collection('following')",
+      "            .doc(uid),"
+    ]
+  },
+  {
+    "file": "apps\\mobile-flutter\\lib\\features\\profile\\repositories\\profile_repository.dart",
+    "line": 237,
+    "context": [
+      "    return _firestore",
+      "        .collection(AppConstants.profilesCollection)",
+      "        .doc(currentUid)",
+      "        .collection('following')",
+      "        .doc(targetUid)"
+    ]
+  },
+  {
+    "file": "apps\\mobile-flutter\\lib\\features\\profile\\repositories\\profile_repository.dart",
+    "line": 277,
+    "context": [
+      "      final profiles = _firestore.collection(AppConstants.profilesCollection);",
+      "      final following = profiles",
+      "          .doc(currentUid)",
+      "          .collection('following')",
+      "          .doc(targetUid);"
+    ]
+  },
+  {
+    "file": "apps\\mobile-flutter\\lib\\features\\profile\\repositories\\profile_repository.dart",
+    "line": 328,
+    "context": [
+      "          .collection('followers')",
+      "          .get(const GetOptions(source: Source.server)),",
+      "      profile",
+      "          .collection('following')",
+      "          .get(const GetOptions(source: Source.server)),"
+    ]
+  },
+  {
+    "file": "apps\\mobile-flutter\\lib\\features\\video_feed\\repositories\\video_repository.dart",
+    "line": 328,
+    "context": [
+      "    return _firestore",
+      "        .collection(AppConstants.profilesCollection)",
+      "        .doc(uid)",
+      "        .collection('following')",
+      "        .snapshots()"
+    ]
+  },
+  {
+    "file": "apps\\mobile-flutter\\lib\\features\\video_feed\\repositories\\video_repository.dart",
+    "line": 347,
+    "context": [
+      "      () => _firestore",
+      "          .collection(AppConstants.profilesCollection)",
+      "          .doc(currentUid)",
+      "          .collection('following')",
+      "          .get(const GetOptions(source: Source.server)),"
+    ]
+  }
+]

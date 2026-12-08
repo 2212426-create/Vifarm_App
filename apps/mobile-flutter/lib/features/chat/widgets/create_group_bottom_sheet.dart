@@ -1,11 +1,11 @@
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/services/cloudinary_media_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/models/profile_model.dart';
 import '../providers/chat_provider.dart';
@@ -79,12 +79,11 @@ class _CreateGroupBottomSheetState
 
       // Upload avatar if picked
       if (_groupAvatar != null) {
-        final ref = FirebaseStorage.instance
-            .ref()
-            .child('group_avatars')
-            .child('${DateTime.now().millisecondsSinceEpoch}.jpg');
-        await ref.putFile(_groupAvatar!);
-        avatarUrl = await ref.getDownloadURL();
+        final xFile = XFile(_groupAvatar!.path);
+        avatarUrl = await ref.read(cloudinaryMediaServiceProvider).uploadImage(
+          file: xFile,
+          folder: 'vifarm/groups',
+        );
       }
 
       final docRef = await FirebaseFirestore.instance.collection('chats').add({

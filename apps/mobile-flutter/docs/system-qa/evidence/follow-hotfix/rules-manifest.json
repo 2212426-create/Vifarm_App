@@ -1,0 +1,8 @@
+{
+  "source": "User supplied Published Rules; not independently fetched ruleset/version",
+  "published_sha256": "492df2bd5c905ac3eb1af2861cfe421cfba83135110b7844cc9def8e9a5f8c87",
+  "hotfix_sha256": "73d66fa63b2b54c3e23c974d3eaa821913900088ce46c00b89c33ee14ca830e8",
+  "published_lines": 529,
+  "hotfix_lines": 579,
+  "deployed": false
+}

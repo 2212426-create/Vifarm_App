@@ -1,0 +1,13 @@
+{
+  "observations": [
+    "flutter test SDK defaults --uninstall=true in Flutter Tools commands/test.dart lines 300-305",
+    "integration harness used com.example.toptop_flutter instead of a distinct QA application ID",
+    "after SDK test Android pm path returned no installed production package",
+    "restoration attempt device PackageInstaller recorded INSTALL_FAILED_USER_RESTRICTED: Install canceled by user"
+  ],
+  "production_firestore": "No production DB clear/migration/delete invoked; privileged fixture setup guarded to demo-vifarm-follow Emulator only",
+  "local_app_data": "Potentially removed by SDK test cleanup; preservation not claimed",
+  "recovery": "Production debug APK built; waiting for device installation approval/user reinstall; may require sign-in",
+  "prevention": "Runner now refuses to execute without isolated com.example.vifarm_follow_qa host and forces --no-uninstall",
+  "isolated_rerun": "NOT RUN"
+}

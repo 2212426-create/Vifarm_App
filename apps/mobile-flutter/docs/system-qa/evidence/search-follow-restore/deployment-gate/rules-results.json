@@ -1,0 +1,149 @@
+{
+  "sha256": "60c507af9099dd1eb85135ba654b72b4e006098341bc746a633648b25d97192b",
+  "results": [
+    {
+      "name": "new account and profile atomic bootstrap",
+      "status": "PASS"
+    },
+    {
+      "name": "read own bootstrap docs from server",
+      "status": "PASS"
+    },
+    {
+      "name": "legacy profile missing optional fields can edit own bio without migration",
+      "status": "PASS"
+    },
+    {
+      "name": "oversized profile avatar rejected",
+      "status": "FAIL",
+      "message": "Expected request to fail, but it succeeded."
+    },
+    {
+      "name": "profile owner editable fields",
+      "status": "PASS"
+    },
+    {
+      "name": "foreign profile write rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "guest profile creation rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "self role escalation rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "profile role injection rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "profile UID mutation rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "profile counter mutation rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "new profile forged counters rejected",
+      "status": "FAIL",
+      "message": "Expected request to fail, but it succeeded."
+    },
+    {
+      "name": "new profile foreign UID rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "address create and server list owner",
+      "status": "PASS"
+    },
+    {
+      "name": "foreign address get and list denied",
+      "status": "PASS"
+    },
+    {
+      "name": "guest address list and create denied",
+      "status": "PASS"
+    },
+    {
+      "name": "foreign address CRUD denied",
+      "status": "PASS"
+    },
+    {
+      "name": "address owner update",
+      "status": "PASS"
+    },
+    {
+      "name": "address forged owner rejected",
+      "status": "FAIL",
+      "message": "Expected request to fail, but it succeeded."
+    },
+    {
+      "name": "address malformed fields rejected",
+      "status": "FAIL",
+      "message": "Expected request to fail, but it succeeded."
+    },
+    {
+      "name": "address creation time immutable",
+      "status": "FAIL",
+      "message": "Expected request to fail, but it succeeded."
+    },
+    {
+      "name": "default pointer cannot target missing address",
+      "status": "FAIL",
+      "message": "Expected request to fail, but it succeeded."
+    },
+    {
+      "name": "set default and pointer atomically",
+      "status": "PASS"
+    },
+    {
+      "name": "one-sided default flag rejected",
+      "status": "FAIL",
+      "message": "Expected request to fail, but it succeeded."
+    },
+    {
+      "name": "cannot delete active default alone",
+      "status": "FAIL",
+      "message": "Expected request to fail, but it succeeded."
+    },
+    {
+      "name": "cannot smuggle role with address metadata",
+      "status": "PASS"
+    },
+    {
+      "name": "foreign default metadata rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "delete default clears pointer atomically",
+      "status": "PASS"
+    },
+    {
+      "name": "own cart allowed; guest and foreign denied",
+      "status": "PASS"
+    },
+    {
+      "name": "Follow pair and derived counters",
+      "status": "PASS"
+    },
+    {
+      "name": "Follow impersonation rejected",
+      "status": "PASS"
+    },
+    {
+      "name": "Unfollow pair",
+      "status": "PASS"
+    },
+    {
+      "name": "public video query; private direct read denied",
+      "status": "PASS"
+    },
+    {
+      "name": "seller cannot mutate foreign store",
+      "status": "PASS"
+    }
+  ]
+}

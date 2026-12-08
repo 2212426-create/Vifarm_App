@@ -1,0 +1,15 @@
+{
+  "source": "Current user-supplied complete Console policy; reviewed contents match published backup",
+  "projectId": "mytiktokclone-f9789",
+  "published_version": null,
+  "published_time": null,
+  "api_verified": false,
+  "live_snapshot_sha256": "492df2bd5c905ac3eb1af2861cfe421cfba83135110b7844cc9def8e9a5f8c87",
+  "newline_terminated_lines": 529,
+  "before": {
+    "firestore.published.rules": "492df2bd5c905ac3eb1af2861cfe421cfba83135110b7844cc9def8e9a5f8c87",
+    "firestore.production-candidate.rules": "60c507af9099dd1eb85135ba654b72b4e006098341bc746a633648b25d97192b",
+    "firestore.rules": "8fcd5efad526c16437893f57d19453dd7fb62bca7eed8aa183f2f898592d62ae",
+    "firestore.auth-session-hotfix.rules": "14a5944a46e4cabccb2b620baeaf4b7a155cb41397d8a74227a7401916317426"
+  }
+}

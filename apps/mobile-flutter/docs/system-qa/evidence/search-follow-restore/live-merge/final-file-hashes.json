@@ -1,0 +1,11 @@
+{
+  "firestore.live.rules": "492df2bd5c905ac3eb1af2861cfe421cfba83135110b7844cc9def8e9a5f8c87",
+  "firestore.production-candidate.rules": "0e4dedc23d94d3a96c8cafee6f974d2504c95cfdb322c9f6e4c4cd510bb63e08",
+  "firestore.published.rules": "492df2bd5c905ac3eb1af2861cfe421cfba83135110b7844cc9def8e9a5f8c87",
+  "firestore.rules": "8fcd5efad526c16437893f57d19453dd7fb62bca7eed8aa183f2f898592d62ae",
+  "firebase.follow-deployment-gate.json": "1a4dce7d2e63efd0ba7f98afd5d93d73f29f6e9e67bfa456963694f265c8e1b1",
+  "test/firestore/live_follow_rules_gate_test.cjs": "32ff984f72d714001d4665e19533aeb9dfd7433a1c6c7547690ccd76cc89c042",
+  "test/firestore/follow_published_rules_test.cjs": "185faeb209cd7729ad42bb205d88b4cd1d5ca360a9f992580e8a7304f0ce25fe",
+  "test/firestore/search_restore_rules_test.cjs": "11982e4e0bb52d5f4d4766e8c0139da862296ecd7292062ebc518806d2943362",
+  "test/firestore/auth_session_rules_test.cjs": "4f24646fd612b9b8793803d13b3739488d39b5789bd9abc9c9ad9afe8093af4a"
+}

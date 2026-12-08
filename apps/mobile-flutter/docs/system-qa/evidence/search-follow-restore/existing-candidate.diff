@@ -1,0 +1,188 @@
+--- firestore.published.rules
++++ firestore.production-candidate.rules
+@@ -22,6 +22,27 @@
+ 
+     function isAdminOrModerator() {
+       return hasStaffRole(['admin', 'moderator']);
++    }
++
++    // Social graph: relation documents are authoritative; never write profile counters.
++    function activeFollower() {
++      return isSignedIn() &&
++        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
++        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', 'active') != 'banned';
++    }
++
++    function canReadConnections(userId) {
++      return isSignedIn() && (
++        isOwner(userId) || (
++          get(/databases/$(database)/documents/profiles/$(userId)).data.get('isPrivate', false) == false &&
++          (!exists(/databases/$(database)/documents/users/$(userId)) ||
++            get(/databases/$(database)/documents/users/$(userId)).data.get('isPrivate', false) == false)
++        )
++      );
++    }
++
++    function validFollowData(data, uid) {
++      return data.keys().hasOnly(['userID']) && data.userID == uid;
+     }
+ 
+     // 1. Users collection - protect PII (email, phone, birthdate)
+@@ -37,7 +58,8 @@
+         ]);
+       allow update: if
+         (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+-          'username', 'avatarUrl', 'email', 'phone', 'birthdate', 'isPrivate'
++          'username', 'avatarUrl', 'email', 'phone', 'birthdate', 'isPrivate',
++          'addressBookUpdatedAt', 'defaultDeliveryAddressId'
+         ])) ||
+         (isAdmin() && !isOwner(userId) &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status']) &&
+@@ -52,11 +74,18 @@
+       match /saved_techniques/{videoId} {
+         allow read, write: if isOwner(userId);
+       }
++
++      match /addresses/{addressId} {
++        allow read, write: if isOwner(userId);
++      }
++
++      match /cart/{cartItemId} {
++        allow read, write: if isOwner(userId);
++      }
+     }
+ 
+     // 2. Stores collection (Gian hàng)
+     match /stores/{storeId} {
+-      // Registration first checks whether its new document already exists.
+       allow get: if isSignedIn() && !exists(/databases/$(database)/documents/stores/$(storeId));
+       allow read: if true;
+       allow create: if isSignedIn() &&
+@@ -76,7 +105,7 @@
+             'coverUrl', 'description', 'contactName', 'phone', 'address', 'region',
+             'pickupLocation', 'targetCategories', 'fulfillmentMethods',
+             'verificationDocs', 'taxCode', 'representative', 'status',
+-            'operatingStatus', 'version', 'submittedAt', 'updatedAt'
++            'operatingStatus', 'version', 'submittedAt', 'updatedAt', 'shippingConfiguration'
+           ]) &&
+           (request.resource.data.status == resource.data.status ||
+             (resource.data.status in ['draft', 'pending', 'needs_changes', 'rejected'] &&
+@@ -97,7 +126,8 @@
+     // 3. Videos collection — strict moderation & copyright isolation
+     match /videos/{videoId} {
+       allow read: if
+-        (resource.data.moderationStatus == 'approved' && resource.data.get('isPublic', true) == true) ||
++        (resource.data.moderationStatus == 'approved' && resource.data.get('isPublic', false) == true &&
++          resource.data.get('status', '') == 'active') ||
+         isOwner(resource.data.authorId) ||
+         isAdminOrModerator();
+ 
+@@ -201,6 +231,46 @@
+ 
+     match /profiles/{userId} {
+       allow read: if true;
++      allow create: if isOwner(userId) &&
++        request.resource.data.userId == userId &&
++        request.resource.data.keys().hasOnly([
++          'userId', 'username', 'fullname', 'avatar', 'avatarUrl', 'bio',
++          'searchPrefixes', 'isPrivate', 'followers', 'following', 'likes',
++          'birthdate', 'createdAt', 'updatedAt'
++        ]);
++      allow update: if (isOwner(userId) &&
++        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
++          'username', 'fullname', 'avatar', 'avatarUrl', 'bio', 'searchPrefixes',
++          'isPrivate', 'updatedAt', 'birthdate'
++        ])) || isAdminOrModerator();
++      allow delete: if isAdmin();
++
++      // Parent read permission does not apply to these subcollections.
++      match /following/{targetId} {
++        allow get, list: if canReadConnections(userId);
++        allow create, update: if activeFollower() && isOwner(userId) &&
++          targetId != userId && targetId != 'dump' && userId != 'dump' &&
++          exists(/databases/$(database)/documents/profiles/$(targetId)) &&
++          exists(/databases/$(database)/documents/users/$(targetId)) &&
++          get(/databases/$(database)/documents/users/$(targetId)).data.get('status', 'active') != 'banned' &&
++          validFollowData(request.resource.data, targetId) &&
++          validFollowData(getAfter(/databases/$(database)/documents/profiles/$(targetId)/followers/$(userId)).data, userId);
++        allow delete: if activeFollower() && isOwner(userId) &&
++          !existsAfter(/databases/$(database)/documents/profiles/$(targetId)/followers/$(userId));
++      }
++
++      match /followers/{actorId} {
++        allow get, list: if canReadConnections(userId);
++        allow create, update: if activeFollower() && isOwner(actorId) &&
++          actorId != userId && actorId != 'dump' && userId != 'dump' &&
++          exists(/databases/$(database)/documents/profiles/$(userId)) &&
++          exists(/databases/$(database)/documents/users/$(userId)) &&
++          get(/databases/$(database)/documents/users/$(userId)).data.get('status', 'active') != 'banned' &&
++          validFollowData(request.resource.data, actorId) &&
++          validFollowData(getAfter(/databases/$(database)/documents/profiles/$(actorId)/following/$(userId)).data, userId);
++        allow delete: if activeFollower() && isOwner(actorId) &&
++          !existsAfter(/databases/$(database)/documents/profiles/$(actorId)/following/$(userId));
++      }
+ 
+       match /watched_videos/{videoId} {
+         allow read, delete: if isOwner(userId);
+@@ -220,7 +290,7 @@
+               'description', 'hashtags', 'topic', 'isSponsored',
+               'crop', 'growthStage', 'region', 'relatedJournalId'
+             ]));
+-        allow delete: if isAdminOrModerator() || isOwner(userId);
++        allow delete: if isAdminOrModerator();
+       }
+     }
+ 
+@@ -345,17 +415,19 @@
+       }
+     }
+ 
+-
+     match /user_interests/{userId} {
+-      allow read, write: if isSignedIn();
++      allow read, write: if isOwner(userId);
+       match /{allSubcollections=**} {
+-        allow read, write: if isSignedIn();
++        allow read, write: if isOwner(userId);
+       }
+     }
+ 
+     match /campaign_analytics/{id} {
+-      allow read, write: if true;
+-    }
++      allow read: if true;
++      allow create, update: if isSignedIn();
++      allow delete: if isAdminOrModerator();
++    }
++
+     // 12. Ads collection
+     match /ads/{adId} {
+       allow read: if true;
+@@ -365,15 +437,15 @@
+     // 13. Ad Metrics (Impressions, Views, Clicks)
+     match /ad_impressions/{id} {
+       allow read: if isAdminOrModerator();
+-      allow create: if true;
++      allow create: if isSignedIn();
+     }
+     match /ad_views/{id} {
+       allow read: if isAdminOrModerator();
+-      allow create: if true;
++      allow create: if isSignedIn();
+     }
+     match /ad_clicks/{id} {
+       allow read: if isAdminOrModerator();
+-      allow create: if true;
++      allow create: if isSignedIn();
+     }
+ 
+     // 14. Audit Logs
+@@ -433,7 +505,7 @@
+     // 19. Following relationship
+     match /following/{id} {
+       allow read: if true;
+-      allow write: if isSignedIn();
++      allow write: if false;
+     }
+ 
+     // 20. Copyright Analysis & Moderation (Server/Admin only)

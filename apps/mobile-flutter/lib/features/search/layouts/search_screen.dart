@@ -1,723 +1,541 @@
-// ignore_for_file: deprecated_member_use
-import 'package:cached_network_image/cached_network_image.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../shared/widgets/shimmer_loading.dart';
+import '../../../shared/widgets/follow_button.dart';
+import '../../../shared/widgets/safe_image.dart';
 import '../../auth/models/profile_model.dart';
-import '../../auth/providers/auth_provider.dart';
+import '../../profile/providers/profile_provider.dart';
 import '../../video_feed/models/video_model.dart';
+import '../../products/models/product_model.dart';
+import '../../store/models/store_model.dart';
 import '../providers/search_provider.dart';
-import '../widgets/trending_tags.dart';
 
-/// Màn hình tìm kiếm nâng cao với tab phân loại kết quả (Người dùng / Video)
-/// Hỗ trợ hiển thị thẻ từ khóa thịnh hành, lịch sử tìm kiếm cục bộ và danh sách video đề cử.
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
-
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
-
-class _SearchScreenState extends ConsumerState<SearchScreen>
-    with SingleTickerProviderStateMixin {
-  final TextEditingController _searchController = TextEditingController();
-  final FocusNode _focusNode = FocusNode();
-  TabController? _tabController;
+class _SearchScreenState extends ConsumerState<SearchScreen> {
+  final _controller = TextEditingController();
+  final _focusNode = FocusNode();
+  Timer? _debounce;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-    
-    // Đồng bộ controller với state hiện tại (nếu có)
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final currentQuery = ref.read(searchQueryProvider);
-      if (currentQuery.isNotEmpty) {
-        _searchController.text = currentQuery;
-      }
-    });
+    _controller.text = ref.read(searchQueryProvider);
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _debounce?.cancel();
+    _controller.dispose();
     _focusNode.dispose();
-    _tabController?.dispose();
     super.dispose();
   }
 
-  void _onSearchSubmit(String text) {
-    final cleanText = text.trim();
-    if (cleanText.isEmpty) return;
-
-    ref.read(searchQueryProvider.notifier).state = cleanText;
-    ref.read(searchHistoryProvider.notifier).addQuery(cleanText, ref);
-    _focusNode.unfocus();
+  void _search(String value, {bool save = false}) {
+    _debounce?.cancel();
+    if (save) {
+      ref.read(searchQueryProvider.notifier).state = value.trim();
+      ref.read(searchHistoryProvider.notifier).addQuery(value, ref);
+      FocusScope.of(context).unfocus();
+    } else {
+      _debounce = Timer(const Duration(milliseconds: 400), () {
+        if (mounted) {
+          ref.read(searchQueryProvider.notifier).state = value.trim();
+        }
+      });
+    }
   }
 
-  void _onTagSelect(String tag) {
-    _searchController.text = tag;
-    ref.read(searchQueryProvider.notifier).state = tag;
-    ref.read(searchHistoryProvider.notifier).addQuery(tag, ref);
-    _focusNode.unfocus();
-  }
-
-  void _clearSearch() {
-    _searchController.clear();
-    ref.read(searchQueryProvider.notifier).state = '';
-    _focusNode.requestFocus();
+  void _select(String value) {
+    _controller.text = value;
+    _search(value, save: true);
   }
 
   @override
   Widget build(BuildContext context) {
     final query = ref.watch(searchQueryProvider);
-    final searchHistory = ref.watch(searchHistoryProvider);
-    final trendingTagsAsync = ref.watch(trendingTagsProvider);
-    final trendingVideosAsync = ref.watch(trendingVideosProvider);
-
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // 1. Ô tìm kiếm trên cùng
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
-              child: Row(
-                children: [
-                  // Nút back arrow màu TikTok Red
-                  IconButton(
-                    icon: const Icon(
-                      Icons.arrow_back,
-                      color: AppTheme.primaryColor,
-                    ),
-                    onPressed: () {
-                      if (query.isNotEmpty) {
-                        _clearSearch();
-                      } else {
-                        // Về Tab 0 (Home Feed)
-                        context.go('/home');
-                      }
-                    },
-                  ),
-
-                  // Input box
-                  Expanded(
-                    child: Container(
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.12),
-                          width: 1,
-                        ),
-                      ),
-                      child: TextField(
-                        controller: _searchController,
-                        focusNode: _focusNode,
-                        style: const TextStyle(color: Colors.white, fontSize: 14),
-                        textInputAction: TextInputAction.search,
-                        onSubmitted: _onSearchSubmit,
-                        decoration: InputDecoration(
-                          hintText: 'Tìm người dùng hoặc #tag...',
-                          hintStyle: const TextStyle(
-                            color: AppTheme.textHint,
-                            fontSize: 14,
-                          ),
-                          prefixIcon: const Icon(
-                            Icons.search,
-                            color: AppTheme.primaryColor,
-                            size: 18,
-                          ),
-                          suffixIcon: _searchController.text.isNotEmpty
-                              ? GestureDetector(
-                                  onTap: _clearSearch,
-                                  child: const Icon(
-                                    Icons.cancel,
-                                    color: Colors.white54,
-                                    size: 16,
-                                  ),
-                                )
-                              : null,
-                          filled: false,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
-                        ),
-                        onChanged: (val) {
-                          setState(() {});
-                          if (val.trim().isEmpty) {
-                            ref.read(searchQueryProvider.notifier).state = '';
-                          }
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-
-                  // Nút Tìm kiếm
-                  GestureDetector(
-                    onTap: () => _onSearchSubmit(_searchController.text),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 8.0),
-                      child: Text(
-                        'Tìm kiếm',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // 2. Nội dung hiển thị tùy thuộc vào từ khóa rỗng hay không
-            Expanded(
-              child: query.isEmpty
-                  ? _buildDiscoveryUI(
-                      searchHistory: searchHistory,
-                      trendingTags: trendingTagsAsync,
-                      trendingVideos: trendingVideosAsync,
-                    )
-                  : _buildSearchResultsUI(query),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCampaignBanner(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      height: 120,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        gradient: const LinearGradient(
-          colors: [Color(0xFFFE2C55), Color(0xFF8B2C4E), Color(0xFF1D1D2F)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black26,
-            blurRadius: 6,
-            offset: Offset(0, 3),
+    return DefaultTabController(
+      length: 6,
+      child: Scaffold(
+        appBar: AppBar(
+          leading: BackButton(
+            onPressed: () =>
+                context.canPop() ? context.pop() : context.go('/home'),
           ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () {
-            _onTagSelect('dalat');
-          },
-          child: Stack(
-            children: [
-              Positioned(
-                right: -10,
-                bottom: -10,
-                child: Opacity(
-                  opacity: 0.25,
-                  child: const Text('🌲', style: TextStyle(fontSize: 100)),
-                ),
+          titleSpacing: 0,
+          title: TextField(
+            controller: _controller,
+            focusNode: _focusNode,
+            textInputAction: TextInputAction.search,
+            onChanged: (value) => _search(value),
+            onSubmitted: (value) => _search(value, save: true),
+            decoration: InputDecoration(
+              hintText: 'Tìm nông sản, video, kỹ thuật...',
+              hintStyle: const TextStyle(fontSize: 13),
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _controller.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Xóa từ khóa',
+                      icon: const Icon(Icons.close),
+                      onPressed: () {
+                        _controller.clear();
+                        _search('');
+                      },
+                    ),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(24),
               ),
-              Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
+            ),
+          ),
+          actions: const [SizedBox(width: 12)],
+        ),
+        body: SafeArea(
+          top: false,
+          child: query.isEmpty
+              ? _discovery()
+              : Column(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: const Text(
-                        'CHIẾN DỊCH QUẢNG BÁ',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
+                    const TabBar(
+                      isScrollable: true,
+                      tabs: [
+                        Tab(text: 'Tất cả'),
+                        Tab(text: 'Nông sản'),
+                        Tab(text: 'Video'),
+                        Tab(text: 'Cửa hàng'),
+                        Tab(text: 'Người dùng'),
+                        Tab(text: 'Kỹ thuật'),
+                      ],
                     ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Đà Lạt Trong Tôi 🌲',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Khám phá xứ sở sương mù & lưu lại khoảnh khắc',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // Giao diện Khám phá (khi chưa nhập gì)
-  Widget _buildDiscoveryUI({
-    required List<String> searchHistory,
-    required AsyncValue<List<String>> trendingTags,
-    required AsyncValue<List<VideoModel>> trendingVideos,
-  }) {
-    return ListView(
-      children: [
-        _buildCampaignBanner(context),
-        
-        // 2.1 Lịch sử tìm kiếm
-        if (searchHistory.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.only(left: 16, right: 16, top: 12, bottom: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Lịch sử tìm kiếm',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                GestureDetector(
-                  onTap: () =>
-                      ref.read(searchHistoryProvider.notifier).clearHistory(),
-                  child: const Icon(
-                    Icons.delete_outline,
-                    color: Colors.grey,
-                    size: 18,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(
-            height: 36,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              itemCount: searchHistory.length,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemBuilder: (context, index) {
-                final hist = searchHistory[index];
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8.0),
-                  child: GestureDetector(
-                    onTap: () => _onTagSelect(hist),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.15),
-                          width: 1,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                    Expanded(
+                      child: TabBarView(
                         children: [
-                          const Icon(
-                            Icons.history,
-                            color: Colors.white54,
-                            size: 13,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            hist,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
+                          _allResultsView(query),
+                          _results(
+                            ref.watch(productSearchResultsProvider(query)),
+                            (product) => _productTile(product),
+                            () => ref.invalidate(
+                              productSearchResultsProvider(query),
                             ),
                           ),
+                          _videosView(query),
+                          _results(
+                            ref.watch(storeSearchResultsProvider(query)),
+                            (store) => _storeTile(store),
+                            () => ref.invalidate(
+                              storeSearchResultsProvider(query),
+                            ),
+                          ),
+                          _pagedResults(
+                            ref.watch(userSearchResultsProvider(query)),
+                            (profile) => _SearchUser(profile: profile),
+                            () => ref
+                                .read(userSearchResultsProvider(query).notifier)
+                                .loadMore(),
+                          ),
+                          _techniquesView(query),
                         ],
                       ),
                     ),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-
-        // 2.2 Hashtags thịnh hành
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-          child: Row(
-            children: [
-              Icon(Icons.trending_up, color: AppTheme.primaryColor, size: 18),
-              const SizedBox(width: 6),
-              const Text(
-                'Hashtag thịnh hành',
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
+                  ],
                 ),
-              ),
-            ],
-          ),
         ),
-        trendingTags.when(
-          data: (tags) => TrendingTags(
-            tags: tags,
-            onTagTap: _onTagSelect,
-          ),
-          loading: () => const SizedBox(
-            height: 38,
-            child: Center(
-              child: SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primaryColor),
-              ),
-            ),
-          ),
-          error: (err, stack) => const SizedBox.shrink(),
-        ),
-        const SizedBox(height: 16),
-
-        // 2.3 Video thịnh hành đề xuất
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-          child: Row(
-            children: [
-              Icon(Icons.explore_outlined, color: AppTheme.secondaryColor, size: 18),
-              const SizedBox(width: 6),
-              const Text(
-                'Khám phá video',
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-        ),
-        trendingVideos.when(
-          data: (videos) {
-            if (videos.isEmpty) {
-              return const Center(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40.0),
-                  child: Text('Chưa có video nào', style: TextStyle(color: Colors.grey)),
-                ),
-              );
-            }
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                childAspectRatio: 0.65,
-              ),
-              itemCount: videos.length,
-              itemBuilder: (context, index) {
-                final video = videos[index];
-                return _VideoGridItem(video: video);
-              },
-            );
-          },
-          loading: () => const ShimmerVideoGrid(),
-          error: (err, _) => Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 40.0),
-              child: Text('Lỗi tải dữ liệu: $err', style: const TextStyle(color: Colors.red)),
-            ),
-          ),
-        ),
-        const SizedBox(height: 80), // Chừa khoảng trống tránh bị đè bởi BottomNavigationBar
-      ],
+      ),
     );
   }
 
-  // Giao diện kết quả tìm kiếm (khi đã nhập từ khóa)
-  Widget _buildSearchResultsUI(String queryKey) {
-    return Column(
+  Widget _discovery() {
+    final history = ref.watch(searchHistoryProvider);
+    final tags = ref.watch(trendingTagsProvider);
+    return ListView(
+      padding: const EdgeInsets.all(16),
       children: [
-        // TabBar chọn phân loại
-        TabBar(
-          controller: _tabController,
-          indicatorColor: AppTheme.primaryColor,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.grey,
-          tabs: const [
-            Tab(text: 'Người dùng'),
-            Tab(text: 'Videos'),
+        Text(
+          'Khám phá nông nghiệp',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          children: [
+            ActionChip(
+              avatar: const Icon(Icons.storefront, size: 18),
+              label: const Text('Chợ nông nghiệp'),
+              onPressed: () => context.go('/marketplace'),
+            ),
+            ActionChip(
+              avatar: const Icon(Icons.menu_book, size: 18),
+              label: const Text('Kho kỹ thuật'),
+              onPressed: () => context.push('/saved-techniques'),
+            ),
           ],
         ),
-        Expanded(
-          child: TabBarView(
-            controller: _tabController,
+        if (history.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Row(
             children: [
-              // Tab người dùng
-              _buildUsersSearchTab(queryKey),
-
-              // Tab videos
-              _buildVideosSearchTab(queryKey),
+              const Expanded(
+                child: Text(
+                  'Lịch sử tìm kiếm',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+              TextButton(
+                onPressed: () =>
+                    ref.read(searchHistoryProvider.notifier).clearHistory(),
+                child: const Text('Xóa tất cả'),
+              ),
             ],
           ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildUsersSearchTab(String queryKey) {
-    final usersAsync = ref.watch(userSearchResultsProvider(queryKey));
-
-    return usersAsync.when(
-      data: (profiles) {
-        if (profiles.isEmpty) {
-          return const Center(
-            child: Text(
-              'Không tìm thấy người dùng nào',
-              style: TextStyle(color: Colors.grey),
-            ),
-          );
-        }
-        return ListView.builder(
-          itemCount: profiles.length,
-          padding: const EdgeInsets.only(top: 8, bottom: 80),
-          itemBuilder: (context, index) {
-            final profile = profiles[index];
-            return _UserSearchTile(profile: profile);
-          },
-        );
-      },
-      loading: () => const ShimmerInboxList(),
-      error: (err, _) => Center(
-        child: Text('Lỗi: $err', style: const TextStyle(color: Colors.red)),
-      ),
-    );
-  }
-
-  Widget _buildVideosSearchTab(String queryKey) {
-    final videosAsync = ref.watch(videoSearchResultsProvider(queryKey));
-
-    return videosAsync.when(
-      data: (videos) {
-        if (videos.isEmpty) {
-          return const Center(
-            child: Text(
-              'Không tìm thấy video nào',
-              style: TextStyle(color: Colors.grey),
-            ),
-          );
-        }
-        return GridView.builder(
-          padding: const EdgeInsets.only(left: 12, right: 12, top: 12, bottom: 80),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            childAspectRatio: 0.65,
-          ),
-          itemCount: videos.length,
-          itemBuilder: (context, index) {
-            final video = videos[index];
-            return _VideoGridItem(video: video);
-          },
-        );
-      },
-      loading: () => const ShimmerVideoGrid(),
-      error: (err, _) => Center(
-        child: Text('Lỗi: $err', style: const TextStyle(color: Colors.red)),
-      ),
-    );
-  }
-}
-
-/// Dòng người dùng trong danh sách tìm kiếm
-class _UserSearchTile extends ConsumerWidget {
-  final ProfileModel profile;
-
-  const _UserSearchTile({required this.profile});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final currentUserId = ref.watch(currentUserProvider)?.uid;
-
-    return ListTile(
-      leading: CircleAvatar(
-        radius: 24,
-        backgroundColor: Colors.grey[850],
-        backgroundImage: profile.avatarUrl.isNotEmpty
-            ? CachedNetworkImageProvider(profile.avatarUrl, maxWidth: 100)
-            : null,
-        child: profile.avatarUrl.isEmpty
-            ? const Icon(Icons.person, color: Colors.white, size: 24)
-            : null,
-      ),
-      title: Text(
-        profile.username,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 14,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-      subtitle: Text(
-        profile.fullname.isNotEmpty ? profile.fullname : 'TopTop User',
-        style: TextStyle(
-          color: Colors.grey[600],
-          fontSize: 12,
-        ),
-      ),
-      trailing: const Icon(
-        Icons.chevron_right,
-        color: Colors.white30,
-      ),
-      onTap: () {
-        if (currentUserId != null && currentUserId == profile.userId) {
-          context.go('/profile');
-        } else {
-          context.push('/user/${profile.userId}');
-        }
-      },
-    );
-  }
-}
-
-/// Thẻ Grid hiển thị một video
-class _VideoGridItem extends StatelessWidget {
-  final VideoModel video;
-
-  const _VideoGridItem({required this.video});
-
-  @override
-  Widget build(BuildContext context) {
-    // Sử dụng videoUri hoặc cover nếu không có thumbnail
-    String thumbUrl = 'https://picsum.photos/200/300';
-    if (video.videoUri.contains('cloudinary.com')) {
-      thumbUrl = video.videoUri.replaceAll('.mp4', '.jpg');
-      if (thumbUrl.contains('/upload/')) {
-        thumbUrl = thumbUrl.replaceAll('/upload/', '/upload/so_0/');
-      }
-    }
-
-    return RepaintBoundary(
-      child: GestureDetector(
-        onTap: () {
-          context.push('/video/${video.videoId}');
-        },
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            color: Colors.grey[900],
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                // Dynamic thumbnail from Cloudinary
-                CachedNetworkImage(
-                  imageUrl: thumbUrl,
-                  fit: BoxFit.cover,
-                  memCacheWidth: 250, // Tối ưu kích thước lưu cache bộ nhớ
-                  placeholder: (context, url) => Container(
-                  color: Colors.grey[900],
-                  child: const Center(
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white24),
-                    ),
-                  ),
-                ),
-                errorWidget: (context, url, error) => const Center(
-                  child: Icon(
-                    Icons.play_circle_outline,
-                    color: Colors.white30,
-                    size: 40,
-                  ),
-                ),
+          for (final item in history)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.history),
+              title: Text(item),
+              onTap: () => _select(item),
+              trailing: IconButton(
+                tooltip: 'Xóa lịch sử',
+                icon: const Icon(Icons.close),
+                onPressed: () =>
+                    ref.read(searchHistoryProvider.notifier).removeQuery(item),
               ),
-
-              // Gradient Overlay
-              Opacity(
-                opacity: 0.4,
-                child: Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Colors.black87, Colors.transparent],
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                    ),
-                  ),
-                ),
-              ),
-
-              // Thống kê lượt xem ở góc dưới cùng bên trái
-              Positioned(
-                left: 8,
-                bottom: 8,
-                child: Row(
+            ),
+        ],
+        const SizedBox(height: 16),
+        tags.when(
+          data: (values) => values.isEmpty
+              ? const SizedBox.shrink()
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.play_arrow,
-                      color: Colors.white,
-                      size: 14,
+                    const Text(
+                      'Hashtag từ video công khai gần đây',
+                      style: TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    const SizedBox(width: 2),
-                    Text(
-                      _formatWatchCount(video.watchCount),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final tag in values)
+                          ActionChip(
+                            label: Text(tag),
+                            onPressed: () => _select(tag),
+                          ),
+                      ],
                     ),
                   ],
                 ),
-              ),
-            ],
+          loading: () => const LinearProgressIndicator(),
+          error: (_, _) => TextButton(
+            onPressed: () => ref.invalidate(trendingTagsProvider),
+            child: const Text('Tải lại chủ đề'),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _allResultsView(String query) {
+    final productsAsync = ref.watch(productSearchResultsProvider(query));
+    final videosAsync = ref.watch(videoSearchResultsProvider(query));
+    final storesAsync = ref.watch(storeSearchResultsProvider(query));
+    final usersAsync = ref.watch(userSearchResultsProvider(query));
+    final techniquesAsync = ref.watch(techniqueSearchResultsProvider(query));
+
+    final isLoading =
+        productsAsync.isLoading &&
+        videosAsync.isLoading &&
+        storesAsync.isLoading &&
+        usersAsync.isLoading &&
+        techniquesAsync.isLoading;
+
+    if (isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final products = productsAsync.valueOrNull ?? [];
+    final videos = videosAsync.valueOrNull ?? [];
+    final stores = storesAsync.valueOrNull ?? [];
+    final users = usersAsync.valueOrNull ?? [];
+    final techniques = techniquesAsync.valueOrNull ?? [];
+
+    final hasAnyData =
+        products.isNotEmpty ||
+        videos.isNotEmpty ||
+        stores.isNotEmpty ||
+        users.isNotEmpty ||
+        techniques.isNotEmpty;
+
+    final searchPending =
+        videosAsync.isLoading ||
+        usersAsync.isLoading ||
+        productsAsync.isLoading ||
+        storesAsync.isLoading ||
+        techniquesAsync.isLoading;
+    if (!hasAnyData && searchPending)
+      return const Center(child: CircularProgressIndicator());
+    if (!hasAnyData) {
+      return ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          _searchContinuation(
+            videosAsync,
+            () =>
+                ref.read(videoSearchResultsProvider(query).notifier).loadMore(),
+          ),
+          _searchContinuation(
+            usersAsync,
+            () =>
+                ref.read(userSearchResultsProvider(query).notifier).loadMore(),
+          ),
+          if (!videosAsync.hasMore &&
+              !usersAsync.hasMore &&
+              !videosAsync.hasError &&
+              !usersAsync.hasError)
+            const Center(child: Text('Không tìm thấy kết quả phù hợp.')),
+        ],
+      );
+    }
+
+    return Builder(
+      builder: (context) {
+        final tabController = DefaultTabController.of(context);
+        return ListView(
+          padding: const EdgeInsets.all(12),
+          children: [
+            if (products.isNotEmpty) ...[
+              _sectionHeader(
+                'Nông sản (${products.length})',
+                onSeeMore: () => tabController.animateTo(1),
+              ),
+              for (final p in products.take(3)) _productTile(p),
+              const SizedBox(height: 12),
+            ],
+            if (videos.isNotEmpty) ...[
+              _sectionHeader(
+                'Video (${videos.length})',
+                onSeeMore: () => tabController.animateTo(2),
+              ),
+              for (final v in videos.take(3)) _videoTile(v),
+              const SizedBox(height: 12),
+            ],
+            if (stores.isNotEmpty) ...[
+              _sectionHeader(
+                'Cửa hàng (${stores.length})',
+                onSeeMore: () => tabController.animateTo(3),
+              ),
+              for (final s in stores.take(3)) _storeTile(s),
+              const SizedBox(height: 12),
+            ],
+            if (users.isNotEmpty) ...[
+              _sectionHeader(
+                'Người dùng (${users.length})',
+                onSeeMore: () => tabController.animateTo(4),
+              ),
+              for (final u in users.take(3)) _SearchUser(profile: u),
+              const SizedBox(height: 12),
+            ],
+            _searchContinuation(
+              videosAsync,
+              () => ref
+                  .read(videoSearchResultsProvider(query).notifier)
+                  .loadMore(),
+            ),
+            _searchContinuation(
+              usersAsync,
+              () => ref
+                  .read(userSearchResultsProvider(query).notifier)
+                  .loadMore(),
+            ),
+            if (techniques.isNotEmpty) ...[
+              _sectionHeader(
+                'Kỹ thuật (${techniques.length})',
+                onSeeMore: () => tabController.animateTo(5),
+              ),
+              for (final t in techniques.take(3)) _videoTile(t),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _sectionHeader(String title, {required VoidCallback onSeeMore}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        TextButton(onPressed: onSeeMore, child: const Text('Xem thêm')),
+      ],
+    );
+  }
+
+  Widget _searchContinuation<T>(SearchResults<T> state, VoidCallback more) {
+    final label = T == VideoModel ? 'video' : 'người dùng';
+    if (state.isLoading) return const LinearProgressIndicator();
+    if (state.hasError)
+      return TextButton(
+        onPressed: more,
+        child: Text('Không tải được $label. Thử lại'),
+      );
+    if (state.hasMore)
+      return TextButton(onPressed: more, child: Text('Tìm thêm $label'));
+    return const SizedBox.shrink();
+  }
+
+  Widget _pagedResults<T>(
+    SearchResults<T> state,
+    Widget Function(T) item,
+    VoidCallback more,
+  ) {
+    if (state.items.isEmpty && state.isLoading)
+      return const Center(child: CircularProgressIndicator());
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        for (final value in state.items) item(value),
+        if (state.items.isEmpty && !state.isLoading && !state.hasError)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              state.hasMore
+                  ? 'Chưa thấy kết quả trong phần đã tìm. Có thể tìm tiếp.'
+                  : 'Không tìm thấy kết quả phù hợp.',
+            ),
+          ),
+        _searchContinuation(state, more),
+      ],
+    );
+  }
+
+  Widget _results<T>(
+    AsyncValue<List<T>> value,
+    Widget Function(T) item,
+    VoidCallback retry,
+  ) => value.when(
+    loading: () => const Center(child: CircularProgressIndicator()),
+    error: (_, _) => Center(
+      child: TextButton(
+        onPressed: retry,
+        child: const Text('Không tải được kết quả. Thử lại'),
       ),
+    ),
+    data: (items) => items.isEmpty
+        ? const Center(child: Text('Không tìm thấy kết quả phù hợp.'))
+        : ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: items.length + 1,
+            itemBuilder: (context, index) => index < items.length
+                ? item(items[index])
+                : const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'Hiển thị tối đa 20 kết quả. Thêm từ khóa để thu hẹp tìm kiếm.',
+                    ),
+                  ),
+          ),
+  );
+
+  Widget _videosView(String query) => _pagedResults(
+    ref.watch(videoSearchResultsProvider(query)),
+    (video) => _videoTile(video),
+    () => ref.read(videoSearchResultsProvider(query).notifier).loadMore(),
+  );
+
+  Widget _techniquesView(String query) => _results(
+    ref.watch(techniqueSearchResultsProvider(query)),
+    (video) => _videoTile(video),
+    () => ref.invalidate(techniqueSearchResultsProvider(query)),
+  );
+
+  Widget _productTile(ProductModel product) => _tile(
+    image: SafeImage.getFirstValidUrl(product.images),
+    title: product.name,
+    subtitle:
+        '${product.saleType == 'fixed_price' ? '${product.listedPrice}đ / ${product.unit}' : 'Báo giá • Tham khảo ${product.referencePrice}đ'}\n${product.region}',
+    onTap: () => context.push('/marketplace/products/${product.id}'),
+  );
+
+  Widget _storeTile(StoreModel store) => _tile(
+    image: store.avatarUrl,
+    title: store.storeName,
+    subtitle: store.region,
+    onTap: () => context.push('/store/${store.storeId}'),
+  );
+
+  Widget _videoTile(VideoModel video) => _tile(
+    image: video.thumbnailUri,
+    title: video.description,
+    subtitle: '@${video.username} • ${video.watchCount} lượt xem',
+    onTap: () => context.push('/video/${video.videoId}'),
+  );
+
+  Widget _tile({
+    String? image,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) => Card(
+    child: ListTile(
+      isThreeLine: true,
+      leading: SafeImage(
+        imageUrl: image,
+        width: 64,
+        height: 64,
+        fit: BoxFit.cover,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+      onTap: onTap,
     ),
   );
 }
 
-  String _formatWatchCount(int count) {
-    if (count >= 1000000) {
-      return '${(count / 1000000).toStringAsFixed(1)}M';
-    } else if (count >= 1000) {
-      return '${(count / 1000).toStringAsFixed(1)}K';
-    }
-    return count.toString();
+class _SearchUser extends ConsumerWidget {
+  final ProfileModel profile;
+  const _SearchUser({required this.profile});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current =
+        ref.watch(userProfileStreamProvider(profile.userId)).valueOrNull ??
+        profile;
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          ListTile(
+            leading: SafeImage(
+              imageUrl: current.avatarUrl,
+              width: 44,
+              height: 44,
+              borderRadius: BorderRadius.circular(22),
+              placeholderIcon: Icons.person,
+            ),
+            title: Text(
+              current.fullname.isEmpty ? current.username : current.fullname,
+            ),
+            subtitle: Text('@${current.username}'),
+            onTap: () => context.push('/user/${profile.userId}'),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 12, bottom: 8),
+            child: FollowButton(
+              targetUid: profile.userId,
+              targetUsername: current.username,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

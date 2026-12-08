@@ -7,6 +7,8 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../comments/widgets/comment_bottom_sheet.dart';
 import '../models/video_model.dart';
+import '../models/video_access.dart';
+import '../../../core/providers/firebase_providers.dart';
 import '../widgets/video_action_bar.dart';
 import '../widgets/video_overlay.dart';
 import '../widgets/video_player_widget.dart';
@@ -41,10 +43,7 @@ class _SingleVideoScreenState extends ConsumerState<SingleVideoScreen> {
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (context) {
-          return CommentBottomSheet(
-            videoId: videoId,
-            authorVideoId: authorId,
-          );
+          return CommentBottomSheet(videoId: videoId, authorVideoId: authorId);
         },
       );
     });
@@ -72,7 +71,9 @@ class _SingleVideoScreenState extends ConsumerState<SingleVideoScreen> {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
               child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primaryColor),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  AppTheme.primaryColor,
+                ),
               ),
             );
           }
@@ -95,7 +96,10 @@ class _SingleVideoScreenState extends ConsumerState<SingleVideoScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.primaryColor,
                     ),
-                    child: const Text('Quay lại', style: TextStyle(color: Colors.white)),
+                    child: const Text(
+                      'Quay lại',
+                      style: TextStyle(color: Colors.white),
+                    ),
                   ),
                 ],
               ),
@@ -104,16 +108,19 @@ class _SingleVideoScreenState extends ConsumerState<SingleVideoScreen> {
 
           final video = VideoModel.fromMap(doc.data()!, doc.id);
 
-          if (widget.showComments) {
-            _triggerComments(context, video.videoId, video.authorId);
-          }
-
-          if (video.moderationStatus == 'rejected') {
+          final access = videoAccess(
+            doc.data()!,
+            ref.watch(authStateProvider).valueOrNull?.uid,
+          );
+          if (access != VideoAccess.allowed) {
             return _buildErrorState(
-              icon: Icons.block,
-              message: 'Video này đã bị khóa do vi phạm tiêu chuẩn cộng đồng.',
+              icon: Icons.lock_outline,
+              message: videoAccessMessage(access),
               context: context,
             );
+          }
+          if (widget.showComments) {
+            _triggerComments(context, video.videoId, video.authorId);
           }
 
           final content = Stack(
@@ -152,29 +159,41 @@ class _SingleVideoScreenState extends ConsumerState<SingleVideoScreen> {
             ],
           );
 
-          return widget.isEmbedded ? content : Scaffold(
-            backgroundColor: Colors.black,
-            body: content,
-          );
+          return widget.isEmbedded
+              ? content
+              : Scaffold(backgroundColor: Colors.black, body: content);
         },
       ),
     );
   }
 
-  Widget _buildErrorState({required IconData icon, required String message, required BuildContext context}) {
+  Widget _buildErrorState({
+    required IconData icon,
+    required String message,
+    required BuildContext context,
+  }) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(icon, size: 64, color: Colors.grey),
           const SizedBox(height: 16),
-          Text(message, style: const TextStyle(color: Colors.white70, fontSize: 16), textAlign: TextAlign.center),
+          Text(
+            message,
+            style: const TextStyle(color: Colors.white70, fontSize: 16),
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 24),
           if (!widget.isEmbedded)
             ElevatedButton(
               onPressed: () => context.pop(),
-              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryColor),
-              child: const Text('Quay lại', style: TextStyle(color: Colors.white)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryColor,
+              ),
+              child: const Text(
+                'Quay lại',
+                style: TextStyle(color: Colors.white),
+              ),
             ),
         ],
       ),

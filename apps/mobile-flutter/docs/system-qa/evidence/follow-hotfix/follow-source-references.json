@@ -1,0 +1,522 @@
+[
+  {
+    "file": "lib\\shared\\widgets\\follow_button.dart",
+    "line": 64,
+    "text": "? await repo.unfollowUser("
+  },
+  {
+    "file": "lib\\shared\\widgets\\follow_button.dart",
+    "line": 68,
+    "text": ": await repo.followUser("
+  },
+  {
+    "file": "lib\\features\\video_feed\\repositories\\video_repository.dart",
+    "line": 328,
+    "text": ".collection('following')"
+  },
+  {
+    "file": "lib\\features\\video_feed\\repositories\\video_repository.dart",
+    "line": 342,
+    "text": "'following',"
+  },
+  {
+    "file": "lib\\features\\video_feed\\repositories\\video_repository.dart",
+    "line": 347,
+    "text": ".collection('following')"
+  },
+  {
+    "file": "lib\\features\\video_feed\\widgets\\feed_author_avatar.dart",
+    "line": 143,
+    "text": ".followUser("
+  },
+  {
+    "file": "lib\\features\\profile\\layouts\\follow_list_screen.dart",
+    "line": 50,
+    "text": "relation: 'following',"
+  },
+  {
+    "file": "lib\\features\\profile\\layouts\\follow_list_screen.dart",
+    "line": 57,
+    "text": "relation: 'following',"
+  },
+  {
+    "file": "lib\\features\\profile\\layouts\\follow_list_screen.dart",
+    "line": 69,
+    "text": "relation: 'followers',"
+  },
+  {
+    "file": "lib\\features\\profile\\layouts\\follow_list_screen.dart",
+    "line": 76,
+    "text": "relation: 'followers',"
+  },
+  {
+    "file": "lib\\features\\profile\\layouts\\profile_screen.dart",
+    "line": 190,
+    "text": "followCountProvider((uid: profileId, relation: 'followers')),"
+  },
+  {
+    "file": "lib\\features\\profile\\layouts\\profile_screen.dart",
+    "line": 193,
+    "text": "followCountProvider((uid: profileId, relation: 'following')),"
+  },
+  {
+    "file": "lib\\features\\profile\\layouts\\profile_screen.dart",
+    "line": 299,
+    "text": "relation: 'following',"
+  },
+  {
+    "file": "lib\\features\\profile\\layouts\\profile_screen.dart",
+    "line": 319,
+    "text": "relation: 'followers',"
+  },
+  {
+    "file": "lib\\features\\profile\\repositories\\profile_repository.dart",
+    "line": 224,
+    "text": ".collection('following')"
+  },
+  {
+    "file": "lib\\features\\profile\\repositories\\profile_repository.dart",
+    "line": 230,
+    "text": "Future<bool> followUser({"
+  },
+  {
+    "file": "lib\\features\\profile\\repositories\\profile_repository.dart",
+    "line": 236,
+    "text": "Future<bool> unfollowUser({"
+  },
+  {
+    "file": "lib\\features\\profile\\repositories\\profile_repository.dart",
+    "line": 258,
+    "text": ".collection('following')"
+  },
+  {
+    "file": "lib\\features\\profile\\repositories\\profile_repository.dart",
+    "line": 262,
+    "text": ".collection('followers')"
+  },
+  {
+    "file": "lib\\features\\profile\\repositories\\profile_repository.dart",
+    "line": 287,
+    "text": "Future<void> syncFollowCounts(String uid) async {"
+  },
+  {
+    "file": "lib\\features\\profile\\repositories\\profile_repository.dart",
+    "line": 308,
+    "text": "if (!const ['following', 'followers'].contains(relation)) {"
+  },
+  {
+    "file": "lib\\features\\profile\\repositories\\profile_repository.dart",
+    "line": 352,
+    "text": "watchConnections(uid, 'followers', 50).first;"
+  },
+  {
+    "file": "lib\\features\\profile\\repositories\\profile_repository.dart",
+    "line": 354,
+    "text": "watchConnections(uid, 'following', 50).first;"
+  },
+  {
+    "file": "lib\\features\\auth\\models\\profile_model.dart",
+    "line": 37,
+    "text": "followers: (map['followers'] as num?)?.toInt() ?? 0,"
+  },
+  {
+    "file": "lib\\features\\auth\\models\\profile_model.dart",
+    "line": 38,
+    "text": "following: (map['following'] as num?)?.toInt() ?? 0,"
+  },
+  {
+    "file": "lib\\features\\auth\\models\\profile_model.dart",
+    "line": 52,
+    "text": "'followers': followers,"
+  },
+  {
+    "file": "lib\\features\\auth\\models\\profile_model.dart",
+    "line": 53,
+    "text": "'following': following,"
+  },
+  {
+    "file": "lib\\features\\auth\\models\\user_model.dart",
+    "line": 41,
+    "text": "followers: (map['followers'] as num?)?.toInt() ?? 0,"
+  },
+  {
+    "file": "lib\\features\\auth\\models\\user_model.dart",
+    "line": 42,
+    "text": "following: (map['following'] as num?)?.toInt() ?? 0,"
+  },
+  {
+    "file": "lib\\features\\auth\\models\\user_model.dart",
+    "line": 57,
+    "text": "'followers': followers,"
+  },
+  {
+    "file": "lib\\features\\auth\\models\\user_model.dart",
+    "line": 58,
+    "text": "'following': following,"
+  },
+  {
+    "file": "lib\\features\\auth\\repositories\\auth_repository.dart",
+    "line": 176,
+    "text": "'followers': 0,"
+  },
+  {
+    "file": "lib\\features\\auth\\repositories\\auth_repository.dart",
+    "line": 177,
+    "text": "'following': 0,"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\EmailSignInActivity.java",
+    "line": 211,
+    "text": "profile.put(\"followers\", 0);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\EmailSignInActivity.java",
+    "line": 212,
+    "text": "profile.put(\"following\", 0);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\EmailSignupActivity.java",
+    "line": 152,
+    "text": "profileData.put(\"followers\", 0);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\EmailSignupActivity.java",
+    "line": 153,
+    "text": "profileData.put(\"following\", 0);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 94,
+    "text": ".collection(\"following\").document(userId);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 134,
+    "text": ".collection(\"following\").document(userId)"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 139,
+    "text": "syncFollowCounts(currentUserID);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 147,
+    "text": ".collection(\"followers\").document(currentUserID)"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 152,
+    "text": "syncFollowCounts(userId);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 178,
+    "text": ".collection(\"following\").document(userId)"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 183,
+    "text": "syncFollowCounts(currentUserID);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 189,
+    "text": ".collection(\"followers\").document(currentUserID)"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 194,
+    "text": "syncFollowCounts(userId);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 218,
+    "text": "syncFollowCounts(userId);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 227,
+    "text": "txvFollowing.setText(String.valueOf(document.get(\"following\") != null ? document.get(\"following\") : 0));"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 230,
+    "text": "txvFollowers.setText(String.valueOf(document.get(\"followers\") != null ? document.get(\"followers\") : 0));"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 248,
+    "text": "private void syncFollowCounts(String uid) {"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 250,
+    "text": "db.collection(\"profiles\").document(uid).collection(\"followers\").get()"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 253,
+    "text": "db.collection(\"profiles\").document(uid).update(\"followers\", count);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 255,
+    "text": "db.collection(\"profiles\").document(uid).collection(\"following\").get()"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 258,
+    "text": "db.collection(\"profiles\").document(uid).update(\"following\", count);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 149,
+    "text": "syncFollowCounts(userId);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 158,
+    "text": "txvFollowing.setText(String.valueOf(document.get(\"following\") != null ? document.get(\"following\") : 0));"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 159,
+    "text": "txvFollowers.setText(String.valueOf(document.get(\"followers\") != null ? document.get(\"followers\") : 0));"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 190,
+    "text": ".collection(\"following\").document(userId).get().addOnCompleteListener(task -> {"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 357,
+    "text": "private void syncFollowCounts(String uid) {"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 360,
+    "text": "db.collection(\"profiles\").document(uid).collection(\"followers\").get()"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 363,
+    "text": "db.collection(\"profiles\").document(uid).update(\"followers\", count);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 366,
+    "text": "db.collection(\"profiles\").document(uid).collection(\"following\").get()"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 369,
+    "text": "db.collection(\"profiles\").document(uid).update(\"following\", count);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 379,
+    "text": "db.collection(\"profiles\").document(currentUserID).collection(\"following\").document(userId).set(data).addOnSuccessListener(aVoid -> {"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 380,
+    "text": "syncFollowCounts(currentUserID);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 384,
+    "text": "db.collection(\"profiles\").document(userId).collection(\"followers\").document(currentUserID).set(data1).addOnSuccessListener(aVoid -> {"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 385,
+    "text": "syncFollowCounts(userId);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 407,
+    "text": "db.collection(\"profiles\").document(currentUserID).collection(\"following\").document(userId).delete().addOnSuccessListener(aVoid -> {"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 408,
+    "text": "syncFollowCounts(currentUserID);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 411,
+    "text": "db.collection(\"profiles\").document(userId).collection(\"followers\").document(currentUserID).delete().addOnSuccessListener(aVoid -> {"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 412,
+    "text": "syncFollowCounts(userId);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\FollowersListFragment.java",
+    "line": 101,
+    "text": "db.collection(\"profiles\").document(user.getUid()).collection(\"followers\").get().addOnCompleteListener(new OnCompleteListener<QuerySnapshot>() {"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\FollowersListFragment.java",
+    "line": 112,
+    "text": "Log.d(\"followers\", followerList.toString());"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\FollowersListFragment.java",
+    "line": 129,
+    "text": "//Log.d(\"followers\", \"Error getting documents: \", task.getException());"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\FollowersListFragment.java",
+    "line": 135,
+    "text": "Log.d(\"followers\", exception.toString());"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\FollowingListFragment.java",
+    "line": 109,
+    "text": "db.collection(\"profiles\").document(user.getUid()).collection(\"following\").get().addOnCompleteListener(new OnCompleteListener<QuerySnapshot>() {"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\FollowingListFragment.java",
+    "line": 119,
+    "text": "//                        Log.d(\"followers\", followerList.toString());"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\FollowingListFragment.java",
+    "line": 128,
+    "text": "Log.d(\"followers\", followingUserNameList.toString());"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\FollowingListFragment.java",
+    "line": 143,
+    "text": "Log.d(\"following\", \"Error getting documents: \", task.getException());"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 195,
+    "text": "txvFollowing.setText(String.valueOf(document.get(\"following\") != null ? document.get(\"following\") : 0));"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 197,
+    "text": "txvFollowers.setText(String.valueOf(document.get(\"followers\") != null ? document.get(\"followers\") : 0));"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 212,
+    "text": ".collection(\"following\").document(userId).get().addOnCompleteListener(task -> {"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 266,
+    "text": "syncFollowCounts(userId);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 276,
+    "text": "txvFollowing.setText(String.valueOf(document.get(\"following\") != null ? document.get(\"following\") : 0));"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 278,
+    "text": "txvFollowers.setText(String.valueOf(document.get(\"followers\") != null ? document.get(\"followers\") : 0));"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 380,
+    "text": "private void syncFollowCounts(String uid) {"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 382,
+    "text": "db.collection(\"profiles\").document(uid).collection(\"followers\").get()"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 385,
+    "text": "db.collection(\"profiles\").document(uid).update(\"followers\", count);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 387,
+    "text": "db.collection(\"profiles\").document(uid).collection(\"following\").get()"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 390,
+    "text": "db.collection(\"profiles\").document(uid).update(\"following\", count);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 401,
+    "text": "db.collection(\"profiles\").document(currentUserID).collection(\"following\").document(userId).set(data)"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 403,
+    "text": "syncFollowCounts(currentUserID);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 406,
+    "text": "db.collection(\"profiles\").document(userId).collection(\"followers\").document(currentUserID).set(followerData)"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 408,
+    "text": "syncFollowCounts(userId);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 432,
+    "text": "db.collection(\"profiles\").document(currentUserID).collection(\"following\").document(userId).delete()"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 434,
+    "text": "syncFollowCounts(currentUserID);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 435,
+    "text": "db.collection(\"profiles\").document(userId).collection(\"followers\").document(currentUserID).delete()"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 437,
+    "text": "syncFollowCounts(userId);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\model\\Profile.java",
+    "line": 37,
+    "text": "result.put(\"following\", following);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\model\\Profile.java",
+    "line": 38,
+    "text": "result.put(\"followers\", followers);"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\model\\User.java",
+    "line": 71,
+    "text": "@PropertyName(\"followers\")"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\model\\User.java",
+    "line": 73,
+    "text": "@PropertyName(\"followers\")"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\model\\User.java",
+    "line": 76,
+    "text": "@PropertyName(\"following\")"
+  },
+  {
+    "file": "..\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\model\\User.java",
+    "line": 78,
+    "text": "@PropertyName(\"following\")"
+  }
+]

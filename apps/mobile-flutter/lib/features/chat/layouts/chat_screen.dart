@@ -1,12 +1,11 @@
 import 'dart:async';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../video_upload/providers/upload_provider.dart';
 import '../providers/chat_provider.dart';
 import '../repositories/chat_repository.dart';
 import '../widgets/chat_bubble.dart';
@@ -109,12 +108,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _messageController.clear();
       }
       return true;
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Chưa gửi được tin nhắn. Kiểm tra kết nối và thử lại.',
+              error is FirebaseException && error.code == 'permission-denied'
+                  ? 'Không có quyền gửi tin nhắn. Nội dung vẫn được giữ.'
+                  : 'Chưa gửi được tin nhắn. Kiểm tra kết nối và thử lại.',
             ),
           ),
         );
@@ -122,49 +123,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       return false;
     } finally {
       if (mounted) setState(() => _sending = false);
-    }
-  }
-
-  Future<void> _sendImage() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 50,
-      maxWidth: 1024,
-      maxHeight: 1024,
-    );
-    if (picked == null) return;
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Đang tải ảnh lên Cloudinary...'),
-          duration: Duration(seconds: 30),
-        ),
-      );
-    }
-
-    try {
-      final uploadRepo = ref.read(uploadRepositoryProvider);
-      final url = await uploadRepo.uploadImageToCloudinary(file: picked);
-
-      final sent = await _sendMessage(type: 'image', messageText: url);
-      if (!sent) return;
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Gửi ảnh thành công!')));
-      }
-    } catch (e) {
-      debugPrint("Error sending image to Cloudinary in ChatScreen: $e");
-      if (mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Lỗi gửi ảnh: $e')));
-      }
     }
   }
 
@@ -220,7 +178,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         false;
 
     // Lấy thông tin thời gian thực của người nhận
-    String displayUsername = widget.receiverName;
+    String displayUsername = widget.receiverName.isNotEmpty
+        ? widget.receiverName
+        : 'Người dùng';
     String displayAvatar = widget.receiverAvatar;
     bool isOnline = false;
 
@@ -231,9 +191,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       );
       isOnline = onlineAsync.valueOrNull ?? false;
 
-      if (profileAsync.valueOrNull != null) {
-        displayUsername = profileAsync.valueOrNull!.username;
-        displayAvatar = profileAsync.valueOrNull!.avatarUrl;
+      final p = profileAsync.valueOrNull;
+      if (p != null) {
+        if (p.username.isNotEmpty) {
+          displayUsername = p.username;
+        }
+        if (p.avatarUrl.isNotEmpty) {
+          displayAvatar = p.avatarUrl;
+        }
       }
     } else {
       displayUsername = 'Hệ thống TopTop';
@@ -399,6 +364,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
                       return ChatBubble(
                         message: msg,
+                        deliveryPending: isMsgMe && _sending && msgIndex == 0,
                         isMe: isMsgMe,
                         otherUserAvatar: displayAvatar,
                         showSeenAvatar: msgIndex == latestSeenMsgIndex,
@@ -458,7 +424,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         Icons.camera_alt_outlined,
                         color: AppTheme.textHint,
                       ),
-                      onPressed: _sendImage,
+                      tooltip: 'Gửi ảnh tạm dừng: cần lưu trữ riêng tư',
+                      onPressed: null,
                     ),
                     // Input field
                     Expanded(

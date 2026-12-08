@@ -1,0 +1,98 @@
+[
+  {
+    "label": "Back",
+    "bounds": "[12,136][156,280]",
+    "class": "android.widget.Button",
+    "focused": "false"
+  },
+  {
+    "label": "a",
+    "bounds": "[168,136][1184,280]",
+    "class": "android.widget.EditText",
+    "focused": "true"
+  },
+  {
+    "label": "X\u00f3a t\u1eeb kh\u00f3a",
+    "bounds": "[1040,136][1184,280]",
+    "class": "android.widget.Button",
+    "focused": "false"
+  },
+  {
+    "label": "T\u1ea5t c\u1ea3\nTab 1 of 6",
+    "bounds": "[156,292][376,436]",
+    "class": "android.view.View",
+    "focused": "false"
+  },
+  {
+    "label": "N\u00f4ng s\u1ea3n\nTab 2 of 6",
+    "bounds": "[376,292][661,436]",
+    "class": "android.view.View",
+    "focused": "false"
+  },
+  {
+    "label": "Video\nTab 3 of 6",
+    "bounds": "[661,292][874,436]",
+    "class": "android.view.View",
+    "focused": "false"
+  },
+  {
+    "label": "C\u1eeda h\u00e0ng\nTab 4 of 6",
+    "bounds": "[874,292][1160,436]",
+    "class": "android.view.View",
+    "focused": "false"
+  },
+  {
+    "label": "Ng\u01b0\u1eddi d\u00f9ng\nTab 5 of 6",
+    "bounds": "[1160,292][1220,436]",
+    "class": "android.view.View",
+    "focused": "false"
+  },
+  {
+    "label": "N\u00f4ng s\u1ea3n (5)",
+    "bounds": "[36,472][1184,616]",
+    "class": "android.view.View",
+    "focused": "false"
+  },
+  {
+    "label": "Xem th\u00eam",
+    "bounds": "[906,472][1184,616]",
+    "class": "android.widget.Button",
+    "focused": "false"
+  },
+  {
+    "label": "D\u00e2u s\u1ea5y\n100000\u0111 / kg\n\u0110\u00e0 L\u1ea1t, L\u00e2m \u0110\u1ed3ng",
+    "bounds": "[36,616][1184,904]",
+    "class": "android.widget.ImageView",
+    "focused": "false"
+  },
+  {
+    "label": "Tr\u00e1i c\u00e2y s\u1ea5y\n100000\u0111 / t\u00fai\nH\u00e0 N\u1ed9i",
+    "bounds": "[36,904][1184,1192]",
+    "class": "android.widget.Button",
+    "focused": "false"
+  },
+  {
+    "label": "Tr\u00e1i c\u00e2y s\u1ea5y\n60000\u0111 / t\u00fai\n\u0110\u01a1n D\u01b0\u01a1ng, L\u00e2m \u0110\u1ed3ng",
+    "bounds": "[36,1192][1184,1480]",
+    "class": "android.widget.ImageView",
+    "focused": "false"
+  },
+  {
+    "label": "Video (7)",
+    "bounds": "[36,1516][1184,1660]",
+    "class": "android.view.View",
+    "focused": "false"
+  },
+  {
+    "label": "Xem th\u00eam",
+    "bounds": "[906,1516][1184,1660]",
+    "class": "android.widget.Button",
+    "focused": "false"
+  },
+  {
+    "label": "@12 \u2022 22 l\u01b0\u1ee3t xem",
+    "bounds": "[36,1660][1184,1685]",
+    "class": "android.widget.ImageView",
+    "focused": "false"
+  }
+]

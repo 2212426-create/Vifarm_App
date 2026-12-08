@@ -1,0 +1,16 @@
+{
+  "project": "mytiktokclone-f9789",
+  "publish_confirmation": "User reports successful manual Publish of approved candidate",
+  "published_release_id": null,
+  "approved_candidate_sha256": "0e4dedc23d94d3a96c8cafee6f974d2504c95cfdb322c9f6e4c4cd510bb63e08",
+  "installed_apk_sha256": "158559a419a0ed4a04877cb3f02bd6065711eb915280aa8bf5b93f09f14c05f0",
+  "package": "com.example.toptop_flutter",
+  "metadata": [
+    "versionCode=1 minSdk=24 targetSdk=36",
+    "versionName=1.0.0",
+    "lastUpdateTime=2026-12-05 20:55:03"
+  ],
+  "authorized_test_pair_identified": false,
+  "explicit_follow_address_writes_performed": false,
+  "normal_playback_watch_updates_possible": true
+}

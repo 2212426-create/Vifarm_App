@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../profile/providers/profile_provider.dart';
@@ -68,7 +69,23 @@ class CommentTile extends ConsumerWidget {
     // Lấy thông tin tác giả của bình luận
     final profileAsync = ref.watch(userProfileStreamProvider(comment.authorId));
     final avatarUrl = profileAsync.valueOrNull?.avatarUrl ?? '';
-    final username = profileAsync.valueOrNull?.username ?? 'Đang tải...';
+    final username =
+        profileAsync.valueOrNull?.username ??
+        (profileAsync.isLoading ? 'Đang tải…' : 'Tài khoản không còn tồn tại');
+    void openAuthor() {
+      if (comment.authorId.isEmpty ||
+          (!profileAsync.isLoading && profileAsync.valueOrNull == null)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Không thể mở tài khoản này.')),
+        );
+        return;
+      }
+      context.push(
+        ref.read(currentUserProvider)?.uid == comment.authorId
+            ? '/profile'
+            : '/user/${Uri.encodeComponent(comment.authorId)}',
+      );
+    }
 
     // Theo dõi lượt thích của bình luận
     final likesState = ref.watch(commentLikesStateProvider(commentId));
@@ -79,7 +96,8 @@ class CommentTile extends ConsumerWidget {
     final totalLikes =
         likesState.valueOrNull?['count'] as int? ?? comment.totalLikes;
 
-    final isMyComment = currentUserId != null && comment.authorId == currentUserId;
+    final isMyComment =
+        currentUserId != null && comment.authorId == currentUserId;
 
     return GestureDetector(
       onLongPress: isMyComment ? () => _showDeleteDialog(context, ref) : null,
@@ -93,36 +111,39 @@ class CommentTile extends ConsumerWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Ảnh đại diện tác giả
-            Container(
-              width: isReply ? 28 : 36,
-              height: isReply ? 28 : 36,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.black26,
-              ),
-              child: ClipOval(
-                child: avatarUrl.isNotEmpty
-                    ? CachedNetworkImage(
-                        imageUrl: avatarUrl,
-                        fit: BoxFit.cover,
-                        memCacheWidth: 80, // Tối ưu kích thước lưu cache bộ nhớ
-                        placeholder: (context, url) => const Icon(
+            // Ảnh đại diện tác giả (Nhấn để mở Trang cá nhân)
+            GestureDetector(
+              onTap: openAuthor,
+              child: Container(
+                width: isReply ? 28 : 36,
+                height: isReply ? 28 : 36,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.black26,
+                ),
+                child: ClipOval(
+                  child: avatarUrl.isNotEmpty
+                      ? CachedNetworkImage(
+                          imageUrl: avatarUrl,
+                          fit: BoxFit.cover,
+                          memCacheWidth: 80,
+                          placeholder: (context, url) => const Icon(
+                            Icons.person,
+                            color: Colors.white24,
+                            size: 20,
+                          ),
+                          errorWidget: (context, url, error) => const Icon(
+                            Icons.person,
+                            color: Colors.white24,
+                            size: 20,
+                          ),
+                        )
+                      : const Icon(
                           Icons.person,
-                          color: Colors.white24,
+                          color: Colors.white54,
                           size: 20,
                         ),
-                        errorWidget: (context, url, error) => const Icon(
-                          Icons.person,
-                          color: Colors.white24,
-                          size: 20,
-                        ),
-                      )
-                    : const Icon(
-                        Icons.person,
-                        color: Colors.white54,
-                        size: 20,
-                      ),
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -132,13 +153,16 @@ class CommentTile extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Username
-                  Text(
-                    username,
-                    style: TextStyle(
-                      color: Colors.grey[400],
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
+                  // Username (Nhấn để mở Trang cá nhân)
+                  GestureDetector(
+                    onTap: openAuthor,
+                    child: Text(
+                      username,
+                      style: TextStyle(
+                        color: Colors.grey[400],
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -172,10 +196,7 @@ class CommentTile extends ConsumerWidget {
                     children: [
                       Text(
                         _formatTimestamp(comment.commentId),
-                        style: TextStyle(
-                          color: Colors.grey[600],
-                          fontSize: 11,
-                        ),
+                        style: TextStyle(color: Colors.grey[600], fontSize: 11),
                       ),
                       const SizedBox(width: 16),
                       GestureDetector(
@@ -200,7 +221,9 @@ class CommentTile extends ConsumerWidget {
             GestureDetector(
               onTap: () {
                 if (currentUserId == null) return;
-                ref.read(commentRepositoryProvider).toggleCommentLike(
+                ref
+                    .read(commentRepositoryProvider)
+                    .toggleCommentLike(
                       commentId: commentId,
                       currentUid: currentUserId,
                       isLiked: !isLiked,
@@ -217,10 +240,7 @@ class CommentTile extends ConsumerWidget {
                   const SizedBox(height: 2),
                   Text(
                     totalLikes.toString(),
-                    style: TextStyle(
-                      color: Colors.grey[600],
-                      fontSize: 11,
-                    ),
+                    style: TextStyle(color: Colors.grey[600], fontSize: 11),
                   ),
                 ],
               ),
@@ -236,8 +256,14 @@ class CommentTile extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: Colors.grey[900],
-        title: const Text('Xóa bình luận', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        content: const Text('Bạn có chắc chắn muốn xóa bình luận này không?', style: TextStyle(color: Colors.white70)),
+        title: const Text(
+          'Xóa bình luận',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          'Bạn có chắc chắn muốn xóa bình luận này không?',
+          style: TextStyle(color: Colors.white70),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
@@ -247,10 +273,14 @@ class CommentTile extends ConsumerWidget {
             onPressed: () async {
               Navigator.of(ctx).pop();
               try {
-                await ref.read(commentRepositoryProvider).deleteComment(
+                await ref
+                    .read(commentRepositoryProvider)
+                    .deleteComment(
                       commentId: comment.commentId,
                       videoId: comment.videoId,
-                      parentId: comment.parentId.isNotEmpty ? comment.parentId : null,
+                      parentId: comment.parentId.isNotEmpty
+                          ? comment.parentId
+                          : null,
                     );
               } catch (e) {
                 if (context.mounted) {
@@ -260,7 +290,13 @@ class CommentTile extends ConsumerWidget {
                 }
               }
             },
-            child: const Text('Xóa', style: TextStyle(color: AppTheme.primaryColor, fontWeight: FontWeight.bold)),
+            child: const Text(
+              'Xóa',
+              style: TextStyle(
+                color: AppTheme.primaryColor,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),

@@ -1,0 +1,219 @@
+[
+  {
+    "label": "unconstrained",
+    "auth": "guest",
+    "query": {
+      "from": [
+        {
+          "collectionId": "videos"
+        }
+      ],
+      "limit": 3
+    },
+    "http": 403,
+    "status": "PERMISSION_DENIED"
+  },
+  {
+    "label": "public-approved-active",
+    "auth": "guest",
+    "query": {
+      "from": [
+        {
+          "collectionId": "videos"
+        }
+      ],
+      "limit": 3,
+      "where": {
+        "compositeFilter": {
+          "op": "AND",
+          "filters": [
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "isPublic"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "booleanValue": true
+                }
+              }
+            },
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "moderationStatus"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "approved"
+                }
+              }
+            },
+            {
+              "fieldFilter": {
+                "field": {
+                  "fieldPath": "status"
+                },
+                "op": "EQUAL",
+                "value": {
+                  "stringValue": "active"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "status": "OK",
+    "documents": [
+      {
+        "id": "1794279995476",
+        "fields": [
+          "hashtags",
+          "description",
+          "videoId",
+          "authorId",
+          "allowDuet",
+          "isCopyrightProtected",
+          "videoUri",
+          "keyframes_phash",
+          "totalComments",
+          "copyrightMatch",
+          "isPublic",
+          "topic",
+          "location",
+          "totalLikes",
+          "allowDownload",
+          "username",
+          "timestamp",
+          "status",
+          "isSponsored",
+          "aiReviewed",
+          "aiFlagged",
+          "moderationStatus",
+          "reviewedBy",
+          "aiConfidence",
+          "watchCount"
+        ],
+        "access_fields": {
+          "isPublic": {
+            "booleanValue": true
+          },
+          "status": {
+            "stringValue": "active"
+          },
+          "moderationStatus": {
+            "stringValue": "approved"
+          },
+          "location": {
+            "nullValue": null
+          },
+          "timestamp": {
+            "integerValue": "1794280033313"
+          },
+          "authorId": {
+            "stringValue": "Ipi89Z21dSaISQ5mt0YpoiMB3ja2"
+          }
+        }
+      },
+      {
+        "id": "1794280256266",
+        "fields": [
+          "topic",
+          "totalComments",
+          "username",
+          "authorId",
+          "region",
+          "description",
+          "isSponsored",
+          "allowDuet",
+          "location",
+          "videoId",
+          "allowDownload",
+          "moderationStatus",
+          "crop",
+          "videoUri",
+          "hashtags",
+          "timestamp",
+          "status",
+          "isPublic",
+          "totalLikes",
+          "watchCount"
+        ],
+        "access_fields": {
+          "isPublic": {
+            "booleanValue": true
+          },
+          "status": {
+            "stringValue": "active"
+          },
+          "moderationStatus": {
+            "stringValue": "approved"
+          },
+          "region": {
+            "stringValue": "Lâm Đồng"
+          },
+          "location": {
+            "stringValue": "Đà Lạt, Lâm Đồng"
+          },
+          "timestamp": {
+            "integerValue": "1794280256266"
+          },
+          "authorId": {
+            "stringValue": "Ipi89Z21dSaISQ5mt0YpoiMB3ja2"
+          }
+        }
+      },
+      {
+        "id": "1794632452665",
+        "fields": [
+          "videoId",
+          "videoUri",
+          "authorId",
+          "username",
+          "description",
+          "totalLikes",
+          "totalComments",
+          "timestamp",
+          "status",
+          "isPublic",
+          "hashtags",
+          "location",
+          "allowDownload",
+          "allowDuet",
+          "isCopyrightProtected",
+          "topic",
+          "isSponsored",
+          "keyframes_phash",
+          "copyrightMatch",
+          "aiReviewed",
+          "aiFlagged",
+          "moderationStatus",
+          "reviewedBy",
+          "aiConfidence",
+          "watchCount"
+        ],
+        "access_fields": {
+          "isPublic": {
+            "booleanValue": true
+          },
+          "status": {
+            "stringValue": "active"
+          },
+          "moderationStatus": {
+            "stringValue": "approved"
+          },
+          "location": {
+            "nullValue": null
+          },
+          "timestamp": {
+            "integerValue": "1794632464589"
+          },
+          "authorId": {
+            "stringValue": "EBf0ofYXfTcVhRemNKtEcs8oBON2"
+          }
+        }
+      }
+    ]
+  }
+]

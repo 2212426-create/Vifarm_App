@@ -1,0 +1,15 @@
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),cp=require('node:child_process');
+const root=process.cwd(),out=path.join(root,'docs/system-qa/evidence/search-follow-restore/deployment-gate');
+const files=['firestore.production-candidate.rules','firestore.published.rules'];
+console.log('LOCAL DEMO EMULATOR ONLY; no deployment');
+console.log('FIRESTORE_EMULATOR_HOST='+process.env.FIRESTORE_EMULATOR_HOST);
+console.log('VIFARM_FOLLOW_RULES='+process.env.VIFARM_FOLLOW_RULES);
+for(const f of files)console.log(path.resolve(f)+' SHA256='+crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'));
+for(const f of ['test/firestore/follow_published_rules_test.cjs','test/firestore/search_restore_rules_test.cjs','.dart_tool/follow-candidate-auth-gate.cjs']){
+ console.log('RUN '+f);
+ const result=cp.spawnSync(process.execPath,[f],{stdio:'inherit',env:process.env});
+ if(result.status!==0)process.exit(result.status||1);
+}
+fs.copyFileSync('docs/system-qa/evidence/search-follow-restore/follow-contract/rules-results.json',path.join(out,'follow-86-results.json'));
+fs.copyFileSync('docs/system-qa/evidence/search-follow-restore/search-contract.json',path.join(out,'search-3-results.json'));
+console.log('89 existing contracts completed; additional Auth/Address compatibility probe recorded separately.');

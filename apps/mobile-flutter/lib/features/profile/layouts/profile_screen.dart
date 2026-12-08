@@ -1,3 +1,8 @@
+import '../../auth/models/session_model.dart';
+import '../../auth/layouts/session_screen.dart';
+import 'package:toptop_flutter/core/router/auth_navigation.dart';
+import '../../../shared/widgets/follow_button.dart';
+import '../../../shared/widgets/safe_image.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,48 +14,30 @@ import '../../../shared/widgets/share_button.dart';
 import '../../../shared/widgets/universal_share_bottom_sheet.dart';
 import '../../../shared/widgets/shimmer_loading.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../auth/providers/local_demo_auth_provider.dart';
-import '../../auth/widgets/local_demo_login_sheet.dart';
 import '../../farm_journal/repositories/journal_repository.dart';
 import '../../saved_techniques/repositories/saved_techniques_repository.dart';
 import '../../store/providers/app_mode_provider.dart';
 import '../../store/repositories/store_repository.dart';
-import '../../video_upload/layouts/video_copyright_detail_sheet.dart';
-import '../../video_upload/providers/upload_provider.dart';
-import '../../video_upload/repositories/upload_repository.dart';
-import '../../video_upload/services/copyright_coordinator_service.dart';
+import '../../video_feed/providers/video_provider.dart';
 import '../providers/profile_provider.dart';
 import '../widgets/avatar_preview_dialog.dart';
 
 /// Màn hình Hồ Sơ "Cá Nhân" & Người Dùng Khác
-/// Thiết kế chuẩn mực 7 phần: TopBar, Avatar/Username, Bio, Stats, Action Buttons, Linked Store Card, Content Tabs
 class ProfileScreen extends ConsumerStatefulWidget {
   final String? userId;
 
-  const ProfileScreen({
-    super.key,
-    this.userId,
-  });
+  const ProfileScreen({super.key, this.userId});
 
   @override
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final TextEditingController _bioController = TextEditingController();
   final bool _isEditingBio = false;
-  bool _isFollowLoading = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 3, vsync: this);
-  }
 
   @override
   void dispose() {
-    _tabController.dispose();
     _bioController.dispose();
     super.dispose();
   }
@@ -73,7 +60,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
               const SizedBox(height: 16),
               ListTile(
                 leading: Icon(Icons.settings, color: onSurface),
-                title: Text('Cài đặt & Quyền riêng tư', style: TextStyle(color: onSurface)),
+                title: Text(
+                  'Cài đặt & Quyền riêng tư',
+                  style: TextStyle(color: onSurface),
+                ),
                 onTap: () {
                   Navigator.pop(context);
                   context.push('/settings');
@@ -81,13 +71,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
               ),
               ListTile(
                 leading: const Icon(Icons.logout, color: AppTheme.primaryColor),
-                title: const Text('Đăng xuất', style: TextStyle(color: AppTheme.primaryColor)),
+                title: const Text(
+                  'Đăng xuất',
+                  style: TextStyle(color: AppTheme.primaryColor),
+                ),
                 onTap: () async {
                   Navigator.pop(context);
                   await ref.read(authNotifierProvider.notifier).signOut();
-                  if (context.mounted) {
-                    context.go('/auth');
-                  }
                 },
               ),
               const SizedBox(height: 8),
@@ -100,15 +90,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
 
   @override
   Widget build(BuildContext context) {
-    final isLocalDemo = ref.watch(isLocalDemoModeProvider);
-    final demoAuth = ref.watch(localDemoAuthProvider);
-    final isDemoSignedIn = isLocalDemo && demoAuth.isLoggedIn;
+    final identity = ref.watch(authStateProvider);
+    if (widget.userId == null &&
+        (identity.isLoading ||
+            identity.valueOrNull != null &&
+                ref.watch(currentUserProvider) == null)) {
+      return const SessionScreen();
+    }
     final currentUser = ref.watch(currentUserProvider);
-    final profileId = widget.userId ??
-        (isDemoSignedIn ? demoAuth.user!.userId : (currentUser?.uid ?? ''));
-    final isMe = isDemoSignedIn
-        ? profileId == demoAuth.user!.userId
-        : profileId == currentUser?.uid;
+    final profileId = widget.userId ?? currentUser?.uid ?? '';
+    final isMe = profileId == currentUser?.uid;
 
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -116,142 +107,38 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
     final bgColor = theme.scaffoldBackgroundColor;
     final onSurface = cs.onSurface;
     final divColor = isDark ? const Color(0xFF333333) : const Color(0xFFE3E3E4);
-    final btnBgColor = isDark ? const Color(0xFF242428) : const Color(0xFFF1F1F3);
-
-    if (isDemoSignedIn && isMe) {
-      final u = demoAuth.user!;
-      return Scaffold(
-        backgroundColor: bgColor,
-        appBar: AppBar(
-          backgroundColor: bgColor,
-          elevation: 0,
-          centerTitle: true,
-          title: Text(
-            'Hồ sơ Local Demo',
-            style: TextStyle(
-              color: onSurface,
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-            ),
-          ),
-          actions: [
-            IconButton(
-              icon: Icon(Icons.menu, color: onSurface),
-              onPressed: () => _showSettingsBottomSheet(context),
-            ),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            const SizedBox(height: 8),
-            Center(
-              child: CircleAvatar(
-                radius: 40,
-                backgroundColor: AppColors.primary.withValues(alpha: 0.2),
-                child: const Icon(
-                  Icons.person,
-                  size: 42,
-                  color: AppColors.primary,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              u.displayName,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: onSurface,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '@${u.username} · Role: ${u.role}',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: onSurface.withValues(alpha: 0.65),
-                fontSize: 13,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Coordinator: ${demoAuth.baseUrl}',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: onSurface.withValues(alpha: 0.5),
-                fontSize: 12,
-              ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: () => context.push('/my-videos'),
-              icon: const Icon(Icons.verified_user_outlined),
-              label: const Text('Video của tôi & Trạng thái bản quyền'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () => context.push('/camera'),
-              icon: const Icon(Icons.videocam_outlined),
-              label: const Text('Tải video mới để kiểm tra bản quyền'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: onSurface,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () => showLocalDemoLoginSheet(context),
-              icon: const Icon(Icons.switch_account_outlined),
-              label: const Text('Đổi tài khoản Local Demo (Creator A / B)'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: onSurface,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextButton.icon(
-              onPressed: () async {
-                await ref.read(authNotifierProvider.notifier).signOut();
-                if (context.mounted) {
-                  context.go('/auth');
-                }
-              },
-              icon: const Icon(Icons.logout, color: Colors.redAccent),
-              label: const Text(
-                'Đăng xuất Local Demo',
-                style: TextStyle(color: Colors.redAccent),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+    final btnBgColor = isDark
+        ? const Color(0xFF242428)
+        : const Color(0xFFF1F1F3);
 
     if (profileId.isEmpty) {
       return Scaffold(
-        backgroundColor: bgColor,
+        appBar: AppBar(title: const Text('Cá nhân')),
         body: Center(
-          child: Text('Vui lòng đăng nhập để xem trang cá nhân', style: TextStyle(color: onSurface.withValues(alpha: 0.5))),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.person_outline, size: 72),
+              const Text(
+                'Đăng nhập ViFarm để quản lý hồ sơ và nội dung của bạn.',
+              ),
+              FilledButton(
+                onPressed: () => requestAuthentication(context),
+                child: const Text('Đăng nhập'),
+              ),
+              TextButton(
+                onPressed: () => context.go('/auth/signup?from=%2Fmy-farm'),
+                child: const Text('Đăng ký'),
+              ),
+            ],
+          ),
         ),
       );
     }
 
     final profileState = ref.watch(userProfileStreamProvider(profileId));
-    final videosState = isMe ? null : ref.watch(userVideosStreamProvider(profileId));
-    final creatorVideosState =
-        isMe ? ref.watch(creatorVideosStreamProvider(profileId)) : null;
-    final uploadState = isMe ? ref.watch(uploadStateProvider) : null;
+    final videosState = ref.watch(userVideosStreamProvider(profileId));
     final storeState = ref.watch(userStoreStreamProvider(profileId));
-
-    final followCompositeKey = "${currentUser?.uid}_$profileId";
-    final isFollowing = ref.watch(followStatusStreamProvider(followCompositeKey)).valueOrNull ?? false;
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -267,8 +154,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
             : null,
         title: profileState.when(
           data: (profile) => Text(
-            isMe ? 'Cá Nhân' : (profile?.fullname.isNotEmpty == true ? profile!.fullname : 'Hồ sơ'),
-            style: TextStyle(color: onSurface, fontWeight: FontWeight.bold, fontSize: 18),
+            isMe
+                ? 'Cá Nhân'
+                : (profile?.fullname.isNotEmpty == true
+                      ? profile!.fullname
+                      : 'Hồ sơ'),
+            style: TextStyle(
+              color: onSurface,
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+            ),
           ),
           loading: () => const SizedBox(),
           error: (error, _) => const SizedBox(),
@@ -289,7 +184,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
         data: (profile) {
           if (profile == null) {
             return Center(
-              child: Text('Hồ sơ không tồn tại hoặc đã bị xóa.', style: TextStyle(color: onSurface.withValues(alpha: 0.7))),
+              child: Text(
+                'Hồ sơ không tồn tại hoặc đã bị xóa.',
+                style: TextStyle(color: onSurface.withValues(alpha: 0.7)),
+              ),
             );
           }
 
@@ -299,7 +197,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
 
           return RefreshIndicator(
             onRefresh: () async {
-              await ref.read(profileRepositoryProvider).syncFollowCounts(profileId);
+              ref.invalidate(userProfileStreamProvider(profileId));
+              ref.invalidate(
+                followCountProvider((uid: profileId, relation: 'followers')),
+              );
+              ref.invalidate(
+                followCountProvider((uid: profileId, relation: 'following')),
+              );
             },
             color: AppColors.primary,
             child: SingleChildScrollView(
@@ -314,7 +218,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
                     onTap: () {
                       showDialog(
                         context: context,
-                        builder: (context) => AvatarPreviewDialog(avatarUrl: profile.avatarUrl),
+                        builder: (context) =>
+                            AvatarPreviewDialog(avatarUrl: profile.avatarUrl),
                       );
                     },
                     child: Container(
@@ -328,12 +233,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
                         backgroundColor: bgColor,
                         child: CircleAvatar(
                           radius: 39,
-                          backgroundColor: isDark ? Colors.grey[900] : Colors.grey[200],
+                          backgroundColor: isDark
+                              ? Colors.grey[900]
+                              : Colors.grey[200],
                           backgroundImage: profile.avatarUrl.isNotEmpty
-                              ? CachedNetworkImageProvider(profile.avatarUrl, maxWidth: 120)
-                              : const AssetImage('assets/images/default_avatar.png') as ImageProvider,
+                              ? CachedNetworkImageProvider(
+                                  profile.avatarUrl,
+                                  maxWidth: 120,
+                                )
+                              : const AssetImage(
+                                      'assets/images/default_avatar.png',
+                                    )
+                                    as ImageProvider,
                           child: profile.avatarUrl.isEmpty
-                              ? Icon(Icons.person, size: 40, color: onSurface.withValues(alpha: 0.5))
+                              ? Icon(
+                                  Icons.person,
+                                  size: 40,
+                                  color: onSurface.withValues(alpha: 0.5),
+                                )
                               : null,
                         ),
                       ),
@@ -345,11 +262,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
                   if (profile.fullname.isNotEmpty)
                     Text(
                       profile.fullname,
-                      style: TextStyle(color: onSurface, fontSize: 18, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        color: onSurface,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   Text(
                     '@${profile.username}',
-                    style: TextStyle(color: isDark ? Colors.grey[400] : Colors.grey[600], fontSize: 13),
+                    style: TextStyle(
+                      color: isDark ? Colors.grey[400] : Colors.grey[600],
+                      fontSize: 13,
+                    ),
                   ),
                   const SizedBox(height: 12),
 
@@ -358,8 +282,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24),
                       child: Text(
-                        profile.bio.isNotEmpty ? profile.bio : 'Chưa có tiểu sử.',
-                        style: TextStyle(color: onSurface.withValues(alpha: 0.8), fontSize: 13, height: 1.3),
+                        profile.bio.isNotEmpty
+                            ? profile.bio
+                            : 'Chưa có tiểu sử.',
+                        style: TextStyle(
+                          color: onSurface.withValues(alpha: 0.8),
+                          fontSize: 13,
+                          height: 1.3,
+                        ),
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -374,16 +304,40 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
                         Expanded(
                           child: _buildMetricItem(
                             label: 'Đang theo dõi',
-                            value: profile.following.toString(),
-                            onTap: () => context.push('/user/$profileId/following'),
+                            value: ref
+                                .watch(
+                                  followCountProvider((
+                                    uid: profileId,
+                                    relation: 'following',
+                                  )),
+                                )
+                                .when(
+                                  data: (value) => '$value',
+                                  loading: () => '…',
+                                  error: (_, _) => '—',
+                                ),
+                            onTap: () =>
+                                context.push('/user/$profileId/following'),
                           ),
                         ),
                         _buildDivider(),
                         Expanded(
                           child: _buildMetricItem(
                             label: 'Người theo dõi',
-                            value: profile.followers.toString(),
-                            onTap: () => context.push('/user/$profileId/followers'),
+                            value: ref
+                                .watch(
+                                  followCountProvider((
+                                    uid: profileId,
+                                    relation: 'followers',
+                                  )),
+                                )
+                                .when(
+                                  data: (value) => '$value',
+                                  loading: () => '…',
+                                  error: (_, _) => '—',
+                                ),
+                            onTap: () =>
+                                context.push('/user/$profileId/followers'),
                           ),
                         ),
                         _buildDivider(),
@@ -407,13 +361,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
                             children: [
                               Expanded(
                                 child: OutlinedButton(
-                                  onPressed: () => context.push('/profile/edit'),
+                                  onPressed: () =>
+                                      context.push('/profile/edit'),
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: onSurface,
                                     side: BorderSide.none,
                                     backgroundColor: btnBgColor,
                                   ),
-                                  child: const Text('Sửa hồ sơ', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                                  child: const Text(
+                                    'Sửa hồ sơ',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -425,78 +386,49 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
                                     side: BorderSide.none,
                                     backgroundColor: btnBgColor,
                                   ),
-                                  child: const Text('Cài đặt', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                                  child: const Text(
+                                    'Cài đặt',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
                           )
                         : Row(
                             children: [
-                              // Follow / Unfollow Button with Single-Tap Lock & Loading State
                               Expanded(
-                                child: ElevatedButton(
-                                  onPressed: _isFollowLoading
-                                      ? null
-                                      : () async {
-                                          if (currentUser == null) {
-                                            context.go('/auth');
-                                            return;
-                                          }
-
-                                          setState(() => _isFollowLoading = true);
-                                          final repo = ref.read(profileRepositoryProvider);
-
-                                          try {
-                                            if (isFollowing) {
-                                              await repo.unfollowUser(
-                                                currentUid: currentUser.uid,
-                                                targetUid: profileId,
-                                              );
-                                            } else {
-                                              final myProfile = ref.read(currentUserProfileProvider).valueOrNull;
-                                              final myUsername = myProfile?.username ?? currentUser.email?.split('@')[0] ?? '';
-                                              await repo.followUser(
-                                                currentUid: currentUser.uid,
-                                                targetUid: profileId,
-                                                currentUsername: myUsername,
-                                              );
-                                            }
-                                          } finally {
-                                            if (mounted) setState(() => _isFollowLoading = false);
-                                          }
-                                        },
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: isFollowing ? (isDark ? Colors.grey[850] : Colors.grey[300]) : AppColors.primary,
-                                    foregroundColor: isFollowing ? (isDark ? Colors.white : Colors.black87) : Colors.white,
-                                    padding: const EdgeInsets.symmetric(vertical: 12),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                  ),
-                                  child: _isFollowLoading
-                                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                      : Text(
-                                          isFollowing ? 'Đang theo dõi' : 'Theo dõi',
-                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                                        ),
+                                child: FollowButton(
+                                  targetUid: profileId,
+                                  targetUsername: profile.username,
                                 ),
                               ),
                               const SizedBox(width: 8),
-
-                              // Message Button
                               Expanded(
                                 child: OutlinedButton(
                                   onPressed: () {
                                     if (currentUser == null) {
-                                      context.go('/auth');
+                                      requestAuthentication(context);
                                       return;
                                     }
-                                    context.push('/chat/$profileId?name=${Uri.encodeComponent(profile.username)}');
+                                    context.push(
+                                      '/chat/$profileId?name=${Uri.encodeComponent(profile.username)}',
+                                    );
                                   },
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: onSurface,
                                     side: BorderSide.none,
                                     backgroundColor: btnBgColor,
                                   ),
-                                  child: const Text('Nhắn tin', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                  child: const Text(
+                                    'Nhắn tin',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
@@ -504,28 +436,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
                   ),
                   const SizedBox(height: 16),
 
-                  if (isMe) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: () => context.push('/my-videos'),
-                          icon: const Icon(Icons.verified_user_outlined, size: 18),
-                          label: const Text(
-                            'Video của tôi & Trạng thái bản quyền',
-                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                  if (isMe)
+                    Card(
+                      margin: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Column(
+                        children: [
+                          ListTile(
+                            leading: const Icon(Icons.receipt_long),
+                            title: const Text(
+                              'Đơn mua của tôi / Theo dõi đơn hàng',
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => context.push('/orders'),
                           ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.primary,
-                            side: BorderSide(color: AppColors.primary.withValues(alpha: 0.45)),
-                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ListTile(
+                            leading: const Icon(Icons.location_on_outlined),
+                            title: const Text('Địa chỉ nhận hàng'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => context.push('/addresses'),
                           ),
-                        ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                  ],
+                  const SizedBox(height: 12),
 
                   // 6. Linked Store Card
                   Padding(
@@ -550,7 +483,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
                                 subtitle: 'Bạn có bản nháp chưa gửi',
                                 buttonText: 'Tiếp tục',
                                 color: AppColors.warning,
-                                onPressed: () => context.push('/store/register'),
+                                onPressed: () =>
+                                    context.push('/store/register'),
                               );
                             }
 
@@ -560,42 +494,52 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
                                 subtitle: store.storeName,
                                 buttonText: 'Xem hồ sơ',
                                 color: Colors.orange,
-                                onPressed: () => context.push('/store/register'),
+                                onPressed: () =>
+                                    context.push('/store/register'),
                               );
                             }
 
                             if (store.status == 'needs_changes') {
                               return _buildStoreCardTile(
                                 title: 'Cần bổ sung thông tin hồ sơ',
-                                subtitle: store.rejectionReason ?? 'Vui lòng kiểm tra lại thông tin',
+                                subtitle:
+                                    store.rejectionReason ??
+                                    'Vui lòng kiểm tra lại thông tin',
                                 buttonText: 'Cập nhật',
                                 color: Colors.redAccent,
-                                onPressed: () => context.push('/store/register'),
+                                onPressed: () =>
+                                    context.push('/store/register'),
                               );
                             }
 
                             if (store.isApproved) {
                               return _buildStoreCardTile(
                                 title: 'Gian hàng: ${store.storeName}',
-                                subtitle: store.storeType == 'individual' ? 'Cá nhân / Nhà vườn' : 'Đơn vị kinh doanh',
+                                subtitle: store.storeType == 'individual'
+                                    ? 'Cá nhân / Nhà vườn'
+                                    : 'Đơn vị kinh doanh',
                                 buttonText: 'Vào Gian Hàng',
                                 color: AppColors.primary,
                                 onPressed: () async {
-                                  final success = await ref.read(appModeProvider.notifier).switchToSellerMode();
-                                  if (success && mounted) {
+                                  final success = await ref
+                                      .read(appModeProvider.notifier)
+                                      .switchToSellerMode();
+                                  if (success && context.mounted) {
                                     context.go('/seller/overview');
                                   }
                                 },
                               );
                             }
                           } else if (store.isApproved) {
-                            // Other user's approved public store
                             return _buildStoreCardTile(
                               title: store.storeName,
-                              subtitle: store.storeType == 'individual' ? 'Cá nhân / Nhà vườn' : 'Đơn vị kinh doanh',
+                              subtitle: store.storeType == 'individual'
+                                  ? 'Cá nhân / Nhà vườn'
+                                  : 'Đơn vị kinh doanh',
                               buttonText: 'Xem Gian Hàng',
                               color: AppColors.primary,
-                              onPressed: () => context.push('/store/${store.storeId}'),
+                              onPressed: () =>
+                                  context.push('/store/${store.storeId}'),
                             );
                           }
                         }
@@ -608,154 +552,362 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
                   ),
                   const SizedBox(height: 16),
 
-                  // 7. Content Tabs (Video / Nhật ký / Kho kỹ thuật)
+                  // 7. Content Tabs (Videos | Đã thích | Nhật ký | Kho kỹ thuật)
                   Divider(color: divColor, height: 1),
-                  TabBar(
-                    controller: _tabController,
-                    labelColor: AppColors.primary,
-                    unselectedLabelColor: Colors.grey,
-                    indicatorColor: AppColors.primary,
-                    tabs: [
-                      const Tab(text: 'Videos'),
-                      const Tab(text: 'Nhật ký'),
-                      if (isMe) const Tab(text: 'Kho Kỹ Thuật'),
-                    ],
-                  ),
-
-                  SizedBox(
-                    height: 380,
-                    child: TabBarView(
-                      controller: _tabController,
+                  DefaultTabController(
+                    length: isMe ? 4 : 2,
+                    child: Column(
                       children: [
-                        // Tab 1: Video Grid (chủ sở hữu thấy đầy đủ trạng thái WP4; khách chỉ thấy video công khai)
-                        if (isMe && creatorVideosState != null)
-                          _buildCreatorVideoGrid(
-                            context,
-                            creatorVideosState: creatorVideosState,
-                            uploadState: uploadState,
-                            viewerUid: currentUser?.uid ?? '',
-                            viewerUsername: profile.username,
-                          )
-                        else
-                          videosState!.when(
-                            data: (videos) {
-                              if (videos.isEmpty) {
-                                return const Center(child: Text('Chưa có video nào.', style: TextStyle(color: Colors.grey)));
-                              }
-                              return GridView.builder(
-                                padding: const EdgeInsets.all(8),
-                                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 3,
-                                  childAspectRatio: 3 / 4,
-                                  crossAxisSpacing: 4,
-                                  mainAxisSpacing: 4,
-                                ),
-                                itemCount: videos.length,
-                                itemBuilder: (context, index) {
-                                  final video = videos[index];
-                                  return GestureDetector(
-                                    onTap: () => context.push('/video/${video.videoId}'),
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        CachedNetworkImage(
-                                          imageUrl: video.thumbnailUri,
-                                          fit: BoxFit.cover,
-                                          placeholder: (ctx, url) => Container(color: Colors.grey[900]),
-                                          errorWidget: (ctx, url, err) => Container(color: Colors.grey[900]),
-                                        ),
-                                        Positioned(
-                                          left: 6,
-                                          bottom: 6,
-                                          child: Row(
-                                            children: [
-                                              const Icon(Icons.play_arrow, color: Colors.white, size: 14),
-                                              Text('${video.watchCount}', style: const TextStyle(color: Colors.white, fontSize: 11)),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              );
-                            },
-                            loading: () => const ShimmerVideoGrid(),
-                            error: (err, stack) => Center(child: Text('Lỗi: $err')),
-                          ),
-
-                        // Tab 2: Farm Journals
-                        Consumer(
-                          builder: (context, ref, child) {
-                            final journalsAsync = isMe
-                                ? ref.watch(userJournalsStreamProvider(profileId))
-                                : ref.watch(publicJournalsStreamProvider);
-
-                            return journalsAsync.when(
-                              data: (journals) {
-                                final list = isMe
-                                    ? journals
-                                    : journals.where((j) => j.ownerId == profileId && j.privacy == 'public').toList();
-
-                                if (list.isEmpty) {
-                                  return const Center(child: Text('Chưa có nhật ký mùa vụ công khai nào.', style: TextStyle(color: Colors.grey)));
-                                }
-
-                                return ListView.builder(
-                                  padding: const EdgeInsets.all(8),
-                                  itemCount: list.length,
-                                  itemBuilder: (context, index) {
-                                    final j = list[index];
-                                    return Card(
-                                      child: ListTile(
-                                        title: Text(j.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                                        subtitle: Text('🌱 ${j.crop} • ${j.region}'),
-                                        trailing: const Icon(Icons.chevron_right),
-                                        onTap: () => context.push('/journal/${j.id}'),
-                                      ),
-                                    );
-                                  },
-                                );
-                              },
-                              loading: () => const Center(child: CircularProgressIndicator()),
-                              error: (e, s) => Center(child: Text('Lỗi: $e')),
-                            );
-                          },
+                        TabBar(
+                          isScrollable: true,
+                          tabAlignment: TabAlignment.start,
+                          labelColor: AppColors.primary,
+                          unselectedLabelColor: Colors.grey,
+                          indicatorColor: AppColors.primary,
+                          tabs: [
+                            const Tab(text: 'Videos'),
+                            if (isMe) const Tab(text: 'Đã thích'),
+                            const Tab(text: 'Nhật ký'),
+                            if (isMe) const Tab(text: 'Kho Kỹ Thuật'),
+                          ],
                         ),
-
-                        // Tab 3: Saved Techniques (Private area ONLY for own profile)
-                        if (isMe)
-                          Consumer(
-                            builder: (context, ref, child) {
-                              final savedAsync = ref.watch(savedTechniquesStreamProvider(profileId));
-
-                              return savedAsync.when(
+                        SizedBox(
+                          height: 380,
+                          child: TabBarView(
+                            children: [
+                              // Tab 1: Video Grid
+                              videosState.when(
                                 data: (videos) {
                                   if (videos.isEmpty) {
-                                    return const Center(child: Text('Chưa có kỹ thuật nào được lưu trong kho.', style: TextStyle(color: Colors.grey)));
+                                    return const Center(
+                                      child: Text(
+                                        'Chưa có video nào.',
+                                        style: TextStyle(color: Colors.grey),
+                                      ),
+                                    );
                                   }
-
-                                  return ListView.builder(
+                                  return GridView.builder(
                                     padding: const EdgeInsets.all(8),
+                                    gridDelegate:
+                                        const SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: 3,
+                                          childAspectRatio: 3 / 4,
+                                          crossAxisSpacing: 4,
+                                          mainAxisSpacing: 4,
+                                        ),
                                     itemCount: videos.length,
                                     itemBuilder: (context, index) {
-                                      final v = videos[index];
-                                      return Card(
-                                        child: ListTile(
-                                          leading: const Icon(Icons.bookmark, color: AppColors.primary),
-                                          title: Text(v.description.isNotEmpty ? v.description : 'Kỹ thuật canh tác', maxLines: 1, overflow: TextOverflow.ellipsis),
-                                          subtitle: Text('🌱 ${v.crop ?? "Nông nghiệp"} • @${v.username}'),
-                                          onTap: () => context.push('/video/${v.videoId}'),
+                                      final video = videos[index];
+                                      return GestureDetector(
+                                        onTap: () => context.push(
+                                          '/video/${video.videoId}',
+                                        ),
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            SafeImage(
+                                              imageUrl: video.thumbnailUri,
+                                              fit: BoxFit.cover,
+                                              placeholderIcon:
+                                                  Icons.play_circle_outline,
+                                            ),
+                                            Positioned(
+                                              left: 6,
+                                              bottom: 6,
+                                              child: Row(
+                                                children: [
+                                                  const Icon(
+                                                    Icons.play_arrow,
+                                                    color: Colors.white,
+                                                    size: 14,
+                                                  ),
+                                                  Text(
+                                                    '${video.watchCount}',
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 11,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       );
                                     },
                                   );
                                 },
-                                loading: () => const Center(child: CircularProgressIndicator()),
-                                error: (e, s) => Center(child: Text('Lỗi: $e')),
-                              );
-                            },
+                                loading: () => const ShimmerVideoGrid(),
+                                error: (err, stack) =>
+                                    Center(child: Text('Lỗi: $err')),
+                              ),
+
+                              // Tab 2: Liked Videos (Private to account owner ONLY)
+                              if (isMe)
+                                Consumer(
+                                  builder: (context, ref, child) {
+                                    final likedAsync = ref.watch(
+                                      userLikedVideosStreamProvider(profileId),
+                                    );
+
+                                    return likedAsync.when(
+                                      data: (likedVideos) {
+                                        if (likedVideos.isEmpty) {
+                                          return const Center(
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.favorite_border,
+                                                  size: 48,
+                                                  color: Colors.grey,
+                                                ),
+                                                SizedBox(height: 8),
+                                                Text(
+                                                  'Chưa thích video nào.',
+                                                  style: TextStyle(
+                                                    color: Colors.grey,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        }
+
+                                        return GridView.builder(
+                                          padding: const EdgeInsets.all(8),
+                                          gridDelegate:
+                                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                                crossAxisCount: 3,
+                                                childAspectRatio: 3 / 4,
+                                                crossAxisSpacing: 4,
+                                                mainAxisSpacing: 4,
+                                              ),
+                                          itemCount: likedVideos.length,
+                                          itemBuilder: (context, index) {
+                                            final video = likedVideos[index];
+                                            final thumbUrl = video
+                                                    .thumbnailUri
+                                                    .isNotEmpty
+                                                ? video.thumbnailUri
+                                                : (video.videoUri.contains(
+                                                            'cloudinary.com',
+                                                          )
+                                                      ? video.videoUri.replaceAll(
+                                                          '.mp4',
+                                                          '.jpg',
+                                                        )
+                                                      : null);
+                                            return GestureDetector(
+                                              onTap: () => context.push(
+                                                '/video/${video.videoId}',
+                                              ),
+                                              child: Stack(
+                                                fit: StackFit.expand,
+                                                children: [
+                                                  SafeImage(
+                                                    imageUrl: thumbUrl,
+                                                    fit: BoxFit.cover,
+                                                    placeholderIcon:
+                                                        Icons
+                                                            .play_circle_outline,
+                                                  ),
+                                                  Positioned(
+                                                    left: 4,
+                                                    bottom: 4,
+                                                    child: Container(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                        horizontal: 4,
+                                                        vertical: 2,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.black54,
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              4,
+                                                            ),
+                                                      ),
+                                                      child: Row(
+                                                        children: [
+                                                          const Icon(
+                                                            Icons.favorite,
+                                                            color: AppColors.primary,
+                                                            size: 12,
+                                                          ),
+                                                          const SizedBox(width: 2),
+                                                          Text(
+                                                            '${video.totalLikes}',
+                                                            style: const TextStyle(
+                                                              color: Colors.white,
+                                                              fontSize: 10,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        );
+                                      },
+                                      loading: () => const ShimmerVideoGrid(),
+                                      error: (e, s) => Center(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              'Không tải được video đã thích: $e',
+                                            ),
+                                            const SizedBox(height: 8),
+                                            TextButton(
+                                              onPressed: () => ref.invalidate(
+                                                userLikedVideosStreamProvider(
+                                                  profileId,
+                                                ),
+                                              ),
+                                              child: const Text('Thử lại'),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+
+                              // Tab 3: Farm Journals
+                              Consumer(
+                                builder: (context, ref, child) {
+                                  final journalsAsync = isMe
+                                      ? ref.watch(
+                                          userJournalsStreamProvider(profileId),
+                                        )
+                                      : ref.watch(publicJournalsStreamProvider);
+
+                                  return journalsAsync.when(
+                                    data: (journals) {
+                                      final list = isMe
+                                          ? journals
+                                          : journals
+                                                .where(
+                                                  (j) =>
+                                                      j.ownerId == profileId &&
+                                                      j.privacy == 'public',
+                                                )
+                                                .toList();
+
+                                      if (list.isEmpty) {
+                                        return const Center(
+                                          child: Text(
+                                            'Chưa có nhật ký mùa vụ công khai nào.',
+                                            style: TextStyle(
+                                              color: Colors.grey,
+                                            ),
+                                          ),
+                                        );
+                                      }
+
+                                      return ListView.builder(
+                                        padding: const EdgeInsets.all(8),
+                                        itemCount: list.length,
+                                        itemBuilder: (context, index) {
+                                          final j = list[index];
+                                          return Card(
+                                            child: ListTile(
+                                              title: Text(
+                                                j.name,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 14,
+                                                ),
+                                              ),
+                                              subtitle: Text(
+                                                '🌱 ${j.crop} • ${j.region}',
+                                              ),
+                                              trailing: const Icon(
+                                                Icons.chevron_right,
+                                              ),
+                                              onTap: () => context.push(
+                                                '/journal/${j.id}',
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      );
+                                    },
+                                    loading: () => const Center(
+                                      child: CircularProgressIndicator(),
+                                    ),
+                                    error: (e, s) =>
+                                        Center(child: Text('Lỗi: $e')),
+                                  );
+                                },
+                              ),
+
+                              // Tab 4: Saved Techniques (Private area ONLY for own profile)
+                              if (isMe)
+                                Consumer(
+                                  builder: (context, ref, child) {
+                                    final savedAsync = ref.watch(
+                                      savedTechniquesStreamProvider(profileId),
+                                    );
+
+                                    return savedAsync.when(
+                                      data: (videos) {
+                                        if (videos.isEmpty) {
+                                          return const Center(
+                                            child: Text(
+                                              'Chưa có kỹ thuật nào được lưu trong kho.',
+                                              style: TextStyle(
+                                                color: Colors.grey,
+                                              ),
+                                            ),
+                                          );
+                                        }
+
+                                        return ListView.builder(
+                                          padding: const EdgeInsets.all(8),
+                                          itemCount: videos.length,
+                                          itemBuilder: (context, index) {
+                                            final v = videos[index];
+                                            return Card(
+                                              child: ListTile(
+                                                leading: const Icon(
+                                                  Icons.bookmark,
+                                                  color: AppColors.primary,
+                                                ),
+                                                title: Text(
+                                                  v.description.isNotEmpty
+                                                      ? v.description
+                                                      : 'Kỹ thuật canh tác',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                                subtitle: Text(
+                                                  '🌱 ${v.crop ?? "Nông nghiệp"} • @${v.username}',
+                                                ),
+                                                onTap: () => context.push(
+                                                  '/video/${v.videoId}',
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        );
+                                      },
+                                      loading: () => const Center(
+                                        child: CircularProgressIndicator(),
+                                      ),
+                                      error: (e, s) =>
+                                          Center(child: Text('Lỗi: $e')),
+                                    );
+                                  },
+                                ),
+                            ],
                           ),
+                        ),
                       ],
                     ),
                   ),
@@ -765,179 +917,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => Center(child: Text('Lỗi: $err')),
+        error: (err, stack) => Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(sessionErrorMessage(err)),
+              TextButton(
+                onPressed: () =>
+                    ref.invalidate(userProfileStreamProvider(profileId)),
+                child: const Text('Thử lại'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
-  }
-
-  Widget _buildCreatorVideoGrid(
-    BuildContext context, {
-    required AsyncValue<List<CoordinatorVideoStatus>> creatorVideosState,
-    required UploadState? uploadState,
-    required String viewerUid,
-    required String viewerUsername,
-  }) {
-    final hasActiveUpload = uploadState != null &&
-        (uploadState.simpleStage == SimpleUploadStage.uploading ||
-            uploadState.simpleStage == SimpleUploadStage.preparing);
-
-    return creatorVideosState.when(
-      data: (videos) {
-        if (videos.isEmpty && !hasActiveUpload) {
-          return const Center(
-            child: Text(
-              'Chưa có video nào.',
-              style: TextStyle(color: Colors.grey),
-            ),
-          );
-        }
-
-        final totalCount = videos.length + (hasActiveUpload ? 1 : 0);
-        return GridView.builder(
-          padding: const EdgeInsets.all(8),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            childAspectRatio: 3 / 4,
-            crossAxisSpacing: 4,
-            mainAxisSpacing: 4,
-          ),
-          itemCount: totalCount,
-          itemBuilder: (context, index) {
-            if (hasActiveUpload && index == 0) {
-              return Container(
-                color: const Color(0xFF1E2028),
-                padding: const EdgeInsets.all(8),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Đang tải',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (uploadState.simpleStage == SimpleUploadStage.uploading)
-                      Text(
-                        '${uploadState.realUploadPercent}%',
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 10.5,
-                        ),
-                      ),
-                  ],
-                ),
-              );
-            }
-
-            final video = videos[hasActiveUpload ? index - 1 : index];
-            final thumb = (video.thumbnailUrl ?? '').isNotEmpty
-                ? video.thumbnailUrl!
-                : CloudinaryMediaUrlBuilder.buildThumbnailUrl(
-                    video.ownerVideoUri ?? '',
-                  );
-            final badgeColor = _creatorBadgeColor(video);
-            final isPublicApproved =
-                video.moderationStatus == 'approved' && video.isPublic;
-
-            return GestureDetector(
-              onTap: () {
-                if (isPublicApproved) {
-                  context.push('/video/${video.videoId}');
-                } else {
-                  showVideoCopyrightDetailSheet(
-                    context,
-                    video: video,
-                    viewerUid: viewerUid,
-                    viewerUsername: viewerUsername,
-                  );
-                }
-              },
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (thumb.isNotEmpty)
-                    CachedNetworkImage(
-                      imageUrl: thumb,
-                      fit: BoxFit.cover,
-                      placeholder: (ctx, url) =>
-                          Container(color: Colors.grey[900]),
-                      errorWidget: (ctx, url, err) =>
-                          Container(color: Colors.grey[900]),
-                    )
-                  else
-                    Container(
-                      color: Colors.grey[900],
-                      child: const Icon(
-                        Icons.videocam_outlined,
-                        color: Colors.white38,
-                      ),
-                    ),
-                  Positioned(
-                    top: 5,
-                    left: 5,
-                    right: 5,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.72),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: badgeColor.withValues(alpha: 0.7),
-                          width: 0.8,
-                        ),
-                      ),
-                      child: Text(
-                        video.creatorStatusLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: badgeColor,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-      loading: () => const ShimmerVideoGrid(),
-      error: (err, stack) => Center(child: Text('Lỗi: $err')),
-    );
-  }
-
-  Color _creatorBadgeColor(CoordinatorVideoStatus v) {
-    if (v.moderationStatus == 'approved' && v.isPublic) {
-      return Colors.greenAccent;
-    }
-    if (v.isAppealPending) {
-      return Colors.amberAccent;
-    }
-    if (v.isRestrictedOrRejected || v.isWorkerError) {
-      return Colors.redAccent;
-    }
-    if (v.isWaitingHumanReview) {
-      return Colors.lightBlueAccent;
-    }
-    return Colors.white70;
   }
 
   Widget _buildStoreCardTile({
@@ -947,35 +941,75 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
     required Color color,
     required VoidCallback onPressed,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withAlpha(20),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withAlpha(60)),
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Icon(Icons.storefront, color: color, size: 28),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: color,
+                minimumSize: const Size(96, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: onPressed,
+              child: Text(
+                buttonText,
+                style: const TextStyle(fontSize: 12, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
       ),
-      child: Row(
+    );
+  }
+  Widget _buildMetricItem({
+    required String label,
+    required String value,
+    required VoidCallback? onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Column(
         children: [
-          Icon(Icons.storefront, color: color, size: 28),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.grey), maxLines: 2, overflow: TextOverflow.ellipsis),
-              ],
-            ),
+          Text(
+            value,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
           ),
-          const SizedBox(width: 6),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: color,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              minimumSize: Size.zero,
-            ),
-            onPressed: onPressed,
-            child: Text(buttonText, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.grey, fontSize: 11),
           ),
         ],
       ),
@@ -983,23 +1017,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with SingleTicker
   }
 
   Widget _buildDivider() {
-    return Container(width: 1, height: 16, color: Colors.grey.shade400);
-  }
-
-  Widget _buildMetricItem({
-    required String label,
-    required String value,
-    required VoidCallback? onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        children: [
-          Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 2),
-          Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
-        ],
-      ),
-    );
+    return Container(height: 24, width: 1, color: Colors.grey[300]);
   }
 }

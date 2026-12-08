@@ -1,0 +1,87 @@
+[
+  {
+    "case": "lamdong",
+    "scope": "read-only tab smoke; visual review required",
+    "status": "BLOCKED",
+    "image_removed": "android-final-lamdong.png",
+    "review": "Foreign application captured during concurrent device use; image deleted; no ViFarm acceptance"
+  },
+  {
+    "case": "follow",
+    "image": "android-final-follow.png",
+    "scope": "read-only tab smoke; visual review required",
+    "status": "BLOCKED",
+    "review": "Screenshot did not prove requested tab/route; concurrent use; do not count as PASS"
+  },
+  {
+    "case": "foryou-return",
+    "image": "android-final-foryou-return.png",
+    "scope": "read-only tab smoke; visual review required",
+    "status": "BLOCKED",
+    "review": "Screenshot did not prove requested tab/route; concurrent use; do not count as PASS"
+  },
+  {
+    "route": "/search",
+    "launch": "Starting: Intent { act=android.intent.action.VIEW dat=vifarm://open/... pkg=com.example.toptop_flutter }\r\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\r\nStatus: ok\r\nLaunchState: UNKNOWN (0)\r\nActivity: com.example.toptop_flutter/.MainActivity\r\nTotalTime: 0\r\nWaitTime: 27\r\nComplete\r\n",
+    "image": "android-final-search.png",
+    "scope": "read-only route smoke; visual review required",
+    "status": "BLOCKED",
+    "review": "Screenshot did not prove requested tab/route; concurrent use; do not count as PASS"
+  },
+  {
+    "route": "/profile",
+    "launch": "Starting: Intent { act=android.intent.action.VIEW dat=vifarm://open/... pkg=com.example.toptop_flutter }\r\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\r\nStatus: ok\r\nLaunchState: UNKNOWN (0)\r\nActivity: com.example.toptop_flutter/.MainActivity\r\nTotalTime: 0\r\nWaitTime: 17\r\nComplete\r\n",
+    "image": "android-final-profile.png",
+    "scope": "read-only route smoke; visual review required",
+    "status": "PARTIAL",
+    "review": "Profile rendered; account data actions NOT RUN"
+  },
+  {
+    "route": "/inbox",
+    "launch": "Starting: Intent { act=android.intent.action.VIEW dat=vifarm://open/... pkg=com.example.toptop_flutter }\r\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\r\nStatus: ok\r\nLaunchState: UNKNOWN (0)\r\nActivity: com.example.toptop_flutter/.MainActivity\r\nTotalTime: 0\r\nWaitTime: 6\r\nComplete\r\n",
+    "image": "android-final-inbox.png",
+    "scope": "read-only route smoke; visual review required",
+    "status": "PARTIAL",
+    "review": "Conversation list rendered; no send/receive acceptance"
+  },
+  {
+    "route": "/notifications",
+    "launch": "Starting: Intent { act=android.intent.action.VIEW dat=vifarm://open/... pkg=com.example.toptop_flutter }\r\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\r\nStatus: ok\r\nLaunchState: UNKNOWN (0)\r\nActivity: com.example.toptop_flutter/.MainActivity\r\nTotalTime: 0\r\nWaitTime: 25\r\nComplete\r\n",
+    "image": "android-final-notifications.png",
+    "scope": "read-only route smoke; visual review required",
+    "status": "PARTIAL",
+    "review": "Existing in-app notifications rendered; push NOT RUN"
+  },
+  {
+    "route": "/marketplace",
+    "launch": "Starting: Intent { act=android.intent.action.VIEW dat=vifarm://open/... pkg=com.example.toptop_flutter }\r\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\r\nStatus: ok\r\nLaunchState: UNKNOWN (0)\r\nActivity: com.example.toptop_flutter/.MainActivity\r\nTotalTime: 0\r\nWaitTime: 19\r\nComplete\r\n",
+    "image": "android-final-marketplace.png",
+    "scope": "read-only route smoke; visual review required",
+    "status": "PARTIAL",
+    "review": "Product cards rendered; actions NOT RUN"
+  },
+  {
+    "route": "/cart",
+    "launch": "Starting: Intent { act=android.intent.action.VIEW dat=vifarm://open/... pkg=com.example.toptop_flutter }\r\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\r\nStatus: ok\r\nLaunchState: UNKNOWN (0)\r\nActivity: com.example.toptop_flutter/.MainActivity\r\nTotalTime: 0\r\nWaitTime: 9\r\nComplete\r\n",
+    "image": "android-final-cart.png",
+    "scope": "read-only route smoke; visual review required",
+    "status": "PARTIAL",
+    "review": "Empty cart rendered; populated/multi-store checkout NOT RUN"
+  },
+  {
+    "route": "/orders",
+    "launch": "Starting: Intent { act=android.intent.action.VIEW dat=vifarm://open/... pkg=com.example.toptop_flutter }\r\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\r\nStatus: ok\r\nLaunchState: UNKNOWN (0)\r\nActivity: com.example.toptop_flutter/.MainActivity\r\nTotalTime: 0\r\nWaitTime: 18\r\nComplete\r\n",
+    "image": "android-final-orders.png",
+    "scope": "read-only route smoke; visual review required",
+    "status": "PARTIAL",
+    "review": "Empty orders rendered; no order write"
+  },
+  {
+    "route": "/quote-requests",
+    "launch": "Starting: Intent { act=android.intent.action.VIEW dat=vifarm://open/... pkg=com.example.toptop_flutter }\r\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\r\nStatus: ok\r\nLaunchState: UNKNOWN (0)\r\nActivity: com.example.toptop_flutter/.MainActivity\r\nTotalTime: 0\r\nWaitTime: 21\r\nComplete\r\n",
+    "image": "android-final-quote-requests.png",
+    "scope": "read-only route smoke; visual review required",
+    "status": "PARTIAL",
+    "review": "Empty quote list rendered; quote workflow BLOCKED"
+  }
+]

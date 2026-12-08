@@ -4,8 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/services/cloudinary_media_service.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../video_upload/providers/upload_provider.dart';
 import '../widgets/member_management_sheet.dart';
 
 class GroupManagementScreen extends ConsumerWidget {
@@ -171,8 +171,8 @@ class GroupManagementScreen extends ConsumerWidget {
     );
     if (picked != null) {
       try {
-        final uploadRepo = ref.read(uploadRepositoryProvider);
-        final url = await uploadRepo.uploadImageToCloudinary(file: picked);
+        final service = ref.read(cloudinaryMediaServiceProvider);
+        final url = await service.uploadImage(file: picked, folder: 'vifarm/groups');
 
         await FirebaseFirestore.instance
             .collection('chats')

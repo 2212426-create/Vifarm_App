@@ -224,6 +224,7 @@ class InboxScreen extends ConsumerWidget {
                       timestamp: timestamp,
                       formatTime: _formatTime(timestamp),
                       isPinned: isPinned,
+                      isRead: conv['isRead'] != false,
                     );
                   },
                 );
@@ -259,6 +260,7 @@ class _ConversationTile extends ConsumerWidget {
   final int timestamp;
   final String formatTime;
   final bool isPinned;
+  final bool isRead;
 
   const _ConversationTile({
     required this.otherUserId,
@@ -266,6 +268,7 @@ class _ConversationTile extends ConsumerWidget {
     required this.timestamp,
     required this.formatTime,
     this.isPinned = false,
+    this.isRead = true,
   });
 
   @override
@@ -330,6 +333,7 @@ class _ConversationTile extends ConsumerWidget {
       lastMessage: lastMessage,
       lastMessageAt: DateTime.fromMillisecondsSinceEpoch(timestamp),
       isPinned: isPinned,
+      isRead: isRead,
     );
 
     return ChatListTile(chat: chatPreview);

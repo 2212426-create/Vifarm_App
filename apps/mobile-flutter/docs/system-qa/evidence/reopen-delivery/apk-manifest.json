@@ -1,0 +1,30 @@
+{
+  "head": "1b6c583efc876bca4da4321e6089a10ff900ff4c",
+  "variant": "debug",
+  "applicationId": "com.example.toptop_flutter",
+  "version": "1.0.0+1",
+  "apk_path": "build/app/outputs/flutter-apk/app-debug.apk",
+  "apk_sha256": "78e1b3feae487f52897b6f19af41e3fcf1809746320b5f447dde3c9940e9b737",
+  "apk_bytes": 199713145,
+  "build_time_local": "2026-12-05T14:27:45.827362",
+  "device": "Xiaomi 24069RA21C / peridot Android 16 API36",
+  "cloudinary_sha256": "c6cf8524c5b012f4ab3001ce5541911740b7cf12571e3844fa2020140630c87a",
+  "tests": {
+    "pass": 228,
+    "skip": 6
+  },
+  "analyze": {
+    "error": 0,
+    "warning": 0,
+    "info": 94
+  },
+  "emulator": {
+    "feed_contract_pass": 21,
+    "social_delivery_contract_pass": 22,
+    "published_rules": "BLOCKED"
+  },
+  "user_acceptance": "PENDING",
+  "installed_apk_sha256": "78e1b3feae487f52897b6f19af41e3fcf1809746320b5f447dde3c9940e9b737",
+  "installed_matches_build": true,
+  "installed_package_evidence": "    versionCode=1 minSdk=24 targetSdk=36\n    versionName=1.0.0\n    lastUpdateTime=2026-12-05 14:29:24"
+}

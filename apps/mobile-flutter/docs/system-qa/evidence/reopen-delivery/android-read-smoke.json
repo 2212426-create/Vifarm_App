@@ -1,0 +1,98 @@
+[
+  {
+    "case": "E01-following",
+    "image": "E01-following.png",
+    "foreground": "com.example.toptop_flutter",
+    "timestamp": 1796455774.0885196,
+    "status": "BLOCKED",
+    "result": "Actual permission error; not a populated list/feed proof"
+  },
+  {
+    "case": "E02-followers",
+    "image": "E02-followers.png",
+    "foreground": "com.example.toptop_flutter",
+    "timestamp": 1796455778.11071,
+    "status": "BLOCKED",
+    "result": "Actual permission error; not a populated list/feed proof"
+  },
+  {
+    "case": "E03-follow-feed",
+    "image": "E03-follow-feed.png",
+    "foreground": "com.example.toptop_flutter",
+    "timestamp": 1796455785.927312,
+    "status": "BLOCKED",
+    "result": "Actual permission error; not a populated list/feed proof"
+  },
+  {
+    "case": "E04-profile-entry",
+    "image": "E04-profile-entry.png",
+    "foreground": "com.example.toptop_flutter",
+    "timestamp": 1796455790.832978,
+    "status": "PARTIAL",
+    "result": "Actual screen/empty state/form rendered; no authorized production write acceptance"
+  },
+  {
+    "case": "E05-addresses",
+    "image": "E05-addresses.png",
+    "foreground": "com.example.toptop_flutter",
+    "timestamp": 1796455795.2217996,
+    "status": "PARTIAL",
+    "result": "Opened via real profile entry; addresses query permission-denied"
+  },
+  {
+    "case": "E06-address-form",
+    "image": "E06-address-form.png",
+    "foreground": "com.example.toptop_flutter",
+    "timestamp": 1796455799.2772164,
+    "status": "PARTIAL",
+    "result": "Actual screen/empty state/form rendered; no authorized production write acceptance"
+  },
+  {
+    "case": "E07-checkout",
+    "image": "E07-checkout.png",
+    "foreground": "com.example.toptop_flutter",
+    "timestamp": 1796455803.2803042,
+    "status": "PARTIAL",
+    "result": "Actual cart product rendered; addresses denied; seller shipping unconfigured; production submit safely blocked"
+  },
+  {
+    "case": "E10-buyer-orders",
+    "image": "E10-buyer-orders.png",
+    "foreground": "com.example.toptop_flutter",
+    "timestamp": 1796455807.348991,
+    "status": "PARTIAL",
+    "result": "Actual screen/empty state/form rendered; no authorized production write acceptance"
+  },
+  {
+    "case": "seller-overview",
+    "image": "seller-overview.png",
+    "foreground": "com.example.toptop_flutter",
+    "timestamp": 1796455811.4011774,
+    "status": "PARTIAL",
+    "result": "Actual screen/empty state/form rendered; no authorized production write acceptance"
+  },
+  {
+    "case": "E12-seller-shipping",
+    "image": "E12-seller-shipping.png",
+    "foreground": "com.example.toptop_flutter",
+    "timestamp": 1796455815.4958382,
+    "status": "PARTIAL",
+    "result": "Actual screen/empty state/form rendered; no authorized production write acceptance"
+  },
+  {
+    "case": "E13-seller-orders",
+    "image": "E13-seller-orders.png",
+    "foreground": "com.example.toptop_flutter",
+    "timestamp": 1796455819.4200535,
+    "status": "PARTIAL",
+    "result": "Actual screen/empty state/form rendered; no authorized production write acceptance"
+  },
+  {
+    "case": "home-regression",
+    "image": "home-regression.png",
+    "foreground": "com.example.toptop_flutter",
+    "timestamp": 1796455823.4467998,
+    "status": "BLOCKED",
+    "result": "Retained Follow tab; public-tab regression captured separately as reg-for-you/reg-lam-dong"
+  }
+]

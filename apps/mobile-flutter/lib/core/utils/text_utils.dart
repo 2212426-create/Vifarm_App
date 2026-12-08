@@ -2,6 +2,21 @@
 class TextUtils {
   TextUtils._();
 
+  /// Bounded index for Vietnamese accent-insensitive prefix search.
+  static List<String> searchPrefixes(Iterable<String> values) {
+    final result = <String>{};
+    for (final value in values) {
+      final normalized = removeDiacritics(value).replaceAll('#', '');
+      for (final text in [normalized, ...normalized.split(' ')]) {
+        for (var i = 1; i <= text.length && i <= 48; i++) {
+          result.add(text.substring(0, i));
+          if (result.length >= 512) return result.toList();
+        }
+      }
+    }
+    return result.toList();
+  }
+
   /// Chuẩn hóa từ khóa: xóa dấu tiếng Việt, chuyển chữ thường, xóa khoảng trắng thừa
   static String removeDiacritics(String str) {
     if (str.isEmpty) return '';

@@ -30,6 +30,8 @@ class _CommentBottomSheetState extends ConsumerState<CommentBottomSheet> {
 
   CommentModel? _replyingToComment;
   String? _replyingToUsername;
+  bool _isSending = false;
+  CommentModel? _pendingComment;
 
   @override
   void dispose() {
@@ -39,6 +41,7 @@ class _CommentBottomSheetState extends ConsumerState<CommentBottomSheet> {
   }
 
   void _startReply(CommentModel comment, String authorUsername) {
+    if (_isSending) return;
     setState(() {
       _replyingToComment = comment;
       _replyingToUsername = authorUsername;
@@ -53,12 +56,16 @@ class _CommentBottomSheetState extends ConsumerState<CommentBottomSheet> {
     });
   }
 
-  Future<void> _sendComment(String currentUserId, String currentUsername) async {
+  Future<void> _sendComment(
+    String currentUserId,
+    String currentUsername,
+  ) async {
+    if (_isSending) return;
     final content = _commentController.text.trim();
     if (content.isEmpty) return;
 
     final commentId = DateTime.now().millisecondsSinceEpoch.toString();
-    
+
     String parentId = '';
     String parentUsername = '';
 
@@ -71,7 +78,7 @@ class _CommentBottomSheetState extends ConsumerState<CommentBottomSheet> {
       parentUsername = _replyingToUsername ?? '';
     }
 
-    final newComment = CommentModel(
+    final candidate = CommentModel(
       commentId: commentId,
       videoId: widget.videoId,
       authorId: currentUserId,
@@ -80,24 +87,41 @@ class _CommentBottomSheetState extends ConsumerState<CommentBottomSheet> {
       parentUsername: parentUsername,
     );
 
-    _commentController.clear();
+    final previous = _pendingComment;
+    final newComment =
+        previous != null &&
+            previous.content == content &&
+            previous.parentId == parentId &&
+            previous.authorId == currentUserId
+        ? previous
+        : candidate;
+    _pendingComment = newComment;
     final repliedAuthorId = _replyingToComment?.authorId;
-    _cancelReply();
-    _focusNode.unfocus();
+    setState(() => _isSending = true);
 
     try {
-      await ref.read(commentRepositoryProvider).postComment(
+      await ref
+          .read(commentRepositoryProvider)
+          .postComment(
             comment: newComment,
             authorVideoId: widget.authorVideoId,
             currentUsername: currentUsername,
             repliedCommentAuthorId: repliedAuthorId,
           );
+      if (mounted) {
+        _commentController.clear();
+        _pendingComment = null;
+        _cancelReply();
+        _focusNode.unfocus();
+      }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không thể gửi bình luận: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Không thể gửi bình luận: $e')));
       }
+    } finally {
+      if (mounted) setState(() => _isSending = false);
     }
   }
 
@@ -114,7 +138,9 @@ class _CommentBottomSheetState extends ConsumerState<CommentBottomSheet> {
     final myUsername =
         userProfile?.username ?? currentUser.email?.split('@')[0] ?? '';
 
-    final formattedComments = ref.watch(formattedCommentsProvider(widget.videoId));
+    final formattedComments = ref.watch(
+      formattedCommentsProvider(widget.videoId),
+    );
     final commentsAsync = ref.watch(commentsStreamProvider(widget.videoId));
 
     final totalComments = commentsAsync.valueOrNull?.length ?? 0;
@@ -180,10 +206,7 @@ class _CommentBottomSheetState extends ConsumerState<CommentBottomSheet> {
                       child: Text(
                         'Chưa có bình luận nào.\nHãy là người đầu tiên bình luận!',
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.grey,
-                          fontSize: 14,
-                        ),
+                        style: TextStyle(color: Colors.grey, fontSize: 14),
                       ),
                     );
                   }
@@ -196,29 +219,38 @@ class _CommentBottomSheetState extends ConsumerState<CommentBottomSheet> {
                         comment: comment,
                         onReplyTap: () {
                           ref
-                              .read(userProfileStreamProvider(comment.authorId)
-                                  .future)
+                              .read(
+                                userProfileStreamProvider(
+                                  comment.authorId,
+                                ).future,
+                              )
                               .then((profile) {
-                            if (profile != null) {
-                              _startReply(comment, profile.username);
-                            }
-                          });
+                                if (profile != null) {
+                                  _startReply(comment, profile.username);
+                                }
+                              });
                         },
                         onExpandTap: () {
                           ref
-                              .read(expandedCommentsProvider(widget.videoId)
-                                  .notifier)
+                              .read(
+                                expandedCommentsProvider(
+                                  widget.videoId,
+                                ).notifier,
+                              )
                               .update((state) => {...state, comment.parentId});
                         },
                         onCollapseTap: () {
                           ref
-                              .read(expandedCommentsProvider(widget.videoId)
-                                  .notifier)
+                              .read(
+                                expandedCommentsProvider(
+                                  widget.videoId,
+                                ).notifier,
+                              )
                               .update((state) {
-                            final newState = {...state};
-                            newState.remove(comment.parentId);
-                            return newState;
-                          });
+                                final newState = {...state};
+                                newState.remove(comment.parentId);
+                                return newState;
+                              });
                         },
                       );
                     },
@@ -239,21 +271,21 @@ class _CommentBottomSheetState extends ConsumerState<CommentBottomSheet> {
             ),
 
             const Divider(color: Colors.white12, height: 1),
-            
+
             // Preview đang phản hồi
             if (_replyingToComment != null)
               Container(
                 color: Colors.black26,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
                       'Đang trả lời @$_replyingToUsername',
-                      style: TextStyle(
-                        color: Colors.grey[400],
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: Colors.grey[400], fontSize: 12),
                     ),
                     GestureDetector(
                       onTap: _cancelReply,
@@ -280,10 +312,17 @@ class _CommentBottomSheetState extends ConsumerState<CommentBottomSheet> {
                       radius: 18,
                       backgroundColor: Colors.grey[800],
                       backgroundImage: myAvatarUrl.isNotEmpty
-                          ? CachedNetworkImageProvider(myAvatarUrl, maxWidth: 80)
+                          ? CachedNetworkImageProvider(
+                              myAvatarUrl,
+                              maxWidth: 80,
+                            )
                           : null,
                       child: myAvatarUrl.isEmpty
-                          ? const Icon(Icons.person, color: Colors.white, size: 18)
+                          ? const Icon(
+                              Icons.person,
+                              color: Colors.white,
+                              size: 18,
+                            )
                           : null,
                     ),
                     const SizedBox(width: 12),
@@ -296,10 +335,14 @@ class _CommentBottomSheetState extends ConsumerState<CommentBottomSheet> {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: TextField(
+                          enabled: !_isSending,
                           controller: _commentController,
                           focusNode: _focusNode,
                           cursorColor: AppColors.primary,
-                          style: const TextStyle(color: Colors.white, fontSize: 14),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                          ),
                           decoration: InputDecoration(
                             hintText: _replyingToComment != null
                                 ? 'Trả lời @$_replyingToUsername...'
@@ -315,7 +358,8 @@ class _CommentBottomSheetState extends ConsumerState<CommentBottomSheet> {
                             border: InputBorder.none,
                             enabledBorder: InputBorder.none,
                             focusedBorder: InputBorder.none,
-                            filled: false, // Bắt buộc false để không bị ghi đè màu trắng từ Light ThemeData
+                            filled:
+                                false, // Bắt buộc false để không bị ghi đè màu trắng từ Light ThemeData
                           ),
                         ),
                       ),
@@ -329,10 +373,12 @@ class _CommentBottomSheetState extends ConsumerState<CommentBottomSheet> {
                         return IconButton(
                           icon: Icon(
                             Icons.send,
-                            color: isEmpty ? Colors.grey : AppTheme.primaryColor,
+                            color: isEmpty
+                                ? Colors.grey
+                                : AppTheme.primaryColor,
                             size: 24,
                           ),
-                          onPressed: isEmpty
+                          onPressed: isEmpty || _isSending
                               ? null
                               : () => _sendComment(currentUser.uid, myUsername),
                         );

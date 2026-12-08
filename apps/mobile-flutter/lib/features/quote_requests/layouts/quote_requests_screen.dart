@@ -1,6 +1,6 @@
+import 'package:toptop_flutter/core/router/auth_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -22,12 +22,16 @@ class QuoteRequestsScreen extends ConsumerWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.sell_outlined, size: 64, color: AppColors.primary),
+              const Icon(
+                Icons.sell_outlined,
+                size: 64,
+                color: AppColors.primary,
+              ),
               const SizedBox(height: 16),
               const Text('Vui lòng đăng nhập để xem các báo giá!'),
               const SizedBox(height: 16),
               ElevatedButton(
-                onPressed: () => context.go('/auth'),
+                onPressed: () => requestAuthentication(context),
                 child: const Text('Đăng nhập'),
               ),
             ],
@@ -39,9 +43,7 @@ class QuoteRequestsScreen extends ConsumerWidget {
     final quotesAsync = ref.watch(userQuotesStreamProvider(currentUser.uid));
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Yêu Cầu Báo Giá'),
-      ),
+      appBar: AppBar(title: const Text('Yêu Cầu Báo Giá')),
       body: quotesAsync.when(
         data: (quotes) {
           if (quotes.isEmpty) {

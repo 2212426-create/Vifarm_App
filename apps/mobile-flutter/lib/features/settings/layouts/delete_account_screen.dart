@@ -10,7 +10,8 @@ class DeleteAccountScreen extends ConsumerStatefulWidget {
   const DeleteAccountScreen({super.key});
 
   @override
-  ConsumerState<DeleteAccountScreen> createState() => _DeleteAccountScreenState();
+  ConsumerState<DeleteAccountScreen> createState() =>
+      _DeleteAccountScreenState();
 }
 
 class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
@@ -36,11 +37,22 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       if (success && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Tài khoản đã được xóa vĩnh viễn khỏi hệ thống ViFarm.'),
+            content: Text(
+              'Tài khoản đã được xóa vĩnh viễn khỏi hệ thống ViFarm.',
+            ),
             backgroundColor: Colors.green,
           ),
         );
         context.go('/auth');
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ref.read(authNotifierProvider).errorMessage ??
+                  'Chưa thể xóa tài khoản. Dữ liệu được giữ nguyên.',
+            ),
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -60,9 +72,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: const Text('Xóa tài khoản'),
-      ),
+      appBar: AppBar(title: const Text('Xóa tài khoản')),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20.0),
@@ -88,7 +98,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
               const SizedBox(height: 12),
 
               Text(
-                'Hành động này không thể hoàn tác. Khi xóa tài khoản, tất cả video, nhật ký mùa vụ, sản phẩm và lịch sử giao dịch sẽ bị xóa vĩnh viễn.',
+                'Việc xóa toàn bộ dữ liệu cần dịch vụ máy chủ đồng bộ hiện chưa khả dụng. Không có dữ liệu nào bị xóa khi dịch vụ chưa sẵn sàng.',
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.7),
                   fontSize: 14,
@@ -148,7 +158,10 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                           context: context,
                           builder: (context) => AlertDialog(
                             backgroundColor: const Color(0xFF1E1E1E),
-                            title: const Text('Xác nhận xóa vĩnh viễn', style: TextStyle(color: Colors.white)),
+                            title: const Text(
+                              'Xác nhận xóa vĩnh viễn',
+                              style: TextStyle(color: Colors.white),
+                            ),
                             content: const Text(
                               'Bạn có thực sự muốn xóa vĩnh viễn tài khoản ViFarm này? Tất cả dữ liệu sẽ biến mất.',
                               style: TextStyle(color: AppTheme.textSecondary),
@@ -156,7 +169,10 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.pop(context),
-                                child: const Text('Hủy', style: TextStyle(color: Colors.grey)),
+                                child: const Text(
+                                  'Hủy',
+                                  style: TextStyle(color: Colors.grey),
+                                ),
                               ),
                               ElevatedButton(
                                 style: ElevatedButton.styleFrom(
@@ -174,8 +190,21 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                       }
                     : null,
                 child: _isLoading
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Text('Xóa tài khoản vĩnh viễn', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text(
+                        'Xóa tài khoản vĩnh viễn',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
               ),
             ],
           ),

@@ -1,0 +1,2915 @@
+[
+  {
+    "file": "lib\\app.dart",
+    "classes": [
+      "ViFarmApp",
+      "_ViFarmAppState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\firebase_options.dart",
+    "classes": [
+      "DefaultFirebaseOptions"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\main.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\main_emulator.dart",
+    "classes": [
+      "_LocalUploadRepository",
+      "_LocalVideoRepository"
+    ],
+    "routes": [],
+    "collections": [
+      "videos"
+    ],
+    "nodes": [
+      "qa-images/${DateTime.now().microsecondsSinceEpoch}.$extension",
+      "qa-uploads/${DateTime.now().microsecondsSinceEpoch}.mp4"
+    ],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 86,
+        "text": "client: MockClient("
+      },
+      {
+        "line": 106,
+        "text": "await target.putFile("
+      },
+      {
+        "line": 122,
+        "text": "final task = target.putFile("
+      }
+    ]
+  },
+  {
+    "file": "lib\\shared\\widgets\\bottom_nav_shell.dart",
+    "classes": [
+      "BottomNavShell",
+      "_NavItem",
+      "_AddButton"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\shared\\widgets\\follow_button.dart",
+    "classes": [
+      "FollowButton",
+      "_FollowButtonState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\shared\\widgets\\safe_image.dart",
+    "classes": [
+      "SafeImage"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 7,
+        "text": "/// và fallback placeholder khi URL rỗng, không hợp lệ hoặc lỗi mạng."
+      },
+      {
+        "line": 14,
+        "text": "final IconData placeholderIcon;"
+      },
+      {
+        "line": 15,
+        "text": "final Color? placeholderBackgroundColor;"
+      },
+      {
+        "line": 26,
+        "text": "this.placeholderIcon = Icons.grass,"
+      },
+      {
+        "line": 27,
+        "text": "this.placeholderBackgroundColor,"
+      },
+      {
+        "line": 55,
+        "text": "placeholderBackgroundColor ??"
+      },
+      {
+        "line": 58,
+        "text": "final Widget placeholderWidget = Container("
+      },
+      {
+        "line": 64,
+        "text": "placeholderIcon,"
+      },
+      {
+        "line": 72,
+        "text": "return placeholderWidget;"
+      },
+      {
+        "line": 84,
+        "text": "placeholder: (context, url) => Container("
+      },
+      {
+        "line": 96,
+        "text": "errorWidget: (context, url, error) => placeholderWidget,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\shared\\widgets\\seller_bottom_nav_shell.dart",
+    "classes": [
+      "SellerBottomNavShell",
+      "_SellerNavItem"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\shared\\widgets\\share_button.dart",
+    "classes": [
+      "ShareButton",
+      "_ShareButtonState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\shared\\widgets\\shimmer_loading.dart",
+    "classes": [
+      "ShimmerLoading",
+      "ShimmerVideoGrid",
+      "ShimmerVideoFeed",
+      "ShimmerInboxList"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\shared\\widgets\\universal_share_bottom_sheet.dart",
+    "classes": [
+      "ShareContentModel",
+      "UniversalShareBottomSheet",
+      "_UniversalShareBottomSheetState",
+      "_RecipientTile"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_upload\\layouts\\camera_screen.dart",
+    "classes": [
+      "CameraScreen",
+      "_CameraScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_upload\\layouts\\video_description_screen.dart",
+    "classes": [
+      "VideoDescriptionScreen",
+      "_VideoDescriptionScreenState"
+    ],
+    "routes": [],
+    "collections": [
+      "videos",
+      "videos",
+      "video_summaries",
+      "profiles",
+      "public_videos"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 491,
+        "text": "placeholder: (context, url) =>"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\video_upload\\providers\\upload_provider.dart",
+    "classes": [
+      "UploadState",
+      "UploadNotifier"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 132,
+        "text": "// Gọi model mock để lấy metadata"
+      },
+      {
+        "line": 133,
+        "text": "final aiMetadata = await _geminiService.mockAnalyzeVideo();"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\video_upload\\repositories\\legacy_hashtag_fixer.dart",
+    "classes": [
+      "LegacyHashtagFixer"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_upload\\repositories\\upload_repository.dart",
+    "classes": [
+      "UploadRepository"
+    ],
+    "routes": [],
+    "collections": [
+      "video_summaries",
+      "public_videos",
+      "hashtags",
+      "copyright_moderation_queue",
+      "videos"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 35,
+        "text": "return _cloudinaryService.uploadImage(file: file, folder: 'vifarm/chat');"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\video_upload\\services\\gemini_service.dart",
+    "classes": [
+      "GeminiService"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 39,
+        "text": "/// MOCK AI (Dành cho Thành viên 1 / 3): Giả lập AI phân tích video"
+      },
+      {
+        "line": 41,
+        "text": "Future<Map<String, dynamic>> mockAnalyzeVideo() async {"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\video_feed\\layouts\\single_video_screen.dart",
+    "classes": [
+      "SingleVideoScreen",
+      "_SingleVideoScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\layouts\\video_feed_placeholder.dart",
+    "classes": [
+      "VideoFeedPlaceholder"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 5,
+        "text": "/// Placeholder màn hình Feed Video - sẽ triển khai đầy đủ ở Sprint 2"
+      },
+      {
+        "line": 6,
+        "text": "class VideoFeedPlaceholder extends StatelessWidget {"
+      },
+      {
+        "line": 7,
+        "text": "const VideoFeedPlaceholder({super.key});"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\video_feed\\layouts\\video_feed_screen.dart",
+    "classes": [
+      "VideoFeedScreen"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\models\\advertiser_model.dart",
+    "classes": [
+      "AdvertiserModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 22,
+        "text": "balance: (map['balance'] as num?)?.toDouble() ?? 0.0,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\video_feed\\models\\ad_booking_model.dart",
+    "classes": [
+      "AdBookingModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 35,
+        "text": "requestedBudget: (map['requestedBudget'] as num?)?.toDouble() ?? 0.0,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\video_feed\\models\\ad_model.dart",
+    "classes": [
+      "AdModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\models\\feed_item.dart",
+    "classes": [
+      "FeedItem",
+      "VideoItem",
+      "AdItem"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\models\\video_access.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\models\\video_model.dart",
+    "classes": [
+      "VideoModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 141,
+        "text": "latitude: (map['latitude'] as num?)?.toDouble(),"
+      },
+      {
+        "line": 142,
+        "text": "longitude: (map['longitude'] as num?)?.toDouble(),"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\video_feed\\models\\video_summary_model.dart",
+    "classes": [
+      "VideoSummaryModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\providers\\video_provider.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\repositories\\video_feed_query.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\repositories\\video_repository.dart",
+    "classes": [
+      "VideoRepository"
+    ],
+    "routes": [],
+    "collections": [
+      "following",
+      "likes",
+      "video_summaries",
+      "public_videos",
+      "tags",
+      "tags",
+      "watched_videos",
+      "watched_videos",
+      "likes",
+      "hashtags",
+      "video_summaries",
+      "public_videos",
+      "likes",
+      "comments",
+      "ads",
+      "campaign_analytics",
+      "campaign_analytics",
+      "ad_impressions",
+      "ad_views",
+      "ad_clicks"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\services\\recsys_service.dart",
+    "classes": [
+      "RecSysService"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [
+      "server_config/recsys_url"
+    ],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\services\\volume_sync_service.dart",
+    "classes": [
+      "VolumeSyncService"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\widgets\\ad_player_widget.dart",
+    "classes": [
+      "AdPlayerWidget",
+      "_AdPlayerWidgetState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\widgets\\feed_author_avatar.dart",
+    "classes": [
+      "FeedAuthorAvatar",
+      "_FeedAuthorAvatarState",
+      "FollowRingPainter"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 94,
+        "text": "placeholderIcon: Icons.person,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\video_feed\\widgets\\video_action_bar.dart",
+    "classes": [
+      "VideoActionBar"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\widgets\\video_overlay.dart",
+    "classes": [
+      "VideoOverlay",
+      "_VideoOverlayState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\widgets\\video_playback_overlay.dart",
+    "classes": [
+      "VideoPlaybackOverlay"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\video_feed\\widgets\\video_player_widget.dart",
+    "classes": [
+      "FloatingHeart",
+      "VideoPlayerWidget",
+      "_VideoPlayerWidgetState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\upload\\services\\video_copyright_service.dart",
+    "classes": [
+      "CopyrightEvaluation",
+      "VideoCopyrightService"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 74,
+        "text": "// pHash chuẩn là 64-bit; dùng độ dài thực tế để test/mock hash vẫn đúng."
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\store\\layouts\\admin_store_review_screen.dart",
+    "classes": [
+      "AdminStoreListScreen",
+      "_AdminStoreListScreenState",
+      "AdminStoreReviewDetailScreen",
+      "_AdminStoreReviewDetailScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\store\\layouts\\public_store_screen.dart",
+    "classes": [
+      "PublicStoreScreen"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\store\\layouts\\seller_orders_screen.dart",
+    "classes": [
+      "SellerOrdersScreen",
+      "_SellerOrdersScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\store\\layouts\\seller_overview_screen.dart",
+    "classes": [
+      "SellerOverviewScreen",
+      "_MetricTile"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\store\\layouts\\seller_products_screen.dart",
+    "classes": [
+      "SellerProductsScreen",
+      "_SellerProductsScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\store\\layouts\\seller_store_settings_screen.dart",
+    "classes": [
+      "SellerStoreSettingsScreen"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\store\\layouts\\store_registration_screen.dart",
+    "classes": [
+      "VerificationDocumentItem",
+      "StoreRegistrationScreen",
+      "_StoreRegistrationScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 215,
+        "text": "Future<void> _pickAndUploadImage(String type) async {"
+      },
+      {
+        "line": 814,
+        "text": "onPressed: _isUploadingMedia ? null : () => _pickAndUploadImage('avatar'),"
+      },
+      {
+        "line": 822,
+        "text": "onPressed: _isUploadingMedia ? null : () => _pickAndUploadImage('cover'),"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\store\\models\\store_model.dart",
+    "classes": [
+      "StoreAuditLog",
+      "StoreModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 168,
+        "text": "latitude: (map['latitude'] as num?)?.toDouble(),"
+      },
+      {
+        "line": 169,
+        "text": "longitude: (map['longitude'] as num?)?.toDouble(),"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\store\\providers\\app_mode_provider.dart",
+    "classes": [
+      "AppModeNotifier"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\store\\repositories\\store_repository.dart",
+    "classes": [
+      "StoreRepository"
+    ],
+    "routes": [],
+    "collections": [
+      "stores",
+      "stores",
+      "stores",
+      "stores",
+      "stores",
+      "stores",
+      "stores",
+      "stores",
+      "stores",
+      "stores"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 137,
+        "text": "final downloadUrl = await _cloudinaryService.uploadImage("
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\settings\\layouts\\account_settings_screen.dart",
+    "classes": [
+      "AccountSettingsScreen"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\settings\\layouts\\appearance_screen.dart",
+    "classes": [
+      "AppearanceScreen"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\settings\\layouts\\change_password_screen.dart",
+    "classes": [
+      "ChangePasswordScreen",
+      "_ChangePasswordScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\settings\\layouts\\delete_account_screen.dart",
+    "classes": [
+      "DeleteAccountScreen",
+      "_DeleteAccountScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\settings\\layouts\\settings_screen.dart",
+    "classes": [
+      "SettingsScreen"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\settings\\repositories\\theme_repository.dart",
+    "classes": [
+      "ThemeRepository",
+      "ThemeRepositoryImpl"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\search\\layouts\\search_screen.dart",
+    "classes": [
+      "SearchScreen",
+      "_SearchScreenState",
+      "_SearchUser"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 316,
+        "text": "placeholderIcon: Icons.person,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\search\\providers\\search_provider.dart",
+    "classes": [
+      "SearchHistoryNotifier"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\search\\repositories\\search_repository.dart",
+    "classes": [
+      "SearchRepository"
+    ],
+    "routes": [],
+    "collections": [
+      "videos",
+      "profiles",
+      "products",
+      "stores"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\search\\widgets\\trending_tags.dart",
+    "classes": [
+      "TrendingTags"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\saved_techniques\\layouts\\saved_techniques_screen.dart",
+    "classes": [
+      "SavedTechniquesScreen"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 82,
+        "text": "placeholderIcon:"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\saved_techniques\\repositories\\saved_techniques_repository.dart",
+    "classes": [
+      "SavedTechniquesRepository",
+      "SavedTechniqueEntry"
+    ],
+    "routes": [],
+    "collections": [
+      "users",
+      "saved_techniques",
+      "videos",
+      "users",
+      "saved_techniques",
+      "users",
+      "saved_techniques",
+      "users",
+      "saved_techniques"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\quote_requests\\layouts\\quote_requests_screen.dart",
+    "classes": [
+      "QuoteRequestsScreen"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\quote_requests\\models\\quote_model.dart",
+    "classes": [
+      "QuoteVersionModel",
+      "QuoteRequestModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 110,
+        "text": "quantity: dataNumber(map['quantity'])?.toDouble() ?? 1.0,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\quote_requests\\repositories\\quote_repository.dart",
+    "classes": [
+      "QuoteRepository"
+    ],
+    "routes": [],
+    "collections": [
+      "stores",
+      "quote_requests",
+      "quote_requests",
+      "products",
+      "quote_requests",
+      "quote_requests",
+      "products",
+      "quote_requests"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\quote_requests\\widgets\\quote_card_widget.dart",
+    "classes": [
+      "QuoteCardWidget",
+      "_QuoteCardWidgetState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\profile\\layouts\\edit_field_screen.dart",
+    "classes": [
+      "EditFieldScreen",
+      "_EditFieldScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\profile\\layouts\\edit_profile_screen.dart",
+    "classes": [
+      "EditProfileScreen",
+      "_EditProfileScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\profile\\layouts\\follow_list_screen.dart",
+    "classes": [
+      "FollowListScreen"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 87,
+        "text": "placeholderIcon: Icons.person,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\profile\\layouts\\profile_placeholder.dart",
+    "classes": [
+      "ProfilePlaceholder"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 8,
+        "text": "/// Placeholder màn hình hồ sơ cá nhân"
+      },
+      {
+        "line": 11,
+        "text": "class ProfilePlaceholder extends ConsumerWidget {"
+      },
+      {
+        "line": 12,
+        "text": "const ProfilePlaceholder({super.key});"
+      },
+      {
+        "line": 24,
+        "text": "// Avatar placeholder"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\profile\\layouts\\profile_screen.dart",
+    "classes": [
+      "ProfileScreen",
+      "_ProfileScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 574,
+        "text": "placeholder: (ctx, url) =>"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\profile\\providers\\profile_provider.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\profile\\repositories\\profile_repository.dart",
+    "classes": [
+      "ProfileRepository"
+    ],
+    "routes": [],
+    "collections": [
+      "following",
+      "following",
+      "followers",
+      "followers",
+      "following"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 64,
+        "text": "downloadUrl = await _cloudinaryService.uploadImage("
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\profile\\widgets\\avatar_preview_dialog.dart",
+    "classes": [
+      "AvatarPreviewDialog"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 31,
+        "text": "placeholder: (context, url) => const CircularProgressIndicator("
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\products\\layouts\\edit_product_screen.dart",
+    "classes": [
+      "EditProductScreen",
+      "_EditProductScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\products\\layouts\\marketplace_screen.dart",
+    "classes": [
+      "MarketplaceScreen",
+      "_MarketplaceScreenState",
+      "_ProductCard"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 576,
+        "text": "placeholderIcon: Icons.grass,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\products\\layouts\\product_detail_screen.dart",
+    "classes": [
+      "ProductDetailScreen",
+      "_ProductDetailScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 110,
+        "text": "placeholderIcon: Icons.grass,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\products\\models\\product_model.dart",
+    "classes": [
+      "ProductVariantModel",
+      "ProductModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 29,
+        "text": "weightKg: dataNumber(map['weightKg'])?.toDouble(),"
+      },
+      {
+        "line": 180,
+        "text": "(dataNumber(map['minOrderQuantity'])?.toDouble() ?? 1.0) > 0"
+      },
+      {
+        "line": 181,
+        "text": "? dataNumber(map['minOrderQuantity'])?.toDouble() ?? 1.0"
+      },
+      {
+        "line": 183,
+        "text": "quantityStep: (dataNumber(map['quantityStep'])?.toDouble() ?? 1.0) > 0"
+      },
+      {
+        "line": 184,
+        "text": "? dataNumber(map['quantityStep'])?.toDouble() ?? 1.0"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\products\\repositories\\product_repository.dart",
+    "classes": [
+      "ProductRepository"
+    ],
+    "routes": [],
+    "collections": [
+      "products",
+      "products",
+      "products",
+      "products",
+      "stores",
+      "products",
+      "products",
+      "products",
+      "products"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 141,
+        "text": "final downloadUrl = await _cloudinaryService.uploadImage("
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\products\\widgets\\product_bottom_sheet.dart",
+    "classes": [
+      "ProductBottomSheet",
+      "_ProductBottomSheetState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\orders\\layouts\\checkout_screen.dart",
+    "classes": [
+      "CheckoutScreen",
+      "_CheckoutScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\orders\\layouts\\orders_screen.dart",
+    "classes": [
+      "OrdersScreen",
+      "_OrdersScreenState",
+      "_OrderCard"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\orders\\layouts\\order_detail_screen.dart",
+    "classes": [
+      "OrderDetailScreen"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\orders\\models\\order_model.dart",
+    "classes": [
+      "OrderItemSnapshot",
+      "OrderModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 36,
+        "text": "quantity: dataNumber(map['quantity'])?.toDouble() ?? 1.0,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\orders\\models\\order_policy.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\orders\\repositories\\order_repository.dart",
+    "classes": [
+      "OrderRepository"
+    ],
+    "routes": [],
+    "collections": [
+      "orders",
+      "stores",
+      "orders",
+      "orders",
+      "orders",
+      "carts",
+      "checkouts",
+      "carts",
+      "products",
+      "products",
+      "orders",
+      "quote_requests",
+      "products",
+      "orders",
+      "products"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\near_me\\layouts\\near_me_screen.dart",
+    "classes": [
+      "NearMeScreen",
+      "_NearMeScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\near_me\\models\\weather_model.dart",
+    "classes": [
+      "WmoWeatherCode",
+      "CurrentWeather",
+      "HourlyForecast",
+      "DailyForecast",
+      "WeatherData"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 90,
+        "text": "final tempC = (currentMap['temperature_2m'] as num?)?.toDouble() ?? 0.0;"
+      },
+      {
+        "line": 92,
+        "text": "final windSpeedKmH = (currentMap['wind_speed_10m'] as num?)?.toDouble() ?? 0.0;"
+      },
+      {
+        "line": 312,
+        "text": "tempC: i < temps.length ? temps[i].toDouble() : 0.0,"
+      },
+      {
+        "line": 315,
+        "text": "rainMm: i < rains.length ? rains[i].toDouble() : 0.0,"
+      },
+      {
+        "line": 317,
+        "text": "windSpeedKmH: i < winds.length ? winds[i].toDouble() : 0.0,"
+      },
+      {
+        "line": 342,
+        "text": "tempMinC: i < minTemps.length ? minTemps[i].toDouble() : 0.0,"
+      },
+      {
+        "line": 343,
+        "text": "tempMaxC: i < maxTemps.length ? maxTemps[i].toDouble() : 0.0,"
+      },
+      {
+        "line": 345,
+        "text": "rainSumMm: i < sums.length ? sums[i].toDouble() : 0.0,"
+      },
+      {
+        "line": 346,
+        "text": "windSpeedMaxKmH: i < winds.length ? winds[i].toDouble() : 0.0,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\near_me\\providers\\location_provider.dart",
+    "classes": [
+      "PresetRegion",
+      "NearMeLocationState",
+      "NearMeLocationNotifier"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 36,
+        "text": "final bool isMocked;"
+      },
+      {
+        "line": 48,
+        "text": "this.isMocked = false,"
+      },
+      {
+        "line": 70,
+        "text": "isMocked: isMocked,"
+      },
+      {
+        "line": 169,
+        "text": "'${position.isMocked ? \"Vị trí giả lập\" : \"GPS\"} '"
+      },
+      {
+        "line": 195,
+        "text": "isMocked: position.isMocked,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\near_me\\providers\\weather_provider.dart",
+    "classes": [
+      "WeatherNotifier"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\near_me\\repositories\\weather_repository.dart",
+    "classes": [
+      "WeatherException",
+      "WeatherRepository"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\near_me\\services\\geocoding_service.dart",
+    "classes": [
+      "GeocodedAddress"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\near_me\\widgets\\weather_detail_bottom_sheet.dart",
+    "classes": [
+      "WeatherDetailBottomSheet",
+      "_WeatherDetailBottomSheetState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\near_me\\widgets\\weather_widget.dart",
+    "classes": [
+      "WeatherWidget",
+      "_WeatherWidgetState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\hashtags\\layouts\\hashtag_screen.dart",
+    "classes": [
+      "HashtagScreen",
+      "_HashtagScreenState"
+    ],
+    "routes": [],
+    "collections": [
+      "videos"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\farm_journal\\layouts\\create_journal_entry_screen.dart",
+    "classes": [
+      "CreateJournalEntryScreen",
+      "_CreateJournalEntryScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\farm_journal\\layouts\\create_journal_screen.dart",
+    "classes": [
+      "CreateJournalScreen",
+      "_CreateJournalScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\farm_journal\\layouts\\edit_journal_entry_screen.dart",
+    "classes": [
+      "EditJournalEntryScreen",
+      "_EditJournalEntryScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\farm_journal\\layouts\\edit_journal_screen.dart",
+    "classes": [
+      "EditJournalScreen",
+      "_EditJournalScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\farm_journal\\layouts\\journal_detail_screen.dart",
+    "classes": [
+      "JournalDetailScreen",
+      "_JournalDetailScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\farm_journal\\models\\journal_model.dart",
+    "classes": [
+      "JournalEntryClassification",
+      "JournalModel",
+      "JournalEntryModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\farm_journal\\repositories\\journal_repository.dart",
+    "classes": [
+      "JournalRepository"
+    ],
+    "routes": [],
+    "collections": [
+      "journals",
+      "journals",
+      "journals",
+      "journals",
+      "entries",
+      "journals",
+      "journals",
+      "journals",
+      "entries",
+      "videos",
+      "journals",
+      "entries",
+      "journals",
+      "entries",
+      "journals",
+      "entries"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\comments\\models\\comment_model.dart",
+    "classes": [
+      "CommentModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\comments\\providers\\comment_provider.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\comments\\repositories\\comment_repository.dart",
+    "classes": [
+      "CommentRepository"
+    ],
+    "routes": [],
+    "collections": [
+      "comment_likes",
+      "comment_likes"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\comments\\widgets\\comment_bottom_sheet.dart",
+    "classes": [
+      "CommentBottomSheet",
+      "_CommentBottomSheetState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\comments\\widgets\\comment_tile.dart",
+    "classes": [
+      "CommentTile"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 130,
+        "text": "placeholder: (context, url) => const Icon("
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\chat\\layouts\\chat_screen.dart",
+    "classes": [
+      "ChatScreen",
+      "_ChatScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\layouts\\group_chat_screen.dart",
+    "classes": [
+      "GroupChatScreen",
+      "_GroupChatScreenState"
+    ],
+    "routes": [],
+    "collections": [
+      "chats",
+      "messages",
+      "chats"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 193,
+        "text": "placeholderIcon: Icons.group,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\chat\\layouts\\group_management_screen.dart",
+    "classes": [
+      "GroupManagementScreen"
+    ],
+    "routes": [],
+    "collections": [
+      "chats",
+      "chats",
+      "chats",
+      "chats"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 67,
+        "text": "subtitle: Text('Chưa hỗ trợ trong phiên bản này.'),"
+      },
+      {
+        "line": 84,
+        "text": "'Chưa hỗ trợ; chủ nhóm không thể rời khi nhóm còn hoạt động.',"
+      },
+      {
+        "line": 175,
+        "text": "final url = await service.uploadImage(file: picked, folder: 'vifarm/groups');"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\chat\\layouts\\group_settings_screen.dart",
+    "classes": [
+      "GroupSettingsScreen",
+      "_GroupSettingsScreenState",
+      "_SliverAppBarDelegate"
+    ],
+    "routes": [],
+    "collections": [
+      "chats",
+      "chats",
+      "chats",
+      "messages",
+      "chats",
+      "messages"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 388,
+        "text": "placeholderIcon: Icons.person,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\chat\\layouts\\inbox_placeholder.dart",
+    "classes": [
+      "InboxPlaceholder"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 5,
+        "text": "/// Placeholder màn hình hộp thư - sẽ triển khai ở Sprint 6"
+      },
+      {
+        "line": 6,
+        "text": "class InboxPlaceholder extends StatelessWidget {"
+      },
+      {
+        "line": 7,
+        "text": "const InboxPlaceholder({super.key});"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\chat\\layouts\\inbox_screen.dart",
+    "classes": [
+      "InboxScreen",
+      "_ConversationTile"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\layouts\\notifications_screen.dart",
+    "classes": [
+      "NotificationsScreen"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\layouts\\shared_video_player_screen.dart",
+    "classes": [
+      "SharedVideoPlayerScreen",
+      "_SharedVideoPlayerScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\models\\chat_message_model.dart",
+    "classes": [
+      "ChatMessageModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\models\\chat_preview_model.dart",
+    "classes": [
+      "ChatPreview"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\models\\chat_read_state.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\models\\notification_model.dart",
+    "classes": [
+      "NotificationModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\providers\\chat_provider.dart",
+    "classes": [
+      "UserIdsList",
+      "AsyncStreamController",
+      "LastReadTimestampNotifier"
+    ],
+    "routes": [],
+    "collections": [
+      "chats"
+    ],
+    "nodes": [
+      ".info/connected",
+      "status",
+      ".info/connected"
+    ],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\repositories\\chat_repository.dart",
+    "classes": [
+      "ChatRepository"
+    ],
+    "routes": [],
+    "collections": [
+      "videos",
+      "chats",
+      "chats"
+    ],
+    "nodes": [
+      "ChatMembers/$roomId",
+      "Chats",
+      "Chats",
+      "ChatList",
+      "status",
+      ".info/connected",
+      "status",
+      "Notifications",
+      "typing/$roomId/$userId",
+      "typing/$roomId/$otherUserId/isTyping",
+      "Chats/$roomId",
+      "ChatList/$viewerId/$otherUserId",
+      "ChatList"
+    ],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\repositories\\group_chat_repository.dart",
+    "classes": [
+      "GroupChatRepository"
+    ],
+    "routes": [],
+    "collections": [
+      "chats",
+      "messages",
+      "chats"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\services\\open_seller_chat.dart",
+    "classes": [],
+    "routes": [
+      "/chat/$ownerUid"
+    ],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\widgets\\active_users_row.dart",
+    "classes": [
+      "ActiveUsersRow",
+      "_ActiveUserItem"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\widgets\\add_members_sheet.dart",
+    "classes": [
+      "AddMembersSheet",
+      "_AddMembersSheetState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\widgets\\chat_bubble.dart",
+    "classes": [
+      "ChatBubble"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 255,
+        "text": "placeholder: (context, url) => Container("
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\chat\\widgets\\chat_connection_banner.dart",
+    "classes": [
+      "ChatConnectionBanner"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\widgets\\chat_list_tile.dart",
+    "classes": [
+      "ChatListTile",
+      "_ChatListTileState"
+    ],
+    "routes": [],
+    "collections": [
+      "chats",
+      "chats",
+      "chats",
+      "chats",
+      "chats",
+      "profiles",
+      "chats"
+    ],
+    "nodes": [
+      "ChatList/$currentUid/$other/isRead",
+      "ChatList"
+    ],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\widgets\\chat_options_popup.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\widgets\\create_group_bottom_sheet.dart",
+    "classes": [
+      "CreateGroupBottomSheet",
+      "_CreateGroupBottomSheetState"
+    ],
+    "routes": [],
+    "collections": [
+      "chats"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 83,
+        "text": "avatarUrl = await ref.read(cloudinaryMediaServiceProvider).uploadImage("
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\chat\\widgets\\member_management_sheet.dart",
+    "classes": [
+      "MemberManagementSheet"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\widgets\\notification_tile.dart",
+    "classes": [
+      "NotificationTile"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\widgets\\typing_indicator.dart",
+    "classes": [
+      "TypingIndicator",
+      "_TypingIndicatorState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\widgets\\video_share_bottom_sheet.dart",
+    "classes": [
+      "VideoShareBottomSheet",
+      "_VideoShareBottomSheetState",
+      "_RecipientTile"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\chat\\widgets\\video_share_card.dart",
+    "classes": [
+      "VideoShareCard"
+    ],
+    "routes": [],
+    "collections": [
+      "videos"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 97,
+        "text": "placeholderIcon: Icons.video_library_outlined,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\cart\\layouts\\cart_screen.dart",
+    "classes": [
+      "CartScreen"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 10,
+        "text": "String cartQuantity(double value) => value == value.roundToDouble()"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\cart\\models\\cart_model.dart",
+    "classes": [
+      "CartItemModel",
+      "CartGroupModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 124,
+        "text": "quantity: dataNumber(map['quantity'])?.toDouble() ?? 0,"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\cart\\models\\cart_validation.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 19,
+        "text": "if (!product.isDecimalAllowed && quantity != quantity.roundToDouble()) {"
+      },
+      {
+        "line": 26,
+        "text": "if ((steps - steps.roundToDouble()).abs() > 0.000001) {"
+      },
+      {
+        "line": 70,
+        "text": "stock: (variant?.stock ?? product.stock).toDouble(),"
+      }
+    ]
+  },
+  {
+    "file": "lib\\features\\cart\\providers\\cart_provider.dart",
+    "classes": [
+      "CartStatus",
+      "CartNotifier"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\cart\\repositories\\cart_repository.dart",
+    "classes": [
+      "CartRepository",
+      "FirestoreCartRepository"
+    ],
+    "routes": [],
+    "collections": [
+      "carts",
+      "products",
+      "stores",
+      "products"
+    ],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\auth\\layouts\\auth_choice_screen.dart",
+    "classes": [
+      "AuthChoiceScreen",
+      "_GoogleLogo",
+      "_AuthChoiceButton"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\auth\\layouts\\login_screen.dart",
+    "classes": [
+      "LoginScreen",
+      "_LoginScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\auth\\layouts\\signup_screen.dart",
+    "classes": [
+      "SignupScreen",
+      "_SignupScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\auth\\layouts\\splash_screen.dart",
+    "classes": [
+      "SplashScreen",
+      "_SplashScreenState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\auth\\models\\profile_model.dart",
+    "classes": [
+      "ProfileModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\auth\\models\\user_model.dart",
+    "classes": [
+      "UserModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\auth\\providers\\auth_provider.dart",
+    "classes": [
+      "AuthState",
+      "AuthNotifier"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\auth\\repositories\\auth_repository.dart",
+    "classes": [
+      "AuthRepository"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\features\\auth\\widgets\\auth_text_field.dart",
+    "classes": [
+      "AuthTextField",
+      "_AuthTextFieldState"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\constants\\app_assets.dart",
+    "classes": [
+      "AppAssets"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\constants\\app_constants.dart",
+    "classes": [
+      "AppConstants"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\constants\\app_strings.dart",
+    "classes": [
+      "AppStrings"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\media\\media_thumbnail.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\media\\platform_media.dart",
+    "classes": [
+      "PlatformMedia"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\media\\platform_media_io.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\media\\platform_media_web.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\providers\\firebase_providers.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\providers\\theme_provider.dart",
+    "classes": [
+      "ThemeViewModel"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\router\\app_router.dart",
+    "classes": [
+      "RouterNotifier"
+    ],
+    "routes": [
+      "/",
+      "/auth",
+      "login",
+      "signup",
+      "/home",
+      "/near-me",
+      "/marketplace",
+      "/my-farm",
+      "/seller/overview",
+      "/seller/products",
+      "/seller/orders",
+      "/seller/messages",
+      "/seller/store",
+      "/hashtag/:tag",
+      "/store/register",
+      "/store/:storeId",
+      "/search",
+      "/inbox",
+      "/profile",
+      "/saved-techniques",
+      "/journal/create",
+      "/journal/:journalId",
+      "/journal/:journalId/edit",
+      "/journal/:journalId/entry/create",
+      "/journal/:journalId/entry/:entryId/edit",
+      "/admin/stores",
+      "/admin/store/:storeId/review",
+      "/marketplace/products/create",
+      "/marketplace/products/edit/:productId",
+      "/marketplace/products/:productId",
+      "/cart",
+      "/checkout",
+      "/orders",
+      "/orders/:orderId",
+      "/quote-requests",
+      "/camera",
+      "/video/description",
+      "/video/:videoId",
+      "/user/:userId",
+      "/user/:userId/followers",
+      "/user/:userId/following",
+      "/profile/edit",
+      "/profile/edit/:field",
+      "/chat/:receiverId",
+      "/groupchat/:groupId",
+      "/group-settings/:groupId",
+      "/group-management/:groupId",
+      "/notifications",
+      "/shared-videos/:roomId",
+      "/settings",
+      "account",
+      "password",
+      "delete-account",
+      "appearance"
+    ],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\services\\cloudinary_media_service.dart",
+    "classes": [
+      "MultipartRequestWithProgress",
+      "CloudinaryMediaService"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 58,
+        "text": "Future<String> uploadImage({"
+      }
+    ]
+  },
+  {
+    "file": "lib\\core\\theme\\app_colors.dart",
+    "classes": [
+      "AppColors"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\theme\\app_theme.dart",
+    "classes": [
+      "AppTheme"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\utils\\data_value.dart",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\utils\\text_utils.dart",
+    "classes": [
+      "cho",
+      "TextUtils"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\utils\\time_utils.dart",
+    "classes": [
+      "TimeUtils"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "lib\\core\\utils\\validators.dart",
+    "classes": [
+      "Validators"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\App.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\main.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\types.ts",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\vite-env.d.ts",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\components\\auth-provider.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\components\\theme-provider.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\components\\UserModal.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\lib\\firebase.ts",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\lib\\gemini.ts",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\lib\\utils.ts",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\pages\\Ads.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 361,
+        "text": "placeholder=\"Nhập Cloud Name...\""
+      },
+      {
+        "line": 371,
+        "text": "placeholder=\"Nhập Upload Preset...\""
+      },
+      {
+        "line": 574,
+        "text": "placeholder=\"Nhập tên chiến dịch...\""
+      },
+      {
+        "line": 585,
+        "text": "placeholder=\"Tên nhà quảng cáo...\""
+      },
+      {
+        "line": 596,
+        "text": "placeholder=\"Nội dung mô tả hoặc Hashtags chiến dịch...\""
+      },
+      {
+        "line": 644,
+        "text": "placeholder=\"Đường dẫn video (.mp4)...\""
+      },
+      {
+        "line": 689,
+        "text": "placeholder=\"Đường dẫn ảnh bìa...\""
+      },
+      {
+        "line": 703,
+        "text": "placeholder=\"https://shopee.vn/my-shop\""
+      }
+    ]
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\pages\\Dashboard.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\pages\\LoginPage.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\pages\\Moderation.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 413,
+        "text": "placeholder=\"Lý do từ chối...\""
+      },
+      {
+        "line": 459,
+        "text": "placeholder=\"Lý do gỡ bỏ...\""
+      }
+    ]
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\pages\\Products.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 99,
+        "text": "placeholder=\"Tìm theo tên sản phẩm, người bán...\""
+      }
+    ]
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\pages\\Reports.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 203,
+        "text": "placeholder=\"Tìm theo lý do, ID...\""
+      },
+      {
+        "line": 206,
+        "text": "className=\"w-full bg-surface border-b border-transparent focus:border-primary text-on-surface font-body text-base pl-10 pr-3 py-2 outline-none transition-all placeholder:text-on-surface-vari"
+      }
+    ]
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\pages\\Settings.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 297,
+        "text": "placeholder=\"Nhập email...\""
+      },
+      {
+        "line": 300,
+        "text": "className=\"bg-surface border-0 border-b border-outline-variant focus:border-primary focus:ring-0 px-2 py-3 font-label text-sm text-on-surface placeholder:text-on-surface-variant/50 w-full tr"
+      }
+    ]
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\pages\\StoreModeration.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 124,
+        "text": "placeholder=\"Tìm theo tên gian hàng, SĐT, người liên hệ...\""
+      }
+    ]
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\pages\\Users.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 257,
+        "text": "placeholder=\"Tìm theo Tên hoặc ID...\""
+      },
+      {
+        "line": 260,
+        "text": "className=\"w-full bg-surface border-b border-transparent focus:border-primary text-on-surface font-body text-base pl-10 pr-3 py-2 outline-none transition-all placeholder:text-on-surface-vari"
+      }
+    ]
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\components\\layout\\NotificationBell.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\components\\layout\\Sidebar.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\apps\\admin-web\\src\\components\\layout\\TopHeader.tsx",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\services\\recsys\\src\\api\\app.py",
+    "classes": [
+      "DummyEngine"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [
+      "/",
+      "/health",
+      "/api/v1/weather",
+      "/api/v1/recommend",
+      "/api/v1/interaction",
+      "/api/v1/compare",
+      "/api/v1/items/popular",
+      "/api/v1/sync"
+    ],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\services\\recsys\\src\\api\\auth.py",
+    "classes": [
+      "TokenRejected",
+      "VerifierUnavailable",
+      "FirebaseTokenVerifier",
+      "ApiAuth"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\services\\recsys\\src\\api\\firebase_bridge.py",
+    "classes": [
+      "Snapshot",
+      "InteractionLog"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\services\\recsys\\src\\api\\schemas.py",
+    "classes": [
+      "RecommendRequest",
+      "InteractionRequest",
+      "CompareRequest",
+      "RecommendResponse"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\services\\recsys\\src\\api\\service.py",
+    "classes": [
+      "RecEngine"
+    ],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\services\\recsys\\src\\api\\tunnel.py",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\services\\recsys\\src\\api\\__init__.py",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": []
+  },
+  {
+    "file": "..\\..\\services\\video-fingerprint\\video_fingerprint_worker.py",
+    "classes": [],
+    "routes": [],
+    "collections": [],
+    "nodes": [],
+    "endpoints": [],
+    "signals": [
+      {
+        "line": 97,
+        "text": "# Ở đây mock bằng SHA-256 của file size để minh họa"
+      },
+      {
+        "line": 99,
+        "text": "audio_mock_hash = hashlib.sha256(str(file_size).encode()).hexdigest()[:32]"
+      },
+      {
+        "line": 104,
+        "text": "\"audio_signature_hash\": audio_mock_hash"
+      }
+    ]
+  }
+]

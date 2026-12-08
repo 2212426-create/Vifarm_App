@@ -1,0 +1,7 @@
+{
+  "http": 200,
+  "body": "Không thể khởi động ViFarm Admin\n\nCấu hình Firebase chưa đầy đủ hoặc không hợp lệ. Kiểm tra các biến VITE_FIREBASE trong .env.local theo .env.example và khởi động lại máy chủ.\n\nChưa thực hiện đăng nhập hoặc thay đổi dữ liệu.",
+  "errors": [],
+  "config_guard": true,
+  "real_admin_login": "BLOCKED; no valid VITE_FIREBASE env or authorized role"
+}

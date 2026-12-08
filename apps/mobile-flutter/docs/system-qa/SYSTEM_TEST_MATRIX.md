@@ -1,0 +1,64 @@
+# System test matrix
+
+Code/unit, Emulator, Android/Web and production are separate layers. Conditions below explain unavailable execution. No production writes without authorized test accounts.
+
+| ID | Chức năng | Điều kiện | Môi trường / vai trò | Bước | Mong đợi | Thực tế | Trạng thái | Bằng chứng |
+|---|---|---|---|---|---|---|---|---|
+| SYS-01 | Startup/config/session | Existing signed-in Android; fresh Web | Local + Android/Web as noted; User/Guest | Launch/restart; capture project/database/RTDB | App boots with accurate config/state | Final APK installed; SYSQA config and actual public Home verified; concurrent device use limited rest; Admin config guard verified | PARTIAL | build/runtime manifests |
+| SYS-02 | Auth/account | Test roles unavailable | Local + Android/Web as noted; User/Admin | Email/Google/signout/token/banned/delete | No role escalation or partial deletion | Banned UI guards + safe deletion block tested; real register/login/delete BLOCKED | PARTIAL | targeted-tests.log; Admin typecheck |
+| SYS-03 | Three feeds | Published Rules missing | Local + Android/Web as noted; User/Guest | Open each tab; follow change; retry | Legal public feed and reactive following | Final public Home 8 videos ACK; Lam Dong/Follow fresh tab acceptance BLOCKED by concurrent device use and missing Published Rules; reactive IDs unit verified | PARTIAL | feed runtime logs; unit; contract |
+| SYS-04 | Player | Actual public videos | Local + Android/Web as noted; User | Play/pause/swipe/tab/background | One controller, correct overlay | Existing player regression suite; fresh Android verification recorded separately | PARTIAL | Flutter suite/Android evidence |
+| SYS-05 | Video upload/moderation | No write account | Local + Android/Web as noted; Creator | Select/upload/save/review/source feed | Real metadata, atomic save, pending review | Removed mock tags/header hashes; atomic metadata and no pending public mirrors verified; true upload BLOCKED | PARTIAL | system_stabilization_test; code |
+| SYS-06 | Social | No paired write accounts | Local + Android/Web as noted; User A/B | Follow/like/reply/delete/retry | No duplicate or split writes/counters | Comment/like atomic + draft retry tests; server permissions BLOCKED | PARTIAL | targeted/full test |
+| SYS-07 | Profile/avatar | Own read allowed, uploads unapproved | Local + Android/Web as noted; User | View/edit/avatar/follow lists | Canonical identity and safe mirrors | Users avatarUrl alias fixed; other-author queries guarded; live avatar write NOT RUN | PARTIAL | repository tests; runtime read |
+| SYS-08 | Search/hashtags | Public queries | Local + Android/Web as noted; Guest/User | Accented/unaccented/search/tab/open/back | No hidden/private/pending results | Added active predicate and strict hashtag public query; indexes/production matrix incomplete | PARTIAL | query source; UI runtime |
+| SYS-09 | Direct chat | Needs A/B + Published RTDB | Local + Android/Web as noted; User A/B | Seller resolve/send/receive/read/ACK | Correct UID; server acknowledged delivery | Canonical RTDB source mapped; local recipient-preview incompatibility reproduced | BLOCKED | system-emulator.log |
+| SYS-10 | Groups | Needs member/outsider test roles | Local + Android/Web as noted; Members/admin | Send/share/leave/access after leave | Nonmembers denied including media | Root Rules permit outsider child-message access in Emulator; Published unknown | BLOCKED | repository-rules-observations.json |
+| SYS-11 | Sharing | Source access read-only | Local + Android/Web as noted; User/member | Open canonical shared video/product/profile | Correct ID and no fallback privacy bypass | Existing canonical card/navigation tests; two-party runtime NOT RUN | PARTIAL | Flutter regression |
+| SYS-12 | Notifications | No authorized write actors | Local + Android/Web as noted; Owner | List/read/navigate/delete target | Owner-only, correct targets/no fake push | Read-only UI/source; cross-user notifications best effort after ACK; push NOT RUN | PARTIAL | runtime/source matrix |
+| SYS-13 | Marketplace | Preserve previous fixes | Local + Android/Web as noted; Guest/User | List/filter/detail/store/cart | No blank detail or unapproved data | Existing regression preserved; fresh public reads/Android recorded; no transactions | PARTIAL | transaction report + new evidence |
+| SYS-14 | Store/seller | Seller/Admin unavailable | Local + Android/Web as noted; Owner/Seller/Admin | Draft/review/products/settings | Ownership and approval unchanged | Private verification + backend/admin acceptance still blocked | BLOCKED | previous reports; source |
+| SYS-15 | Cart/checkout | No commerce backend or test orders | Local + Android/Web as noted; Buyer | Quantity/price/stock/checkout/retry/back | Atomic acknowledged order, no cart loss | Baseline transaction tests retained; runtime writes BLOCKED | PARTIAL | full Flutter suite; TX report |
+| SYS-16 | Orders/quotes/inventory | No paired roles/backend | Local + Android/Web as noted; Buyer/Seller | TX-01..TX-22 | Version/idempotence/stock/rights | Do not recreate orders to manufacture E2E PASS | BLOCKED | TX report; unit regression |
+| SYS-17 | Farm journals | Owner write test unavailable | Local + Android/Web as noted; Owner/public readers | CRUD entries/unlink videos/private data | No owner spoof or silent partial deletion | Fixed relatedJournalId and actor checks; alt Rules private-entry exposure needs Admin | PARTIAL | unit; emulator alt-policy |
+| SYS-18 | Technique library | Canonical public video sources | Local + Android/Web as noted; User | Save/list/open/unavailable source | Real thumbnail and access-aware source | Prior widget/repository regressions retained; fresh UI read only | PARTIAL | full tests; runtime |
+| SYS-19 | Location/weather | Public weather network | Local + Android/Web as noted; User | Manual/GPS deny/cache/refresh/error | No fake fresh or zero data on bad payload | Fixed cache label + invalid HTTP200; real API probe below; GPS permission matrix NOT RUN | PARTIAL | weather tests/probe |
+| SYS-20 | AI/RecSys/fingerprint | Local Python 3.15 without torch | Local + Android/Web as noted; Guest/token-negative | Health/API/integration/fingerprint | Classify live vs prototype honestly | Health disabled; integration 1 pass/3 fail/2 skip; worker visual works, audio mock | PARTIAL | Python/API logs |
+| SYS-21 | Admin Web | No Firebase env/admin role | Local + Android/Web as noted; Guest/Admin/Mod | Install/typecheck/build/browser/privileged ops | Usable startup + correct server roles | Lock repaired; typecheck/build PASS; config guard shown; real login/operations BLOCKED | BLOCKED | admin logs/browser screenshot |
+| SYS-22 | Rules/index/permissions | Published policies unavailable | Local + Android/Web as noted; All roles | Emulator allowed/denied + runtime authorized reads | No unauthorized access or broad grants | Root policy hazards reproduced; Published differences unresolved; no deploy | PARTIAL | permission matrix/emulator |
+| SYS-23 | Cloudinary/media | No allowed upload account | Local + Android/Web as noted; Public / private owners | Validate upload/resource URL/preset/privacy | Public uses Cloudinary; private never exposed | Service hash preserved; public URL read probes; private docs/chat media blocked | PARTIAL | media evidence + source |
+| SYS-24 | UI/navigation/performance | Android + headless Chrome | Local + Android/Web as noted; Existing user/Guest | Deep links/back/keyboard/theme/error | No blank/overflow/unbounded button/false state | Baseline widget tests plus fresh read-only route smoke; not every viewport/device | PARTIAL | runtime/checks |
+
+## End-to-end journeys
+
+| ID | Hành trình / bước | Điều kiện/vai trò | Môi trường | Mong đợi | Thực tế | Trạng thái | Bằng chứng |
+|---|---|---|---|---|---|---|
+| E2E-01 | New user: Register→profile→avatar→follow→comments→login | Approved test scope + required roles | Android/Web + server | Complete acknowledged journey with permissions verified | No authorized write accounts / roles / service boundary; no simulated success | BLOCKED | Runtime files / blockers register |
+| E2E-02 | Creator: Upload→review→profile/feed→interact→edit/delete | Approved test scope + required roles | Android/Web + server | Complete acknowledged journey with permissions verified | No authorized write accounts / roles / service boundary; no simulated success | BLOCKED | Runtime files / blockers register |
+| E2E-03 | Community: A/B follow→DM/image→group/share/leave | Approved test scope + required roles | Android/Web + server | Complete acknowledged journey with permissions verified | No authorized write accounts / roles / service boundary; no simulated success | BLOCKED | Runtime files / blockers register |
+| E2E-04 | Buyer: Market→product→store/chat→cart→checkout→order | Approved test scope + required roles | Android/Web + server | Complete acknowledged journey with permissions verified | No authorized write accounts / roles / service boundary; no simulated success | BLOCKED | Runtime files / blockers register |
+| E2E-05 | Seller: Mode→product/upload→messages/order→stock/status | Approved test scope + required roles | Android/Web + server | Complete acknowledged journey with permissions verified | No authorized write accounts / roles / service boundary; no simulated success | BLOCKED | Runtime files / blockers register |
+| E2E-06 | Quote: Request→offer→accept→order→retry | Approved test scope + required roles | Android/Web + server | Complete acknowledged journey with permissions verified | No authorized write accounts / roles / service boundary; no simulated success | BLOCKED | Runtime files / blockers register |
+| E2E-07 | Knowledge: Video→save→library→journal→weather | Approved test scope + required roles | Android/Web + server | Complete acknowledged journey with permissions verified | No authorized write accounts / roles / service boundary; no simulated success | BLOCKED | Runtime files / blockers register |
+| E2E-08 | Admin: Login→users/moderation/products/store→Flutter | Approved test scope + required roles | Android/Web + server | Complete acknowledged journey with permissions verified | No authorized write accounts / roles / service boundary; no simulated success | BLOCKED | Runtime files / blockers register |
+| E2E-09 | Navigation: Routes→dialog/sheet→Back/gesture→tabs | Approved test scope + required roles | Android/Web + server | Complete acknowledged journey with permissions verified | Read-only navigation subset + existing widget coverage; full sequence not accepted | PARTIAL | Runtime files / blockers register |
+| E2E-10 | Network recovery: Offline at feed/upload/chat/follow/search/cart/order/quote | Approved test scope + required roles | Android/Web + server | Complete acknowledged journey with permissions verified | No authorized write accounts / roles / service boundary; no simulated success | BLOCKED | Runtime files / blockers register |
+
+## Follow acceptance (production)
+
+| Cases | Current evidence | Status |
+|---|---|---|
+| FOLLOW-01..09 | Unit stream/query/empty/public-policy contract; no authorized Follow write account | BLOCKED runtime |
+| FOLLOW-10..12 | Fresh Home cold launch ACK; tab screenshots invalid for requested tabs; prior Following denial unresolved | PARTIAL |
+| FOLLOW-13 | Local policy tests only; Published policy unavailable | BLOCKED production |
+| FOLLOW-14 | Shared relationship/ring baseline tests; no live Follow write | PARTIAL |
+
+TX-01..TX-22 remain **BLOCKED runtime**, retained from [transaction report](../VIFARM_TRANSACTION_INTEGRITY_REPORT.md); no new test orders created. See final report for exact final APK and outcome logs.
+
+## Final Android checkpoint
+
+APK `9B43E10B90E7E6C65A79FC4B379FF26AA855B640EC476571D1693A6CB51805FB` installed successfully. Home actual video and runtime configuration verified. Seven read-only route captures show render (profile/inbox/notifications/marketplace/cart/orders/quote requests), not business actions. Search/tab captures did not match requested targets; concurrent device use stopped automation. No complete E2E accepted. See [reviewed route records](evidence/android-final-routes.json), [diagnostics](evidence/android-final-diagnostics.log), [final report](VIFARM_FULL_SYSTEM_STABILIZATION_REPORT.md).
+
+## Scoped reopen: VF-23 / VF-26 / VF-27
+
+Prior PASS acceptance is withdrawn. Following/Followers/Follow Feed: BLOCKED by actual production list permission-denied. Addresses/config/order entry screens: Android visible; addresses list denied, no authorized write acceptance. Checkout real product visible but seller shipping unconfigured; do not fabricate fees. Production order writes remain BLOCKED by trusted-backend dependency. See [scoped report and EVIDENCE-01–14](SOCIAL_DELIVERY_REOPEN_REPORT.md). USER ACCEPTANCE: PENDING.

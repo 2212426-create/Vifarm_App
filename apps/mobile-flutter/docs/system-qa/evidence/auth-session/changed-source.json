@@ -1,0 +1,154 @@
+[
+  {
+    "file": "lib/app.dart",
+    "sha256": "fb2adddb4decbd10ecd6a36e988b4e66fb00ef80b0c07bf77a5c7f01c7f49984"
+  },
+  {
+    "file": "lib/core/providers/firebase_providers.dart",
+    "sha256": "0d434263715d112948479743102a701db29fce22a2e0435d76c81f3172e76d61"
+  },
+  {
+    "file": "lib/core/router/app_router.dart",
+    "sha256": "025498e34330360bd48c90899e7811affb329b5aabadce474d875b1f5fbd043e"
+  },
+  {
+    "file": "lib/core/router/auth_navigation.dart",
+    "sha256": "f828544bbf8b5d530d0e37905b4b9966d3bbf75dbcdb2ad40080d5da4b34805c"
+  },
+  {
+    "file": "lib/features/auth/repositories/auth_repository.dart",
+    "sha256": "82805b0fc8772bcc599a384823636a113ac51d2a6a48c98b0d0ccea603cea0a4"
+  },
+  {
+    "file": "lib/features/auth/providers/auth_provider.dart",
+    "sha256": "c6aa8ab7c57bb282f8dd93046bdc2b0cecaecf37a8d49648d80bb4a696029728"
+  },
+  {
+    "file": "lib/features/auth/models/session_model.dart",
+    "sha256": "919b2a9f3cbfa1da4e803f7aca9d03c4e34adb081152ad5a31669236f54e1245"
+  },
+  {
+    "file": "lib/features/auth/layouts/session_screen.dart",
+    "sha256": "3bfe19ae813851a87ff9ca413fefdeeba986b7300020ae7672a4612b2fdeb6fe"
+  },
+  {
+    "file": "lib/features/auth/layouts/login_screen.dart",
+    "sha256": "172598c53f2ee63377c84ffac5ed62603458329468cb390ced5c7618e64a70fa"
+  },
+  {
+    "file": "lib/features/auth/layouts/signup_screen.dart",
+    "sha256": "6fe6f5439cd2965e0353eed398edadf9637319a11960a501472ffc01e31d7760"
+  },
+  {
+    "file": "lib/features/auth/layouts/auth_choice_screen.dart",
+    "sha256": "e61615d797f5396ee2dbaf54116fba716461f654d85cb0b31f6592a3d5b41e22"
+  },
+  {
+    "file": "lib/features/cart/providers/cart_provider.dart",
+    "sha256": "5c93725279fbb1643a7acb6dbc4d139d5f38f9e4a876429c39596fcfbdcf1f35"
+  },
+  {
+    "file": "lib/features/cart/repositories/cart_repository.dart",
+    "sha256": "3e3b54a41110a31503a14f8c0b8d163358889e7c7b6f3ac45aaf99a79fe31028"
+  },
+  {
+    "file": "lib/features/cart/layouts/cart_screen.dart",
+    "sha256": "1a1622aef3390f38ab5ae9d747085cf84c04b2e22227d93c2ba2669cee9d6a2d"
+  },
+  {
+    "file": "lib/features/chat/providers/chat_provider.dart",
+    "sha256": "21086a90eb8540a31620fe540c18dc71635fbe2343b3e2656651d69417613fba"
+  },
+  {
+    "file": "lib/features/chat/services/open_seller_chat.dart",
+    "sha256": "0eb134cbc57ce7f075d0092aa735c95b27185a5aa6007846cc8dbcee39ceedc9"
+  },
+  {
+    "file": "lib/features/profile/providers/profile_provider.dart",
+    "sha256": "332098e22363946487f513e3b9e84de1e1a5578e8682fe9788e221ab23a03ad6"
+  },
+  {
+    "file": "lib/features/profile/layouts/profile_screen.dart",
+    "sha256": "3a12ad2e4e22d5c4d7fc43f217703f93a429e7674d61ba0bd8ef279450e3671f"
+  },
+  {
+    "file": "lib/features/profile/layouts/profile_placeholder.dart",
+    "sha256": "506fab1102886369d4a883bd4d9c708fd718d97b630a01713335e3ecb5648553"
+  },
+  {
+    "file": "lib/features/delivery/repositories/delivery_repository.dart",
+    "sha256": "a72a3431158fa85b7a1a193ec0469e80a6f2ee62bbdd8ff07434b9752af36ffd"
+  },
+  {
+    "file": "lib/features/delivery/layouts/addresses_screen.dart",
+    "sha256": "e274965279d915f83ee5790c41fc3c722633cabc3d510cc242a3e2f819f81861"
+  },
+  {
+    "file": "lib/features/orders/repositories/order_repository.dart",
+    "sha256": "0a4fc7b1c80a4a954966a020067d3a4e1db67d91015af0d569badece83baf95a"
+  },
+  {
+    "file": "lib/features/orders/layouts/orders_screen.dart",
+    "sha256": "e2a62b9b28cf92c6b2e7b01dcd4944c3ddd12f210e3c7332d849adc5bf3adaa7"
+  },
+  {
+    "file": "lib/features/products/layouts/product_detail_screen.dart",
+    "sha256": "afaf5e05382a03325aa2a0dedc66adf8de37abdd5a739f660b8f880b18d0b636"
+  },
+  {
+    "file": "lib/features/products/widgets/product_bottom_sheet.dart",
+    "sha256": "8682e90220dfe75917d7988926716c247a515756c7beb8426ab8ca6463539110"
+  },
+  {
+    "file": "lib/features/quote_requests/layouts/quote_requests_screen.dart",
+    "sha256": "932ba5f132ee4718a837b47defdbd3f8b85e1a71d00c16fdd8b059efd1267221"
+  },
+  {
+    "file": "lib/features/saved_techniques/layouts/saved_techniques_screen.dart",
+    "sha256": "43e6d62f6f68d26230f3916e1f26c7a8f181691eb30322b1f4c65d184700aab0"
+  },
+  {
+    "file": "lib/features/video_feed/providers/video_provider.dart",
+    "sha256": "34c5a026101c5cab6084d628a42b1f3a126d6ad03d0e45989c065584770bfa60"
+  },
+  {
+    "file": "lib/features/video_feed/layouts/video_feed_screen.dart",
+    "sha256": "97734d7e87a7d53a6b52a20ce3928c0b821c01f5056559eb1d5f4530f12ed3cf"
+  },
+  {
+    "file": "lib/features/video_feed/widgets/feed_author_avatar.dart",
+    "sha256": "b865a6c7c095e557f61a5ac0b831a7d8d331c23823f02838b946c4d53bc93dec"
+  },
+  {
+    "file": "lib/features/video_feed/widgets/video_action_bar.dart",
+    "sha256": "cff41475abbfd84e819fcd3e6d5a31d00c1ead345d948892f18ef320bedf136a"
+  },
+  {
+    "file": "lib/shared/widgets/bottom_nav_shell.dart",
+    "sha256": "26f73461e1d8d222c5df1422e6f5a83ee6b8a10096ee1e893fff630ad2756ae5"
+  },
+  {
+    "file": "test/auth_session_navigation_test.dart",
+    "sha256": "98f2b56b193d4d0369166750506a87a7f875226522fc39d732b108c35dd432a8"
+  },
+  {
+    "file": "test/system_stabilization_test.dart",
+    "sha256": "624cfa7f28d6dc76a0b74b5bda64ceca59f9bd20f533b18bb987af7b032c18b9"
+  },
+  {
+    "file": "test/video_feed_permission_test.dart",
+    "sha256": "e2477ca6bdd1c7eec049ee5b47526b50ecb76e995d95b8bf5bec1d527887d6cb"
+  },
+  {
+    "file": "test/firestore/auth_session_rules_test.cjs",
+    "sha256": "4f24646fd612b9b8793803d13b3739488d39b5789bd9abc9c9ad9afe8093af4a"
+  },
+  {
+    "file": "test/firestore/follow_published_rules_test.cjs",
+    "sha256": "48d8453e1019738c9c7ca2a6dd0366f3f55caf065c61f1367676ad1a5abb4473"
+  },
+  {
+    "file": "firestore.auth-session-hotfix.rules",
+    "sha256": "14a5944a46e4cabccb2b620baeaf4b7a155cb41397d8a74227a7401916317426"
+  }
+]

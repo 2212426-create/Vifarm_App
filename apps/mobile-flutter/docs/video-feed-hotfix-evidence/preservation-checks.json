@@ -1,0 +1,15 @@
+{
+  "lib/core/services/cloudinary_media_service.dart": true,
+  "../../firestore.rules": true,
+  "../../firebase/firestore.rules": true,
+  "../../firebase.json": true,
+  "../../firestore.indexes.json": true,
+  "lib/features/orders/repositories/order_repository.dart": true,
+  "lib/features/orders/models/order_policy.dart": true,
+  "lib/features/quote_requests/repositories/quote_repository.dart": true,
+  "lib/features/quote_requests/models/quote_model.dart": true,
+  "lib/features/products/repositories/product_repository.dart": true,
+  "lib/features/products/layouts/edit_product_screen.dart": true,
+  "test/transaction_integrity_test.dart": true,
+  "test/support/memory_firestore.dart": true
+}

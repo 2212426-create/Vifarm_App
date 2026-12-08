@@ -1,3 +1,4 @@
+import 'package:toptop_flutter/core/router/auth_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,13 +16,17 @@ class OrdersScreen extends ConsumerStatefulWidget {
   ConsumerState<OrdersScreen> createState() => _OrdersScreenState();
 }
 
-class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerProviderStateMixin {
+class _OrdersScreenState extends ConsumerState<OrdersScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
   final List<String> _tabs = [
     'Tất cả',
     'Chờ xác nhận',
-    'Đã xác nhận',
+    'Đang chuẩn bị',
+    'Chờ nhận tại vườn',
+    'Đã giao',
+    'Hoàn hàng',
     'Đang giao',
     'Hoàn thành',
     'Đã hủy',
@@ -50,12 +55,16 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.receipt_long, size: 64, color: AppColors.primary),
+              const Icon(
+                Icons.receipt_long,
+                size: 64,
+                color: AppColors.primary,
+              ),
               const SizedBox(height: 16),
               const Text('Vui lòng đăng nhập để xem đơn hàng!'),
               const SizedBox(height: 16),
               ElevatedButton(
-                onPressed: () => context.go('/auth'),
+                onPressed: () => requestAuthentication(context),
                 child: const Text('Đăng nhập'),
               ),
             ],
@@ -68,7 +77,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Quản Lý Đơn Hàng'),
+        title: const Text('Đơn mua / Theo dõi đơn hàng'),
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
@@ -80,23 +89,37 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
           return TabBarView(
             controller: _tabController,
             children: _tabs.map((tab) {
-              final filtered = _filterOrdersByTab(orders, tab);
+              final filtered = _filterOrdersByTab(
+                orders.where((o) => o.buyerId == currentUser.uid).toList(),
+                tab,
+              );
               if (filtered.isEmpty) {
-                return const Center(child: Text('Không có đơn hàng nào trong mục này.'));
+                return const Center(
+                  child: Text('Không có đơn hàng nào trong mục này.'),
+                );
               }
               return ListView.builder(
                 padding: const EdgeInsets.all(12),
                 itemCount: filtered.length,
                 itemBuilder: (context, index) {
                   final order = filtered[index];
-                  return _OrderCard(order: order, currentUserId: currentUser.uid);
+                  return _OrderCard(
+                    order: order,
+                    currentUserId: currentUser.uid,
+                  );
                 },
               );
             }).toList(),
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => Center(child: Text('Lỗi: $err')),
+        error: (err, stack) => Center(
+          child: TextButton(
+            onPressed: () =>
+                ref.invalidate(userOrdersStreamProvider(currentUser.uid)),
+            child: const Text('Không tải được đơn mua. Thử lại'),
+          ),
+        ),
       ),
     );
   }
@@ -104,11 +127,33 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with SingleTickerPr
   List<OrderModel> _filterOrdersByTab(List<OrderModel> orders, String tab) {
     switch (tab) {
       case 'Chờ xác nhận':
-        return orders.where((o) => o.status == 'pending_seller_confirmation' || o.status == 'pending_buyer_confirmation').toList();
-      case 'Đã xác nhận':
-        return orders.where((o) => o.status == 'confirmed').toList();
+        return orders
+            .where(
+              (o) =>
+                  o.status == 'pending_seller_confirmation' ||
+                  o.status == 'pending_buyer_confirmation',
+            )
+            .toList();
+      case 'Đang chuẩn bị':
+        return orders
+            .where((o) => const ['confirmed', 'preparing'].contains(o.status))
+            .toList();
+      case 'Chờ nhận tại vườn':
+        return orders.where((o) => o.status == 'ready_for_pickup').toList();
+      case 'Đã giao':
+        return orders.where((o) => o.status == 'delivered').toList();
+      case 'Hoàn hàng':
+        return orders
+            .where(
+              (o) => const ['return_requested', 'returned'].contains(o.status),
+            )
+            .toList();
       case 'Đang giao':
-        return orders.where((o) => o.status == 'shipping').toList();
+        return orders
+            .where(
+              (o) => const ['shipping', 'delivery_failed'].contains(o.status),
+            )
+            .toList();
       case 'Hoàn thành':
         return orders.where((o) => o.status == 'completed').toList();
       case 'Đã hủy':
@@ -144,8 +189,13 @@ class _OrderCard extends ConsumerWidget {
                     const Icon(Icons.store, size: 16, color: AppColors.primary),
                     const SizedBox(width: 4),
                     Text(
-                      isBuyer ? order.sellerName : 'Khách mua: ${order.buyerName}',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                      isBuyer
+                          ? order.sellerName
+                          : 'Khách mua: ${order.buyerName}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
                     ),
                   ],
                 ),
@@ -175,12 +225,27 @@ class _OrderCard extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(item.productName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                          Text('${_formatVND(item.price)} x ${item.quantity.toInt()} ${item.unit}', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                          Text(
+                            item.productName,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(
+                            '${_formatVND(item.price)} x ${item.quantity} ${item.unit}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey,
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    Text(_formatVND(item.itemTotal), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text(
+                      _formatVND(item.itemTotal),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
                   ],
                 ),
               );
@@ -190,12 +255,24 @@ class _OrderCard extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Tổng thanh toán: ${_formatVND(order.grandTotal)}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary, fontSize: 14)),
-                OutlinedButton(
-                  onPressed: () {
-                    context.push('/orders/${order.id}');
-                  },
-                  child: const Text('Chi tiết đơn'),
+                Expanded(
+                  child: Text(
+                    'Tổng thanh toán: ${_formatVND(order.grandTotal)}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  height: 38,
+                  child: OutlinedButton(
+                    onPressed: () {
+                      context.push('/orders/${order.id}');
+                    },
+                    child: const Text('Chi tiết / Theo dõi'),
+                  ),
                 ),
               ],
             ),
@@ -208,15 +285,45 @@ class _OrderCard extends ConsumerWidget {
   Widget _buildStatusBadge(String status) {
     switch (status) {
       case 'confirmed':
-        return const Chip(label: Text('Đã xác nhận', style: TextStyle(color: Colors.white, fontSize: 10)), backgroundColor: AppColors.primary);
+        return const Chip(
+          label: Text(
+            'Đã xác nhận',
+            style: TextStyle(color: Colors.white, fontSize: 10),
+          ),
+          backgroundColor: AppColors.primary,
+        );
       case 'shipping':
-        return const Chip(label: Text('Đang giao', style: TextStyle(color: Colors.white, fontSize: 10)), backgroundColor: Colors.blue);
+        return const Chip(
+          label: Text(
+            'Đang giao',
+            style: TextStyle(color: Colors.white, fontSize: 10),
+          ),
+          backgroundColor: Colors.blue,
+        );
       case 'completed':
-        return const Chip(label: Text('Hoàn thành', style: TextStyle(color: Colors.white, fontSize: 10)), backgroundColor: AppColors.success);
+        return const Chip(
+          label: Text(
+            'Hoàn thành',
+            style: TextStyle(color: Colors.white, fontSize: 10),
+          ),
+          backgroundColor: AppColors.success,
+        );
       case 'cancelled':
-        return const Chip(label: Text('Đã hủy', style: TextStyle(color: Colors.white, fontSize: 10)), backgroundColor: Colors.grey);
+        return const Chip(
+          label: Text(
+            'Đã hủy',
+            style: TextStyle(color: Colors.white, fontSize: 10),
+          ),
+          backgroundColor: Colors.grey,
+        );
       default:
-        return Chip(label: Text(status, style: const TextStyle(color: Colors.white, fontSize: 10)), backgroundColor: AppColors.warning);
+        return Chip(
+          label: Text(
+            status,
+            style: const TextStyle(color: Colors.white, fontSize: 10),
+          ),
+          backgroundColor: AppColors.warning,
+        );
     }
   }
 

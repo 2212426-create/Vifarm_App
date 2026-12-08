@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/video_provider.dart';
 
 /// Service đồng bộ trạng thái loa/âm lượng của thiết bị với UI ViFarm
@@ -17,11 +18,15 @@ class VolumeSyncService with WidgetsBindingObserver {
 
   VolumeSyncService(this._ref);
 
+  static const String _prefMutedKey = 'vifarm_video_muted';
+
   void init() {
     if (_initialized) return;
     _initialized = true;
 
     WidgetsBinding.instance.addObserver(this);
+
+    _loadPersistentMuteState();
 
     if (kIsWeb) return;
 
@@ -46,6 +51,16 @@ class VolumeSyncService with WidgetsBindingObserver {
     } catch (e) {
       debugPrint('[VolumeSyncService] Could not listen to volume events: $e');
     }
+  }
+
+  Future<void> _loadPersistentMuteState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.containsKey(_prefMutedKey)) {
+        final savedMute = prefs.getBool(_prefMutedKey) ?? false;
+        _ref.read(videoMuteProvider.notifier).state = savedMute;
+      }
+    } catch (_) {}
   }
 
   @override
@@ -73,6 +88,12 @@ class VolumeSyncService with WidgetsBindingObserver {
   }
 
   Future<void> setMute(bool mute) async {
+    _ref.read(videoMuteProvider.notifier).state = mute;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefMutedKey, mute);
+    } catch (_) {}
+
     if (kIsWeb) return;
     try {
       await _channel.invokeMethod('setMute', {'mute': mute});

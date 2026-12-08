@@ -1,0 +1,11 @@
+{
+  "firestore.published.rules": "492df2bd5c905ac3eb1af2861cfe421cfba83135110b7844cc9def8e9a5f8c87",
+  "firestore.production-candidate.rules": "60c507af9099dd1eb85135ba654b72b4e006098341bc746a633648b25d97192b",
+  "firestore.auth-session-hotfix.rules": "14a5944a46e4cabccb2b620baeaf4b7a155cb41397d8a74227a7401916317426",
+  "test/firestore/follow_published_rules_test.cjs": "185faeb209cd7729ad42bb205d88b4cd1d5ca360a9f992580e8a7304f0ce25fe",
+  "test/firestore/search_restore_rules_test.cjs": "11982e4e0bb52d5f4d4766e8c0139da862296ecd7292062ebc518806d2943362",
+  "test/firestore/auth_session_rules_test.cjs": "4f24646fd612b9b8793803d13b3739488d39b5789bd9abc9c9ad9afe8093af4a",
+  "live_published_verified": false,
+  "published_backup_provenance": "Previously user-supplied Console policy; not verified current live version",
+  "deployment_performed": false
+}

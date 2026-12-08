@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/safe_image.dart';
 import '../../cart/providers/cart_provider.dart';
 import '../models/product_model.dart';
 import '../repositories/product_repository.dart';
@@ -131,8 +132,10 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
   ];
 
   static String _removeAccents(String str) {
-    const withAccents = 'áàảãạăắằẳẵặâấầẩẫậéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ';
-    const withoutAccents = 'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd';
+    const withAccents =
+        'áàảãạăắằẳẵặâấầẩẫậéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ';
+    const withoutAccents =
+        'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd';
     var out = str;
     for (var i = 0; i < withAccents.length; i++) {
       out = out.replaceAll(withAccents[i], withoutAccents[i]);
@@ -145,14 +148,17 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
     if (text.isEmpty) return const [];
     final unaccentedText = _removeAccents(text);
 
-    return _popularSuggestions.where((item) {
-      final itemLower = item.toLowerCase();
-      final itemUnaccented = _removeAccents(itemLower);
-      return itemLower.startsWith(text) ||
-          itemUnaccented.startsWith(unaccentedText) ||
-          itemLower.contains(text) ||
-          itemUnaccented.contains(unaccentedText);
-    }).take(6).toList();
+    return _popularSuggestions
+        .where((item) {
+          final itemLower = item.toLowerCase();
+          final itemUnaccented = _removeAccents(itemLower);
+          return itemLower.startsWith(text) ||
+              itemUnaccented.startsWith(unaccentedText) ||
+              itemLower.contains(text) ||
+              itemUnaccented.contains(unaccentedText);
+        })
+        .take(6)
+        .toList();
   }
 
   String get _effectiveRegionFilter {
@@ -173,12 +179,14 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cartCount = ref.watch(cartItemCountProvider);
 
-    final productsAsync = ref.watch(marketplaceProductsStreamProvider((
-      category: _selectedCategory,
-      region: _effectiveRegionFilter,
-      saleType: _selectedSaleType,
-      query: _searchController.text,
-    )));
+    final productsAsync = ref.watch(
+      marketplaceProductsStreamProvider((
+        category: _selectedCategory,
+        region: _effectiveRegionFilter,
+        saleType: _selectedSaleType,
+        query: _searchController.text,
+      )),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -254,7 +262,10 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                             },
                           )
                         : null,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                   ),
                   onChanged: (val) => setState(() {}),
                 ),
@@ -277,16 +288,26 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                           },
                           borderRadius: BorderRadius.circular(14),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
                             decoration: BoxDecoration(
                               color: AppColors.primary.withAlpha(25),
                               borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: AppColors.primary.withAlpha(80), width: 0.8),
+                              border: Border.all(
+                                color: AppColors.primary.withAlpha(80),
+                                width: 0.8,
+                              ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(Icons.search, size: 12, color: AppColors.primary),
+                                const Icon(
+                                  Icons.search,
+                                  size: 12,
+                                  color: AppColors.primary,
+                                ),
                                 const SizedBox(width: 4),
                                 Text(
                                   suggestion,
@@ -312,7 +333,8 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: _categories.length,
-                    separatorBuilder: (context, index) => const SizedBox(width: 8),
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(width: 8),
                     itemBuilder: (context, index) {
                       final cat = _categories[index];
                       final isSelected = _selectedCategory == cat;
@@ -321,7 +343,9 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                           cat,
                           style: TextStyle(
                             fontSize: 12,
-                            color: isSelected ? Colors.white : (isDark ? Colors.white70 : Colors.black87),
+                            color: isSelected
+                                ? Colors.white
+                                : (isDark ? Colors.white70 : Colors.black87),
                           ),
                         ),
                         selected: isSelected,
@@ -338,7 +362,11 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                 // Filter row for Region (Province) & SaleType
                 Row(
                   children: [
-                    const Icon(Icons.location_on_outlined, size: 16, color: AppColors.primary),
+                    const Icon(
+                      Icons.location_on_outlined,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
                     const SizedBox(width: 4),
                     DropdownButton<String>(
                       value: _selectedProvince,
@@ -348,7 +376,9 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                        color: isDark
+                            ? AppColors.darkTextPrimary
+                            : AppColors.lightTextPrimary,
                       ),
                       items: _provinces.map((r) {
                         return DropdownMenuItem(value: r, child: Text(r));
@@ -363,7 +393,11 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                       },
                     ),
                     const Spacer(),
-                    const Icon(Icons.sell_outlined, size: 16, color: AppColors.accentBrown),
+                    const Icon(
+                      Icons.sell_outlined,
+                      size: 16,
+                      color: AppColors.accentBrown,
+                    ),
                     const SizedBox(width: 4),
                     DropdownButton<String>(
                       value: _selectedSaleType,
@@ -373,21 +407,35 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                        color: isDark
+                            ? AppColors.darkTextPrimary
+                            : AppColors.lightTextPrimary,
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả hình thức')),
-                        DropdownMenuItem(value: 'fixed_price', child: Text('Giá niêm yết')),
-                        DropdownMenuItem(value: 'quote_required', child: Text('Cần báo giá')),
+                        DropdownMenuItem(
+                          value: 'Tất cả',
+                          child: Text('Tất cả hình thức'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'fixed_price',
+                          child: Text('Giá niêm yết'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'quote_required',
+                          child: Text('Cần báo giá'),
+                        ),
                       ],
                       onChanged: (val) {
-                        if (val != null) setState(() => _selectedSaleType = val);
+                        if (val != null) {
+                          setState(() => _selectedSaleType = val);
+                        }
                       },
                     ),
                   ],
                 ),
                 // Thanh chọn thành phố / thị xã / thị trấn trong tỉnh
-                if (_selectedProvince != 'Tất cả' && _provinceDistricts.containsKey(_selectedProvince)) ...[
+                if (_selectedProvince != 'Tất cả' &&
+                    _provinceDistricts.containsKey(_selectedProvince)) ...[
                   const SizedBox(height: 6),
                   SizedBox(
                     height: 28,
@@ -403,12 +451,19 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                           onTap: () => setState(() => _selectedDistrict = d),
                           borderRadius: BorderRadius.circular(14),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
-                              color: isSel ? AppColors.primary : AppColors.primary.withAlpha(20),
+                              color: isSel
+                                  ? AppColors.primary
+                                  : AppColors.primary.withAlpha(20),
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
-                                color: isSel ? AppColors.primary : AppColors.primary.withAlpha(60),
+                                color: isSel
+                                    ? AppColors.primary
+                                    : AppColors.primary.withAlpha(60),
                                 width: 0.8,
                               ),
                             ),
@@ -417,8 +472,14 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                                 label,
                                 style: TextStyle(
                                   fontSize: 11,
-                                  fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
-                                  color: isSel ? Colors.white : (isDark ? Colors.white70 : AppColors.primary),
+                                  fontWeight: isSel
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                  color: isSel
+                                      ? Colors.white
+                                      : (isDark
+                                            ? Colors.white70
+                                            : AppColors.primary),
                                 ),
                               ),
                             ),
@@ -444,7 +505,9 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                         Icon(
                           Icons.storefront_outlined,
                           size: 64,
-                          color: isDark ? AppColors.darkTextHint : AppColors.lightTextHint,
+                          color: isDark
+                              ? AppColors.darkTextHint
+                              : AppColors.lightTextHint,
                         ),
                         const SizedBox(height: 12),
                         const Text('Không tìm thấy sản phẩm phù hợp.'),
@@ -469,7 +532,13 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, stack) => Center(child: Text('Lỗi: $err')),
+              error: (err, stack) => Center(
+                child: TextButton(
+                  onPressed: () =>
+                      ref.invalidate(marketplaceProductsStreamProvider),
+                  child: const Text('Không tải được sản phẩm. Thử lại'),
+                ),
+              ),
             ),
           ),
         ],
@@ -485,7 +554,6 @@ class _ProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-
     return Card(
       clipBehavior: Clip.antiAlias,
       elevation: 1,
@@ -500,26 +568,23 @@ class _ProductCard extends StatelessWidget {
             Expanded(
               child: Stack(
                 children: [
-                  Container(
-                    width: double.infinity,
-                    color: AppColors.primary.withAlpha(20),
-                    child: product.images.isNotEmpty
-                        ? Image.network(
-                            product.images.first,
-                            fit: BoxFit.cover,
-                            // Giải mã cỡ thumbnail lưới 2 cột thay vì ảnh gốc nhiều MB
-                            cacheWidth: 480,
-                            errorBuilder: (context, error, stackTrace) =>
-                                const Icon(Icons.image, size: 48, color: Colors.grey),
-                          )
-                        : const Icon(Icons.grass, size: 48, color: AppColors.primary),
+                  Positioned.fill(
+                    child: SafeImage(
+                      imageUrl: SafeImage.getFirstValidUrl(product.images),
+                      fit: BoxFit.cover,
+                      memCacheWidth: 480,
+                      placeholderIcon: Icons.grass,
+                    ),
                   ),
                   // SaleType Badge
                   Positioned(
                     top: 6,
                     left: 6,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: product.saleType == 'fixed_price'
                             ? AppColors.primary
@@ -527,7 +592,9 @@ class _ProductCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
-                        product.saleType == 'fixed_price' ? 'Giá niêm yết' : 'Báo giá',
+                        product.saleType == 'fixed_price'
+                            ? 'Giá niêm yết'
+                            : 'Báo giá',
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 10,
@@ -550,7 +617,10 @@ class _ProductCard extends StatelessWidget {
                     product.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
                   ),
                   const SizedBox(height: 4),
 
@@ -577,12 +647,21 @@ class _ProductCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(Icons.location_on, size: 12, color: Colors.grey),
+                      const Icon(
+                        Icons.location_on,
+                        size: 12,
+                        color: Colors.grey,
+                      ),
                       const SizedBox(width: 2),
                       Expanded(
                         child: Text(
-                          product.region.isNotEmpty ? product.region : 'Toàn quốc',
-                          style: const TextStyle(fontSize: 10, color: Colors.grey),
+                          product.region.isNotEmpty
+                              ? product.region
+                              : 'Toàn quốc',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: Colors.grey,
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

@@ -49,9 +49,13 @@ class WeatherRepository {
 
     // 1. Throttle manual refresh requests (minimum 3 seconds)
     final lastFetch = _lastFetchTimes[key];
-    if (forceRefresh && lastFetch != null && now.difference(lastFetch) < minFetchInterval) {
+    if (forceRefresh &&
+        lastFetch != null &&
+        now.difference(lastFetch) < minFetchInterval) {
       final cached = _cache[key];
-      if (cached != null) return cached;
+      if (cached != null) {
+        return cached.copyWith(isFromCache: true, locationName: locationName);
+      }
     }
 
     // 2. Check valid cache if not forcing refresh
@@ -63,40 +67,53 @@ class WeatherRepository {
     }
 
     // 3. Construct HTTPS Uri for Open-Meteo forecast API with current, hourly, and daily forecasts
-    final uri = Uri.https(
-      'api.open-meteo.com',
-      '/v1/forecast',
-      {
-        'latitude': latitude.toString(),
-        'longitude': longitude.toString(),
-        'current': 'temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,is_day',
-        'hourly': 'temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,is_day',
-        'daily': 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset',
-        'timezone': 'auto',
-        'forecast_days': '8',
-        'temperature_unit': 'celsius',
-        'wind_speed_unit': 'kmh',
-        'precipitation_unit': 'mm',
-      },
-    );
+    final uri = Uri.https('api.open-meteo.com', '/v1/forecast', {
+      'latitude': latitude.toString(),
+      'longitude': longitude.toString(),
+      'current':
+          'temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,is_day',
+      'hourly':
+          'temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,is_day',
+      'daily':
+          'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset',
+      'timezone': 'auto',
+      'forecast_days': '8',
+      'temperature_unit': 'celsius',
+      'wind_speed_unit': 'kmh',
+      'precipitation_unit': 'mm',
+    });
 
-    debugPrint('[WeatherDebug] --------------------------------------------------');
+    debugPrint(
+      '[WeatherDebug] --------------------------------------------------',
+    );
     debugPrint('[WeatherDebug] 🕒 Request Start: ${now.toIso8601String()}');
     debugPrint('[WeatherDebug] 🆔 Request ID: $reqId');
-    debugPrint('[WeatherDebug] 📍 Location: $locationName (${latitude.toStringAsFixed(2)}, ${longitude.toStringAsFixed(2)})');
-    debugPrint('[WeatherDebug] 🌐 Direct HTTPS API: https://api.open-meteo.com/v1/forecast');
-    debugPrint('[WeatherDebug] 🛰️ Target Coordinates: lat=${latitude.toStringAsFixed(4)}, lon=${longitude.toStringAsFixed(4)}');
+    debugPrint(
+      '[WeatherDebug] 📍 Location: $locationName (${latitude.toStringAsFixed(2)}, ${longitude.toStringAsFixed(2)})',
+    );
+    debugPrint(
+      '[WeatherDebug] 🌐 Direct HTTPS API: https://api.open-meteo.com/v1/forecast',
+    );
+    debugPrint(
+      '[WeatherDebug] 🛰️ Target Coordinates: lat=${latitude.toStringAsFixed(4)}, lon=${longitude.toStringAsFixed(4)}',
+    );
 
     final stopwatch = Stopwatch()..start();
 
     try {
       _lastFetchTimes[key] = now;
-      final response = await _client.get(uri).timeout(const Duration(seconds: 10));
+      final response = await _client
+          .get(uri)
+          .timeout(const Duration(seconds: 10));
       stopwatch.stop();
 
       debugPrint('[WeatherDebug] 📡 HTTP Status Code: ${response.statusCode}');
-      debugPrint('[WeatherDebug] ⏱️ Latency: ${stopwatch.elapsedMilliseconds} ms');
-      debugPrint('[WeatherDebug] --------------------------------------------------');
+      debugPrint(
+        '[WeatherDebug] ⏱️ Latency: ${stopwatch.elapsedMilliseconds} ms',
+      );
+      debugPrint(
+        '[WeatherDebug] --------------------------------------------------',
+      );
 
       Map<String, dynamic> bodyJson = {};
       try {
@@ -106,6 +123,18 @@ class WeatherRepository {
       } catch (_) {}
 
       if (response.statusCode == 200) {
+        final current = bodyJson['current'];
+        if (current is! Map ||
+            current['temperature_2m'] is! num ||
+            !(current['temperature_2m'] as num).isFinite ||
+            current['weather_code'] is! num ||
+            current['time'] is! String ||
+            DateTime.tryParse(current['time'] as String) == null) {
+          throw WeatherException(
+            'Dữ liệu thời tiết không hợp lệ. Vui lòng thử lại.',
+            code: 'INVALID_DATA',
+          );
+        }
         final data = WeatherData.fromOpenMeteoJson(
           json: bodyJson,
           latitude: latitude,
@@ -119,7 +148,10 @@ class WeatherRepository {
         return data;
       } else if (response.statusCode == 429) {
         if (_cache.containsKey(key)) {
-          return _cache[key]!.copyWith(isFromCache: true, locationName: locationName);
+          return _cache[key]!.copyWith(
+            isFromCache: true,
+            locationName: locationName,
+          );
         }
         throw WeatherException(
           'Hạn mức truy vấn Open-Meteo đã vượt giới hạn. Vui lòng thử lại sau.',
@@ -127,7 +159,10 @@ class WeatherRepository {
         );
       } else {
         if (_cache.containsKey(key)) {
-          return _cache[key]!.copyWith(isFromCache: true, locationName: locationName);
+          return _cache[key]!.copyWith(
+            isFromCache: true,
+            locationName: locationName,
+          );
         }
         throw WeatherException(
           'Không thể kết nối dịch vụ thời tiết Open-Meteo (${response.statusCode})',
@@ -137,10 +172,15 @@ class WeatherRepository {
     } on TimeoutException {
       stopwatch.stop();
       debugPrint('[WeatherDebug] ❌ TimeoutException');
-      debugPrint('[WeatherDebug] --------------------------------------------------');
+      debugPrint(
+        '[WeatherDebug] --------------------------------------------------',
+      );
 
       if (_cache.containsKey(key)) {
-        return _cache[key]!.copyWith(isFromCache: true, locationName: locationName);
+        return _cache[key]!.copyWith(
+          isFromCache: true,
+          locationName: locationName,
+        );
       }
       throw WeatherException(
         'Kết nối dịch vụ thời tiết quá thời gian (Timeout). Vui lòng thử lại.',
@@ -149,10 +189,15 @@ class WeatherRepository {
     } catch (e) {
       stopwatch.stop();
       debugPrint('[WeatherDebug] ❌ Connection Exception: $e');
-      debugPrint('[WeatherDebug] --------------------------------------------------');
+      debugPrint(
+        '[WeatherDebug] --------------------------------------------------',
+      );
 
       if (_cache.containsKey(key)) {
-        return _cache[key]!.copyWith(isFromCache: true, locationName: locationName);
+        return _cache[key]!.copyWith(
+          isFromCache: true,
+          locationName: locationName,
+        );
       }
       if (e is WeatherException) rethrow;
       throw WeatherException(

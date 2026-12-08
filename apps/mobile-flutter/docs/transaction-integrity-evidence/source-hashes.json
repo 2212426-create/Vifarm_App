@@ -1,0 +1,10 @@
+{
+  "lib/features/orders/repositories/order_repository.dart": "e463b5b4510ea1ee12deda1f9e35e00aa0ad215fef39e69bd274653833d23ae5",
+  "lib/features/orders/models/order_policy.dart": "97befaa4c20b3123274daa17d872d29707f0ceba40e85c82278d4e696737de19",
+  "lib/features/quote_requests/repositories/quote_repository.dart": "21d22e9da6683e7fea4df6b01cb6317e8580bd4937270d66c1991e662bfd63f3",
+  "lib/features/quote_requests/models/quote_model.dart": "fb4bf6d7fd4dac9f08e953759a68b2c55923148cb5e53f51ac20f0611bfbbc18",
+  "lib/features/products/repositories/product_repository.dart": "f63a32cdddb1d7c2c9cc7b344109bd09b448029c549ba80bcbfbb6a067ebc932",
+  "lib/features/products/layouts/edit_product_screen.dart": "d4d3139b9d82b1fd4119aa06182e30044efd9cbbdcd12bb2e9c86bc05de41d4f",
+  "test/transaction_integrity_test.dart": "44993272e536e58fa9b9bb0db1bed42ae23e5487d0f86324c2440c28dd93e2e4",
+  "test/support/memory_firestore.dart": "c74eb513a085fb9b1999647c3d5a8ddf3cd21ff8f09e6ad35c0ed290c9a79a0c"
+}

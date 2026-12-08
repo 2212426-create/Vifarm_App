@@ -87,6 +87,7 @@ class _StoreRegistrationScreenState extends ConsumerState<StoreRegistrationScree
     }
   }
   int _currentStep = 0;
+  bool _allowPop = false;
   final _step1FormKey = GlobalKey<FormState>();
   final _step2FormKey = GlobalKey<FormState>();
   final _step3FormKey = GlobalKey<FormState>();
@@ -1130,12 +1131,17 @@ class _StoreRegistrationScreenState extends ConsumerState<StoreRegistrationScree
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: false,
+      canPop: _allowPop,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
         final shouldPop = await _handlePopScope();
         if (shouldPop && context.mounted) {
-          context.pop();
+          setState(() {
+            _allowPop = true;
+          });
+          if (context.canPop()) {
+            context.pop();
+          }
         }
       },
       child: Scaffold(

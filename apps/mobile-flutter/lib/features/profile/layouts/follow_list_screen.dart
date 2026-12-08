@@ -1,53 +1,39 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import '../repositories/profile_repository.dart' show UnavailableFollowProfile;
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-
-import '../../../core/theme/app_theme.dart';
+import '../../../shared/widgets/follow_button.dart';
+import '../../../shared/widgets/safe_image.dart';
 import '../../auth/models/profile_model.dart';
 import '../providers/profile_provider.dart';
 
-/// Màn hình hiển thị danh sách Người theo dõi / Đang theo dõi
-/// Port từ FollowListActivity.java, FollowersListFragment.java, FollowingListFragment.java
-class FollowListScreen extends ConsumerWidget {
+class FollowListScreen extends ConsumerStatefulWidget {
   final String userId;
   final int initialTabIndex;
-
   const FollowListScreen({
     super.key,
     required this.userId,
     required this.initialTabIndex,
   });
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final profileState = ref.watch(userProfileStreamProvider(userId));
+  ConsumerState<FollowListScreen> createState() => _FollowListScreenState();
+}
 
+class _FollowListScreenState extends ConsumerState<FollowListScreen> {
+  int _limit = 50;
+  String get userId => widget.userId;
+  int get initialTabIndex => widget.initialTabIndex;
+  @override
+  Widget build(BuildContext context) {
+    final profile = ref.watch(userProfileStreamProvider(userId));
     return DefaultTabController(
       length: 2,
       initialIndex: initialTabIndex,
       child: Scaffold(
-        backgroundColor: Colors.black,
         appBar: AppBar(
-          backgroundColor: Colors.black,
-          elevation: 0,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: Colors.white),
-            onPressed: () => context.pop(),
-          ),
-          title: profileState.when(
-            data: (profile) => Text(
-              profile?.username ?? 'Hồ sơ',
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-            loading: () => const SizedBox(),
-            error: (error, _) => const SizedBox(),
-          ),
+          title: Text(profile.valueOrNull?.username ?? 'Kết nối nhà nông'),
           bottom: const TabBar(
-            indicatorColor: AppTheme.primaryColor,
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white54,
-            labelStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             tabs: [
               Tab(text: 'Đang theo dõi'),
               Tab(text: 'Người theo dõi'),
@@ -56,105 +42,131 @@ class FollowListScreen extends ConsumerWidget {
         ),
         body: TabBarView(
           children: [
-            // Tab 0: Đang theo dõi (Following)
-            _buildFollowingTab(ref),
-
-            // Tab 1: Người theo dõi (Followers)
-            _buildFollowersTab(ref),
+            _list(
+              context,
+              ref,
+              ref.watch(
+                connectionListProvider((
+                  uid: userId,
+                  relation: 'following',
+                  limit: _limit,
+                )),
+              ),
+              () => ref.invalidate(
+                connectionListProvider((
+                  uid: userId,
+                  relation: 'following',
+                  limit: _limit,
+                )),
+              ),
+              'Bạn chưa theo dõi ai.',
+            ),
+            _list(
+              context,
+              ref,
+              ref.watch(
+                connectionListProvider((
+                  uid: userId,
+                  relation: 'followers',
+                  limit: _limit,
+                )),
+              ),
+              () => ref.invalidate(
+                connectionListProvider((
+                  uid: userId,
+                  relation: 'followers',
+                  limit: _limit,
+                )),
+              ),
+              'Chưa có người theo dõi.',
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildFollowingTab(WidgetRef ref) {
-    final followingState = ref.watch(followingFutureProvider(userId));
-
-    return followingState.when(
-      data: (list) {
-        if (list.isEmpty) {
-          return const Center(
-            child: Text(
-              'Chưa theo dõi ai.',
-              style: TextStyle(color: Colors.white30, fontSize: 15),
-            ),
-          );
-        }
-
-        return ListView.separated(
-          padding: const EdgeInsets.all(8),
-          itemCount: list.length,
-          separatorBuilder: (context, index) => const Divider(color: Colors.white10, height: 1),
-          itemBuilder: (context, index) => _buildUserRow(context, list[index]),
-        );
-      },
-      loading: () => const Center(
-        child: CircularProgressIndicator(
-          valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primaryColor),
+  Widget _list(
+    BuildContext context,
+    WidgetRef ref,
+    AsyncValue<List<ProfileModel>> state,
+    VoidCallback retry,
+    String emptyText,
+  ) => state.when(
+    loading: () => const Center(child: CircularProgressIndicator()),
+    error: (error, _) => Center(
+      child: TextButton(
+        onPressed: retry,
+        child: Text(
+          error is FirebaseException && error.code == 'unauthenticated'
+              ? 'Vui lòng đăng nhập để xem danh sách.'
+              : error is FirebaseException && error.code == 'permission-denied'
+              ? 'Chưa được cấp quyền xem danh sách. Thử lại'
+              : 'Không tải được danh sách. Kiểm tra kết nối và thử lại',
         ),
       ),
-      error: (error, _) => Center(
-        child: Text('Lỗi: ${error.toString()}', style: const TextStyle(color: Colors.redAccent)),
-      ),
-    );
-  }
-
-  Widget _buildFollowersTab(WidgetRef ref) {
-    final followersState = ref.watch(followersFutureProvider(userId));
-
-    return followersState.when(
-      data: (list) {
-        if (list.isEmpty) {
-          return const Center(
-            child: Text(
-              'Chưa có người theo dõi.',
-              style: TextStyle(color: Colors.white30, fontSize: 15),
+    ),
+    data: (users) => users.isEmpty
+        ? Center(child: Text(emptyText))
+        : RefreshIndicator(
+            onRefresh: () async {
+              retry();
+            },
+            child: ListView.builder(
+              itemCount: users.length + (users.length >= _limit ? 1 : 0),
+              itemBuilder: (context, index) {
+                if (index == users.length)
+                  return TextButton(
+                    onPressed: () => setState(() => _limit += 50),
+                    child: const Text('Tải thêm'),
+                  );
+                final saved = users[index];
+                final user = saved is UnavailableFollowProfile
+                    ? saved
+                    : ref
+                              .watch(userProfileStreamProvider(saved.userId))
+                              .valueOrNull ??
+                          saved;
+                return ListTile(
+                  leading: SafeImage(
+                    imageUrl: user.avatarUrl,
+                    width: 44,
+                    height: 44,
+                    borderRadius: BorderRadius.circular(22),
+                    placeholderIcon: Icons.person,
+                  ),
+                  title: Text(
+                    user.fullname.isEmpty ? user.username : user.fullname,
+                  ),
+                  subtitle: user.username.isEmpty
+                      ? Text(
+                          saved is UnavailableFollowProfile &&
+                                  saved.reason != 'missing'
+                              ? 'Hồ sơ lỗi hoặc chưa được cấp quyền truy cập.'
+                              : 'Hồ sơ đã bị xóa',
+                        )
+                      : Text('@${user.username}'),
+                  trailing:
+                      user is UnavailableFollowProfile &&
+                          user.reason != 'missing'
+                      ? TextButton(
+                          onPressed: retry,
+                          child: const Text('Thử lại'),
+                        )
+                      : user.username.isEmpty
+                      ? null
+                      : FollowButton(
+                          targetUid: user.userId,
+                          targetUsername: user.username,
+                          compact: true,
+                          width: 56,
+                        ),
+                  onTap: user is UnavailableFollowProfile
+                      ? null
+                      : () => context.push('/user/${user.userId}'),
+                );
+              },
             ),
-          );
-        }
-
-        return ListView.separated(
-          padding: const EdgeInsets.all(8),
-          itemCount: list.length,
-          separatorBuilder: (context, index) => const Divider(color: Colors.white10, height: 1),
-          itemBuilder: (context, index) => _buildUserRow(context, list[index]),
-        );
-      },
-      loading: () => const Center(
-        child: CircularProgressIndicator(
-          valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primaryColor),
-        ),
-      ),
-      error: (error, _) => Center(
-        child: Text('Lỗi: ${error.toString()}', style: const TextStyle(color: Colors.redAccent)),
-      ),
-    );
-  }
-
-  Widget _buildUserRow(BuildContext context, ProfileModel user) {
-    return ListTile(
-      leading: CircleAvatar(
-        radius: 22,
-        backgroundColor: Colors.grey[900],
-        backgroundImage: user.avatarUrl.isNotEmpty
-            ? CachedNetworkImageProvider(user.avatarUrl, maxWidth: 100)
-            : const AssetImage('assets/images/default_avatar.png') as ImageProvider,
-        child: user.avatarUrl.isEmpty
-            ? const Icon(Icons.person, size: 22, color: Colors.white54)
-            : null,
-      ),
-      title: Text(
-        user.fullname.isNotEmpty ? user.fullname : user.username,
-        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
-      ),
-      subtitle: Text(
-        '@${user.username}',
-        style: const TextStyle(color: Colors.white54, fontSize: 13),
-      ),
-      trailing: const Icon(Icons.arrow_forward_ios, color: Colors.white24, size: 14),
-      onTap: () {
-        context.push('/user/${user.userId}');
-      },
-    );
-  }
+          ),
+  );
 }

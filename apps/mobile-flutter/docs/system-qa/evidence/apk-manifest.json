@@ -1,0 +1,14 @@
+{
+  "head": "1b6c583efc876bca4da4321e6089a10ff900ff4c",
+  "working_tree": "dirty; pre-existing staged/unstaged changes preserved",
+  "apk": "build/app/outputs/flutter-apk/app-debug.apk",
+  "sha256": "9b43e10b90e7e6c65a79fc4b379ff26aa855b640ec476571d1693a6cb51805fb",
+  "bytes": 199659692,
+  "built_at_local": "2026-12-05T12:24:48.961387",
+  "applicationId": "com.example.toptop_flutter",
+  "version": "1.0.0+1",
+  "device": "Xiaomi 24069RA21C / peridot Android 16 API36",
+  "install": "Success; final APK installed before fresh home evidence",
+  "package_evidence": "android-package.txt",
+  "cloudinary_service_sha256": "c6cf8524c5b012f4ab3001ce5541911740b7cf12571e3844fa2020140630c87a"
+}

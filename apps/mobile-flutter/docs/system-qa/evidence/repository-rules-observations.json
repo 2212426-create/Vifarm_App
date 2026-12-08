@@ -1,0 +1,51 @@
+[
+  {
+    "id": "SEC-LOCAL-01",
+    "severity": "P0",
+    "security": "FAIL",
+    "observed": "Repository rules allow guest read of a private video"
+  },
+  {
+    "id": "SEC-LOCAL-02",
+    "severity": "P0",
+    "security": "FAIL",
+    "observed": "Repository rules allow self role escalation"
+  },
+  {
+    "id": "SEC-LOCAL-03",
+    "severity": "P0",
+    "security": "FAIL",
+    "observed": "Repository rules accept a forged order with no inventory write"
+  },
+  {
+    "id": "SEC-LOCAL-04",
+    "severity": "P0",
+    "security": "FAIL",
+    "observed": "Repository product rule checks the new sellerId and permits ownership takeover"
+  },
+  {
+    "id": "SEC-LOCAL-05",
+    "severity": "P0",
+    "security": "FAIL",
+    "observed": "Repository RTDB rules allow any authenticated user to read an unrelated private room"
+  },
+  {
+    "id": "SEC-LOCAL-06",
+    "severity": "P0",
+    "security": "FAIL",
+    "observed": "Root repository Rules allow nonmember group-message reads and writes"
+  },
+  {
+    "id": "PERM-LOCAL-07",
+    "severity": "P1",
+    "functional": "FAIL",
+    "observed": "Canonical send includes recipient ChatList write, denied by repository owner-only preview rule"
+  },
+  {
+    "id": "SEC-LOCAL-08",
+    "severity": "P0",
+    "security": "FAIL",
+    "normalization": "UTF-8 BOM stripped in memory only; raw file compile failure recorded separately",
+    "observed": "Alternate firebase/firestore.rules exposes private entries when parent journal is public"
+  }
+]

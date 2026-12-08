@@ -1,3 +1,4 @@
+import '../../../core/providers/firebase_providers.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -40,11 +41,34 @@ class _ChatListTileState extends ConsumerState<ChatListTile> {
               context,
               tapPosition: _tapPosition,
               chat: widget.chat,
-              onMarkUnread: () {
-                FirebaseFirestore.instance
-                    .collection('chats')
-                    .doc(widget.chat.id)
-                    .update({'isRead': !widget.chat.isRead});
+              onMarkUnread: () async {
+                try {
+                  if (!widget.chat.isGroup && currentUid != null) {
+                    final other = widget.chat.memberIds.firstWhere(
+                      (id) => id != currentUid,
+                      orElse: () => '',
+                    );
+                    if (other.isNotEmpty) {
+                      await ref
+                          .read(realtimeDbProvider)
+                          .ref('ChatList/$currentUid/$other/isRead')
+                          .set(!widget.chat.isRead);
+                    }
+                  } else {
+                    await FirebaseFirestore.instance
+                        .collection('chats')
+                        .doc(widget.chat.id)
+                        .update({'isRead': !widget.chat.isRead});
+                  }
+                } catch (_) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Không cập nhật được trạng thái đọc.'),
+                      ),
+                    );
+                  }
+                }
               },
               onArchive: () {
                 FirebaseFirestore.instance
@@ -200,7 +224,15 @@ class _ChatListTileState extends ConsumerState<ChatListTile> {
                 widget.chat.lastMessage!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, color: Colors.grey),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: widget.chat.isRead
+                      ? Theme.of(context).colorScheme.onSurfaceVariant
+                      : Theme.of(context).colorScheme.onSurface,
+                  fontWeight: widget.chat.isRead
+                      ? FontWeight.normal
+                      : FontWeight.bold,
+                ),
               )
             : null,
         trailing: Column(
@@ -211,6 +243,12 @@ class _ChatListTileState extends ConsumerState<ChatListTile> {
               Text(
                 _formatTime(widget.chat.lastMessageAt!),
                 style: const TextStyle(fontSize: 11, color: Colors.grey),
+              ),
+            if (!widget.chat.isRead)
+              Icon(
+                Icons.circle,
+                size: 10,
+                color: Theme.of(context).colorScheme.primary,
               ),
             if (widget.chat.isPinned)
               const Padding(

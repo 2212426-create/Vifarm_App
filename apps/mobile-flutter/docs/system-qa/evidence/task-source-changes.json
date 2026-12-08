@@ -1,0 +1,87 @@
+[
+  {
+    "file": "lib/main.dart",
+    "before": "e97242164f18a7dbad28d26f3cddee0a944f7e7304c18692bef8f4be082a403d",
+    "after": "acc84cdc05b14a5cc4d9dfc91f5e025ca6de727cd2a3ab9552f6d68eb2f7156a"
+  },
+  {
+    "file": "lib/features/video_upload/layouts/video_description_screen.dart",
+    "before": "6c8c7d2b3578d52ca35f52bf09f2cb75efedc2cb29ee545e9f7b62b44cd3f631",
+    "after": "d5f3e7236d5626838d6aa514a825908d262c7bf1dd00227bd80d6cf4c03f28e1"
+  },
+  {
+    "file": "lib/features/video_upload/providers/upload_provider.dart",
+    "before": "3b2037b088eb0401e4973f8d260c3199ebde33b50520dbea483db30093327d46",
+    "after": "49b8522c2131ec589e7445fd1b0fd9713656c5468add9c0fcae7edda8572f107"
+  },
+  {
+    "file": "lib/features/video_upload/repositories/upload_repository.dart",
+    "before": "0aae0d063cd6347b020e79c48b1df9720459cca3234f27ea12313821910da63e",
+    "after": "694ca3ae263052e29bff0cb9675a965f8f8dd86841342063fc06b3fd51d53b32"
+  },
+  {
+    "file": "lib/features/video_feed/layouts/video_feed_screen.dart",
+    "before": "c45e007821322e707892ab3a6a0a197c32393d69abcaa3f498f7804cdcf6d905",
+    "after": "937879642cf763dbb2ab4adb0fbdbef19c3da399bbac3f09b5e3a38f7d4a6024"
+  },
+  {
+    "file": "lib/features/video_feed/models/video_access.dart",
+    "before": "ca7093df0d39f93d61899eaeda9e8a55a4e4c70a7864f257513022b1ad711b63",
+    "after": "e663de97f6eb01c7c365c42502f6581baacfa3b848e602ee350101ef90060c87"
+  },
+  {
+    "file": "lib/features/video_feed/providers/video_provider.dart",
+    "before": "eae7263604cdee3e62c4dafc04cc04e34c8d766e6a34f860a6f9b4cdfd1090fc",
+    "after": "88e375fb971d7abd0298ec3fa9a43fd9d1013c1a5dac15c774e170aec4ba0d75"
+  },
+  {
+    "file": "lib/features/video_feed/repositories/video_repository.dart",
+    "before": "6d27241d7400e52bb93f2779df91e4af93c3b469026054b611ac93346fe38503",
+    "after": "4ec87de431379dca429c849f8a94e57def330ba66c140a0ef41c5cc5dd6bb9e5"
+  },
+  {
+    "file": "lib/features/settings/layouts/delete_account_screen.dart",
+    "before": "113282a229ddc02467afe640b27d8186f6cdedd2a48075dfa38b77756ea5bca4",
+    "after": "531bb79383db53a7df69f9e3f5be6b5fec9883a970764810ae8cbf0bf15a1090"
+  },
+  {
+    "file": "lib/features/search/repositories/search_repository.dart",
+    "before": "23810dba4bbe77e120012763c0e2282f40f32b2d97573e76fda48a3f2f24b81c",
+    "after": "31b36c7f27bb5214ce8355ebcb9164de6b6c2f5133a3b265ece5657b1b77f5fb"
+  },
+  {
+    "file": "lib/features/profile/repositories/profile_repository.dart",
+    "before": "142b76ea86529c53ad795908c68114e3baef6e96d460e396fd76783f64e3d391",
+    "after": "c4cc6000a43f9ff731a02f8ad43a10850bbf440cbe4c807ab81a2ff4ae43d40e"
+  },
+  {
+    "file": "lib/features/near_me/repositories/weather_repository.dart",
+    "before": "44dc5cae3e6bec0b2c2a11f1ae3b48f3eb08426d621470819ad6428220c3a136",
+    "after": "827912024f200fb814f6a159d488ee4ca577c9b04d4a6748991e1595513261ac"
+  },
+  {
+    "file": "lib/features/hashtags/layouts/hashtag_screen.dart",
+    "before": "b98542565e739a3b5a507ce5b57f6b84e1b57dc67a5680b3b1a36b3277710fbc",
+    "after": "220ffdbd4096bad6dd645bffeaa7645b6268ab840d757a4d88124066e8d5bd0a"
+  },
+  {
+    "file": "lib/features/farm_journal/repositories/journal_repository.dart",
+    "before": "d8fdef911525d00b2f1fff6ebc3c130b93f37daed514f675f21fdf6296b81cd6",
+    "after": "2e86105d3e38f9945279c71bd21092bdecaec5d0c763d92f5f4a900e83d3af2e"
+  },
+  {
+    "file": "lib/features/comments/repositories/comment_repository.dart",
+    "before": "754eb571174b8f8964093a4deed76ed216d180c470a694edf8ee40657d6eed37",
+    "after": "90513324a45f8e55dc35718dee0009b0a11967fcc83fc94e762de901977c7729"
+  },
+  {
+    "file": "lib/features/comments/widgets/comment_bottom_sheet.dart",
+    "before": "fe95f7407b2897f780550e1d71a1777cb612b39bc3b0a1fd8fed152049dbb905",
+    "after": "72c6ec0e8fc2b5ad8dfcf0317d923e7836a447bdd8b0812383395d39994c2d47"
+  },
+  {
+    "file": "lib/features/auth/repositories/auth_repository.dart",
+    "before": "1559306ecb981054defc5e9e2e7760520df3c4bb1f699bdc8756a433fc57c7c7",
+    "after": "efce8de5a633e2505cfc3c0f73145c850c187517b1730543f9afea5113813ce7"
+  }
+]

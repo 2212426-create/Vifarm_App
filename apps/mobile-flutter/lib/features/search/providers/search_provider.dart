@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/providers/firebase_providers.dart';
@@ -5,13 +6,13 @@ import '../../auth/providers/auth_provider.dart';
 import '../../auth/models/profile_model.dart';
 import '../../video_feed/models/video_model.dart';
 import '../../video_feed/providers/video_provider.dart';
+import '../../products/models/product_model.dart';
+import '../../store/models/store_model.dart';
 import '../repositories/search_repository.dart';
 
 /// Provider cho SearchRepository
 final searchRepositoryProvider = Provider<SearchRepository>((ref) {
-  return SearchRepository(
-    firestore: ref.watch(firestoreProvider),
-  );
+  return SearchRepository(firestore: ref.watch(firestoreProvider));
 });
 
 /// StateProvider lưu trữ từ khóa tìm kiếm hiện tại
@@ -42,7 +43,7 @@ class SearchHistoryNotifier extends StateNotifier<List<String>> {
     final newList = List<String>.from(state);
     newList.remove(cleanQuery); // Xóa nếu đã tồn tại để đưa lên đầu
     newList.insert(0, cleanQuery); // Thêm vào đầu danh sách
-    
+
     if (newList.length > 10) {
       newList.removeLast(); // Giới hạn tối đa 10 mục
     }
@@ -55,11 +56,13 @@ class SearchHistoryNotifier extends StateNotifier<List<String>> {
     if (ref != null) {
       final user = ref.read(currentUserProvider);
       if (user != null) {
-        ref.read(videoRepositoryProvider).recordInterest(
-          tags: [cleanQuery], // Coi từ khóa là 1 tag tiềm năng
-          currentUid: user.uid,
-          weight: 2,
-        );
+        ref
+            .read(videoRepositoryProvider)
+            .recordInterest(
+              tags: [cleanQuery], // Coi từ khóa là 1 tag tiềm năng
+              currentUid: user.uid,
+              weight: 2,
+            );
       }
     }
   }
@@ -70,13 +73,19 @@ class SearchHistoryNotifier extends StateNotifier<List<String>> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefsKey);
   }
+
+  Future<void> removeQuery(String query) async {
+    state = state.where((item) => item != query).toList();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_prefsKey, state);
+  }
 }
 
 /// Provider lịch sử tìm kiếm
 final searchHistoryProvider =
     StateNotifierProvider<SearchHistoryNotifier, List<String>>((ref) {
-  return SearchHistoryNotifier();
-});
+      return SearchHistoryNotifier();
+    });
 
 /// FutureProvider danh sách hashtag thịnh hành
 final trendingTagsProvider = FutureProvider<List<String>>((ref) {
@@ -89,15 +98,93 @@ final trendingVideosProvider = FutureProvider<List<VideoModel>>((ref) {
 });
 
 /// FutureProvider danh sách kết quả tìm kiếm người dùng
-final userSearchResultsProvider =
-    FutureProvider.family<List<ProfileModel>, String>((ref, query) {
-  if (query.trim().isEmpty) return const [];
-  return ref.watch(searchRepositoryProvider).searchUsers(query);
-});
+class SearchResults<T> {
+  final List<T> items;
+  final DocumentSnapshot<Map<String, dynamic>>? cursor;
+  final bool isLoading;
+  final bool hasMore;
+  final Object? error;
+  bool get hasError => error != null;
+  List<T>? get valueOrNull => items;
+  const SearchResults({
+    this.items = const [],
+    this.cursor,
+    this.isLoading = false,
+    this.hasMore = true,
+    this.error,
+  });
+}
 
-/// FutureProvider danh sách kết quả tìm kiếm video
-final videoSearchResultsProvider =
-    FutureProvider.family<List<VideoModel>, String>((ref, query) {
-  if (query.trim().isEmpty) return const [];
-  return ref.watch(searchRepositoryProvider).searchVideos(query);
-});
+/// Only pagination state: the matching algorithm lives in the repository.
+class SearchResultsController<T> extends StateNotifier<SearchResults<T>> {
+  final Future<SearchPage<T>> Function(DocumentSnapshot<Map<String, dynamic>>?)
+  _load;
+  SearchResultsController(this._load) : super(SearchResults<T>()) {
+    loadMore();
+  }
+  Future<void> loadMore() async {
+    if (state.isLoading || !state.hasMore) return;
+    final previous = state;
+    state = SearchResults(
+      items: previous.items,
+      cursor: previous.cursor,
+      isLoading: true,
+      hasMore: previous.hasMore,
+    );
+    try {
+      final page = await _load(previous.cursor);
+      if (!mounted) return;
+      state = SearchResults(
+        items: [...previous.items, ...page.items],
+        cursor: page.cursor,
+        hasMore: page.hasMore,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      state = SearchResults(
+        items: previous.items,
+        cursor: previous.cursor,
+        hasMore: previous.hasMore,
+        error: error,
+      );
+    }
+  }
+}
+
+final userSearchResultsProvider = StateNotifierProvider.autoDispose
+    .family<
+      SearchResultsController<ProfileModel>,
+      SearchResults<ProfileModel>,
+      String
+    >((ref, key) {
+      final repo = ref.watch(searchRepositoryProvider);
+      return SearchResultsController(
+        (cursor) => repo.searchUsersPage(key, after: cursor),
+      );
+    });
+final videoSearchResultsProvider = StateNotifierProvider.autoDispose
+    .family<
+      SearchResultsController<VideoModel>,
+      SearchResults<VideoModel>,
+      String
+    >((ref, key) {
+      final repo = ref.watch(searchRepositoryProvider);
+      return SearchResultsController(
+        (cursor) => repo.searchVideosPage(key, after: cursor),
+      );
+    });
+
+final productSearchResultsProvider = FutureProvider.autoDispose
+    .family<List<ProductModel>, String>((ref, query) {
+      return ref.watch(searchRepositoryProvider).searchProducts(query);
+    });
+final storeSearchResultsProvider = FutureProvider.autoDispose
+    .family<List<StoreModel>, String>((ref, query) {
+      return ref.watch(searchRepositoryProvider).searchStores(query);
+    });
+final techniqueSearchResultsProvider = FutureProvider.autoDispose
+    .family<List<VideoModel>, String>((ref, query) {
+      return ref
+          .watch(searchRepositoryProvider)
+          .searchVideos(query, techniquesOnly: true);
+    });

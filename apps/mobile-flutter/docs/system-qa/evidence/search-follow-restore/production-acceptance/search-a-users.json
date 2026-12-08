@@ -1,0 +1,77 @@
+[
+  {
+    "label": "Back",
+    "bounds": "[12,136][156,280]",
+    "focused": "false"
+  },
+  {
+    "label": "a",
+    "bounds": "[168,136][1184,280]",
+    "focused": "true"
+  },
+  {
+    "label": "X\u00f3a t\u1eeb kh\u00f3a",
+    "bounds": "[1040,136][1184,280]",
+    "focused": "false"
+  },
+  {
+    "label": "N\u00f4ng s\u1ea3n\nTab 2 of 6",
+    "bounds": "[0,292][123,436]",
+    "focused": "false"
+  },
+  {
+    "label": "Video\nTab 3 of 6",
+    "bounds": "[123,292][335,436]",
+    "focused": "false"
+  },
+  {
+    "label": "C\u1eeda h\u00e0ng\nTab 4 of 6",
+    "bounds": "[335,292][622,436]",
+    "focused": "false"
+  },
+  {
+    "label": "Ng\u01b0\u1eddi d\u00f9ng\nTab 5 of 6",
+    "bounds": "[622,292][954,436]",
+    "focused": "false"
+  },
+  {
+    "label": "K\u1ef9 thu\u1eadt\nTab 6 of 6",
+    "bounds": "[954,292][1220,436]",
+    "focused": "false"
+  },
+  {
+    "label": "Phung Nguyen Hoai Bo\n@Phung Nguyen Hoai Bo",
+    "bounds": "[36,472][1184,856]",
+    "focused": "false"
+  },
+  {
+    "label": "Theo d\u00f5i",
+    "bounds": "[853,700][1136,820]",
+    "focused": "false"
+  },
+  {
+    "label": "e2e_creator_b\n@e2e_creator_b",
+    "bounds": "[36,856][1184,1240]",
+    "focused": "false"
+  },
+  {
+    "label": "Theo d\u00f5i",
+    "bounds": "[853,1084][1136,1204]",
+    "focused": "false"
+  },
+  {
+    "label": "\u0110oan \u0110oan\n@\u0110oan \u0110oan",
+    "bounds": "[36,1240][1184,1624]",
+    "focused": "false"
+  },
+  {
+    "label": "Theo d\u00f5i",
+    "bounds": "[853,1468][1136,1588]",
+    "focused": "false"
+  },
+  {
+    "label": "Vo Thi Minh An\n@minhan",
+    "bounds": "[36,1624][1184,1685]",
+    "focused": "false"
+  }
+]

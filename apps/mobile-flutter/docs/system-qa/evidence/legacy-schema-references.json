@@ -1,0 +1,507 @@
+[
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ChatActivity.java",
+    "line": 106,
+    "code": "FirebaseFirestore.getInstance().collection(\"profiles\").document(receiverId).get()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ChatActivity.java",
+    "line": 121,
+    "code": "FirebaseFirestore.getInstance().collection(\"profiles\").document(fUser.getUid())"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ChatActivity.java",
+    "line": 148,
+    "code": "String msgKey = ref.child(\"Chats\").child(roomId).push().getKey();"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ChatActivity.java",
+    "line": 175,
+    "code": "FirebaseFirestore.getInstance().collection(\"profiles\").document(sender)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\CommentActivity.java",
+    "line": 211,
+    "code": "FirebaseFirestore.getInstance().collection(\"profiles\").document(uid)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\CommentActivity.java",
+    "line": 392,
+    "code": "db.collection(\"videos\").document(videoId)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\DeleteVideoSettingActivity.java",
+    "line": 87,
+    "code": "db.collection(\"videos\").document(videoId).get().addOnCompleteListener(task -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\DeleteVideoSettingActivity.java",
+    "line": 125,
+    "code": "db.collection(\"videos\").document(videoId).delete();"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\DeleteVideoSettingActivity.java",
+    "line": 129,
+    "code": "db.collection(\"profiles\").document(authorVideoId)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\DescriptionVideoActivity.java",
+    "line": 149,
+    "code": "db.collection(\"videos\").document(targetVideoId).get()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\DescriptionVideoActivity.java",
+    "line": 345,
+    "code": "db.collection(\"videos\").document(targetVideoId)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\DescriptionVideoActivity.java",
+    "line": 351,
+    "code": "db.collection(\"profiles\").document(user.getUid())"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\DescriptionVideoActivity.java",
+    "line": 400,
+    "code": "db.collection(\"profiles\").document(user.getUid()).get()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\DescriptionVideoActivity.java",
+    "line": 513,
+    "code": "db.collection(\"videos\").whereEqualTo(\"copyrightFileHash\", fileHash).limit(1).get()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\DescriptionVideoActivity.java",
+    "line": 547,
+    "code": "db.collection(\"videos\").document(Id).set(videoData);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\DescriptionVideoActivity.java",
+    "line": 561,
+    "code": "db.collection(\"profiles\").document(uid).collection(\"public_videos\").document(Id).set(summaryData);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\EditActivity.java",
+    "line": 231,
+    "code": "DocumentReference profileDoc = db.collection(\"profiles\").document(user.getUid());"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\EditActivity.java",
+    "line": 284,
+    "code": "DocumentReference profileDoc = db.collection(\"profiles\").document(user.getUid());"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\EditProfileActivity.java",
+    "line": 116,
+    "code": "db.collection(\"profiles\").document(user.getUid()).get().addOnSuccessListener(doc -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\EditProfileActivity.java",
+    "line": 162,
+    "code": "db.collection(\"profiles\").document(user.getUid()).set(nameUpdate, SetOptions.merge())"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\EditProfileActivity.java",
+    "line": 200,
+    "code": "db.collection(\"profiles\").document(user.getUid())"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\EmailSignInActivity.java",
+    "line": 193,
+    "code": "db.collection(\"profiles\").document(uid).get()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\EmailSignInActivity.java",
+    "line": 216,
+    "code": "db.collection(\"profiles\").document(uid).set(profile)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\EmailSignupActivity.java",
+    "line": 157,
+    "code": "db.collection(\"profiles\").document(uid).set(profileData)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 93,
+    "code": "DocumentReference docRef = db.collection(\"profiles\").document(currentUserID)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 94,
+    "code": ".collection(\"following\").document(userId);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 133,
+    "code": "db.collection(\"profiles\").document(currentUserID)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 134,
+    "code": ".collection(\"following\").document(userId)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 146,
+    "code": "db.collection(\"profiles\").document(userId)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 147,
+    "code": ".collection(\"followers\").document(currentUserID)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 155,
+    "code": "db.collection(\"profiles\").document(currentUserID).get().addOnSuccessListener(doc -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 177,
+    "code": "db.collection(\"profiles\").document(currentUserID)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 178,
+    "code": ".collection(\"following\").document(userId)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 188,
+    "code": "db.collection(\"profiles\").document(userId)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 189,
+    "code": ".collection(\"followers\").document(currentUserID)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 220,
+    "code": "DocumentReference docRef = db.collection(\"profiles\").document(userId);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 250,
+    "code": "db.collection(\"profiles\").document(uid).collection(\"followers\").get()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 253,
+    "code": "db.collection(\"profiles\").document(uid).update(\"followers\", count);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 255,
+    "code": "db.collection(\"profiles\").document(uid).collection(\"following\").get()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FollowActivity.java",
+    "line": 258,
+    "code": "db.collection(\"profiles\").document(uid).update(\"following\", count);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\FullScreenAvatarActivity.java",
+    "line": 68,
+    "code": "FirebaseFirestore.getInstance().collection(\"profiles\").document(user.getUid()).get()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\InboxActivity.java",
+    "line": 172,
+    "code": "db.collection(\"profiles\").document(id).get().addOnSuccessListener(documentSnapshot -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 119,
+    "code": "docRef = db.collection(\"profiles\").document(userId);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 189,
+    "code": "db.collection(\"profiles\").document(currentUserID)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 190,
+    "code": ".collection(\"following\").document(userId).get().addOnCompleteListener(task -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 205,
+    "code": "db.collection(\"videos\")"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 360,
+    "code": "db.collection(\"profiles\").document(uid).collection(\"followers\").get()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 363,
+    "code": "db.collection(\"profiles\").document(uid).update(\"followers\", count);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 366,
+    "code": "db.collection(\"profiles\").document(uid).collection(\"following\").get()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 369,
+    "code": "db.collection(\"profiles\").document(uid).update(\"following\", count);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 379,
+    "code": "db.collection(\"profiles\").document(currentUserID).collection(\"following\").document(userId).set(data).addOnSuccessListener(aVoid -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 384,
+    "code": "db.collection(\"profiles\").document(userId).collection(\"followers\").document(currentUserID).set(data1).addOnSuccessListener(aVoid -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 388,
+    "code": "db.collection(\"profiles\").document(currentUserID).get().addOnSuccessListener(doc -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 407,
+    "code": "db.collection(\"profiles\").document(currentUserID).collection(\"following\").document(userId).delete().addOnSuccessListener(aVoid -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 411,
+    "code": "db.collection(\"profiles\").document(userId).collection(\"followers\").document(currentUserID).delete().addOnSuccessListener(aVoid -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 426,
+    "code": "db.collection(\"videos\").whereEqualTo(\"authorId\", userId).get().addOnCompleteListener(task -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\ProfileActivity.java",
+    "line": 442,
+    "code": "db.collection(\"profiles\").document(userId).update(\"likes\", totalLikes);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\VideoActivity.java",
+    "line": 85,
+    "code": "videoListener = db.collection(\"videos\").document(videoId)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\activity\\VideoHomeScreenActivity.java",
+    "line": 92,
+    "code": "videoListener = db.collection(\"videos\")"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\CommentAdapter.java",
+    "line": 169,
+    "code": "db.collection(\"profiles\").document(comment.getAuthorId())"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\FollowerAdapter.java",
+    "line": 70,
+    "code": "db.collection(\"profiles\").document(userId).get().addOnSuccessListener(doc -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\FollowingAdapter.java",
+    "line": 66,
+    "code": "db.collection(\"profiles\").document(userId).get().addOnSuccessListener(doc -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\VideoAdapter.java",
+    "line": 208,
+    "code": "firestore.collection(\"videos\").document(videoId)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\VideoAdapter.java",
+    "line": 218,
+    "code": "firestore.collection(\"profiles\").document(authorId)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\VideoAdapter.java",
+    "line": 493,
+    "code": "FirebaseFirestore.getInstance().collection(\"profiles\").document(authorId)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\VideoAdapter.java",
+    "line": 581,
+    "code": "firestore.collection(\"videos\").document(boundVideoId).update(\"totalLikes\", com.google.firebase.firestore.FieldValue.increment(1));"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\VideoAdapter.java",
+    "line": 582,
+    "code": "firestore.collection(\"profiles\").document(authorId).update(\"likes\", com.google.firebase.firestore.FieldValue.increment(1));"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\VideoAdapter.java",
+    "line": 585,
+    "code": "firestore.collection(\"profiles\").document(currentUid).get().addOnSuccessListener(doc -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\VideoAdapter.java",
+    "line": 599,
+    "code": "firestore.collection(\"videos\").document(boundVideoId).update(\"totalLikes\", com.google.firebase.firestore.FieldValue.increment(-1));"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\VideoAdapter.java",
+    "line": 600,
+    "code": "firestore.collection(\"profiles\").document(authorId).update(\"likes\", com.google.firebase.firestore.FieldValue.increment(-1));"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\VideoAdapter.java",
+    "line": 642,
+    "code": "FirebaseFirestore.getInstance().collection(\"videos\").document(boundVideoId)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\VideoAdapter.java",
+    "line": 893,
+    "code": "FirebaseFirestore.getInstance().collection(\"profiles\").document(partner.id)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\VideoAdapter.java",
+    "line": 927,
+    "code": "String msgKey = ref.child(\"Chats\").child(roomId).push().getKey();"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\adapters\\VideoAdapter.java",
+    "line": 951,
+    "code": "FirebaseFirestore.getInstance().collection(\"profiles\").document(senderId)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\FollowersListFragment.java",
+    "line": 101,
+    "code": "db.collection(\"profiles\").document(user.getUid()).collection(\"followers\").get().addOnCompleteListener(new OnCompleteListener<QuerySnapshot>() {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\FollowingListFragment.java",
+    "line": 109,
+    "code": "db.collection(\"profiles\").document(user.getUid()).collection(\"following\").get().addOnCompleteListener(new OnCompleteListener<QuerySnapshot>() {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\InboxFragment.java",
+    "line": 156,
+    "code": "db.collection(\"profiles\").document(id).get().addOnSuccessListener(documentSnapshot -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 144,
+    "code": "docRef = db.collection(\"profiles\").document(userId);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 211,
+    "code": "db.collection(\"profiles\").document(currentUserID)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 212,
+    "code": ".collection(\"following\").document(userId).get().addOnCompleteListener(task -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 228,
+    "code": "db.collection(\"videos\")"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 382,
+    "code": "db.collection(\"profiles\").document(uid).collection(\"followers\").get()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 385,
+    "code": "db.collection(\"profiles\").document(uid).update(\"followers\", count);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 387,
+    "code": "db.collection(\"profiles\").document(uid).collection(\"following\").get()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 390,
+    "code": "db.collection(\"profiles\").document(uid).update(\"following\", count);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 401,
+    "code": "db.collection(\"profiles\").document(currentUserID).collection(\"following\").document(userId).set(data)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 406,
+    "code": "db.collection(\"profiles\").document(userId).collection(\"followers\").document(currentUserID).set(followerData)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 412,
+    "code": "db.collection(\"profiles\").document(currentUserID).get().addOnSuccessListener(doc -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 432,
+    "code": "db.collection(\"profiles\").document(currentUserID).collection(\"following\").document(userId).delete()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 435,
+    "code": "db.collection(\"profiles\").document(userId).collection(\"followers\").document(currentUserID).delete()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 465,
+    "code": "db.collection(\"videos\").whereEqualTo(\"authorId\", userId).get().addOnCompleteListener(task -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\ProfileFragment.java",
+    "line": 479,
+    "code": "db.collection(\"profiles\").document(userId).update(\"likes\", totalLikes);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\SearchFragment.java",
+    "line": 250,
+    "code": "db.collection(\"videos\")"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\SearchFragment.java",
+    "line": 277,
+    "code": "db.collection(\"videos\")"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\SearchFragment.java",
+    "line": 303,
+    "code": "db.collection(\"profiles\")"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\SearchFragment.java",
+    "line": 322,
+    "code": "query = db.collection(\"videos\").whereArrayContains(\"hashtags\", tag).limit(10);"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\SearchFragment.java",
+    "line": 324,
+    "code": "query = db.collection(\"videos\")"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\SearchFragment.java",
+    "line": 349,
+    "code": "db.collection(\"videos\").whereArrayContains(\"hashtags\", tag.toLowerCase()).limit(10).get()"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\fragment\\VideoFragment.java",
+    "line": 121,
+    "code": "videoListener = db.collection(\"videos\").orderBy(\"timestamp\", Query.Direction.DESCENDING)"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\helper\\LegacyHashtagFixer.java",
+    "line": 38,
+    "code": "db.collection(\"videos\").get().addOnSuccessListener(queryDocumentSnapshots -> {"
+  },
+  {
+    "file": "..\\..\\apps\\mobile-android\\app\\src\\main\\java\\com\\example\\tiktokcloneproject\\helper\\LegacyHashtagFixer.java",
+    "line": 122,
+    "code": "db.collection(\"videos\").document(video.getVideoId())"
+  }
+]
