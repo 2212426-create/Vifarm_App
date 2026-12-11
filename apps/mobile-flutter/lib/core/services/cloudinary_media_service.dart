@@ -161,3 +161,53 @@ class CloudinaryMediaService {
     }
   }
 }
+
+/// Helper biến đổi URL Cloudinary sang dạng tối ưu hóa phát/xem thumbnail
+class CloudinaryMediaUrlBuilder {
+  CloudinaryMediaUrlBuilder._();
+
+  static const String playbackTransform =
+      'f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit';
+  static const String thumbnailTransform =
+      'so_0,f_jpg,q_auto:good,w_480,c_limit';
+
+  static String buildPlaybackUrl(String rawVideoUri) {
+    final trimmed = rawVideoUri.trim();
+    if (trimmed.isEmpty) return '';
+    const marker = '/video/upload/';
+    final idx = trimmed.indexOf(marker);
+    if (idx == -1 || !trimmed.contains('cloudinary.com')) {
+      return trimmed;
+    }
+    final prefix = trimmed.substring(0, idx + marker.length);
+    final rest = trimmed.substring(idx + marker.length);
+    final noQuery = rest.split('?').first;
+    final restMp4 = _replaceExtension(noQuery, '.mp4');
+    return '$prefix$playbackTransform/$restMp4';
+  }
+
+  static String buildThumbnailUrl(String rawVideoUri) {
+    final trimmed = rawVideoUri.trim();
+    if (trimmed.isEmpty) return '';
+    const marker = '/video/upload/';
+    final idx = trimmed.indexOf(marker);
+    if (idx == -1 || !trimmed.contains('cloudinary.com')) {
+      return '';
+    }
+    final prefix = trimmed.substring(0, idx + marker.length);
+    final rest = trimmed.substring(idx + marker.length);
+    final noQuery = rest.split('?').first;
+    final restJpg = _replaceExtension(noQuery, '.jpg');
+    return '$prefix$thumbnailTransform/$restJpg';
+  }
+
+  static String _replaceExtension(String path, String newExt) {
+    final dotIdx = path.lastIndexOf('.');
+    final slashIdx = path.lastIndexOf('/');
+    if (dotIdx != -1 && dotIdx > slashIdx) {
+      return '${path.substring(0, dotIdx)}$newExt';
+    }
+    return '$path$newExt';
+  }
+}
+

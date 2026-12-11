@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/media/platform_media.dart';
+import '../../../core/services/cloudinary_media_service.dart';
 import '../models/copyright_appeal_model.dart';
 import '../repositories/upload_repository.dart';
 import 'copyright_coordinator_service.dart';

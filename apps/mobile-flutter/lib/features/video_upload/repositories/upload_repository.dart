@@ -87,7 +87,14 @@ class UploadRepository {
       'timestamp': DateTime.now().millisecondsSinceEpoch,
       'status': 'active',
       'moderationStatus': moderationStatus,
-      'isPublic': true,
+      'isPublic': false,
+      'mediaState': 'pending_analysis',
+      'analysisStatus': 'queued',
+      'copyrightProtectionStatus':
+          isCopyrightProtected ? 'pending_approval' : 'none',
+      'appealStatus': 'none',
+      'activeAppealId': null,
+      'copyrightExemptionGranted': false,
       'hashtags': hashtags,
       'location': location,
       'allowDownload': allowDownload,
@@ -140,20 +147,6 @@ class UploadRepository {
           },
         );
       }
-    }
-    if (moderationStatus == 'pending' && copyrightMatch != null) {
-      batch.set(
-        _firestore.collection('copyright_moderation_queue').doc(videoId),
-        {
-          'suspect_video_id': videoId,
-          'suspect_uploader_id': authorId,
-          'original_video_id': copyrightMatch['video_id'],
-          'original_author_id': copyrightMatch['author_id'],
-          'similarity_score': copyrightMatch['calculated_similarity'],
-          'status': 'pending',
-          'created_at': DateTime.now().millisecondsSinceEpoch,
-        },
-      );
     }
     await batch.commit();
   }

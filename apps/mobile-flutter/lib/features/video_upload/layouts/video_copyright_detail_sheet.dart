@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/services/cloudinary_media_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/copyright_appeal_model.dart';
 import '../providers/upload_provider.dart';

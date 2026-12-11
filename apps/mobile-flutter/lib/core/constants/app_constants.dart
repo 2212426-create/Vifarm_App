@@ -34,6 +34,19 @@ class AppConstants {
   static const String commentsCollection = 'comments';
   static const String reportsCollection = 'reports';
   static const String userInterestsCollection = 'user_interests';
+  static const String analysisRequestsCollection = 'analysis_requests';
+  static const String copyrightAppealsCollection = 'copyright_appeals';
+  static const String moderationAuditLogsCollection = 'moderation_audit_logs';
+  static const String analysisResultsCollection = 'analysis_results';
+
+  // Feature Flags & Configs
+  static const bool useFirebaseStorage = false;
+  static const bool enableClientPreCompression = false;
+  static const bool localDemoMode = false;
+  static const String defaultLocalCopyrightApiUrl = 'http://localhost:8000';
+  static const String copyrightApiUrlStorageKey = 'copyright_api_url';
+  static const String localDemoTokenStorageKey = 'local_demo_token';
+  static const String localDemoUserStorageKey = 'local_demo_user';
 
   // Realtime Database Paths
   static const String chatPath = 'chats';
