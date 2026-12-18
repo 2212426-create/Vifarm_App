@@ -97,7 +97,7 @@ service cloud.firestore {
     // 3. Videos collection — strict moderation & copyright isolation
     match /videos/{videoId} {
       allow read: if
-        (resource.data.moderationStatus == 'approved' && resource.data.get('isPublic', true) == true) ||
+        (resource.data.moderationStatus == 'approved' && resource.data.isPublic == true) ||
         isOwner(resource.data.authorId) ||
         isAdminOrModerator();
 
@@ -201,6 +201,7 @@ service cloud.firestore {
 
     match /profiles/{userId} {
       allow read: if true;
+      allow create, update: if isOwner(userId);
 
       match /watched_videos/{videoId} {
         allow read, delete: if isOwner(userId);
@@ -465,6 +466,16 @@ service cloud.firestore {
     match /video_fingerprints/{id} {
       allow read: if isAdminOrModerator() || (isSignedIn() && resource.data.get('authorId', '') == request.auth.uid);
       allow write: if false;
+    }
+    // Copyright V2 versioned evidence (Admin/Moderator read-only; Worker writes via Admin SDK)
+    match /copyright_evidence_v2/{evidenceId} {
+      allow read: if isAdminOrModerator();
+      allow write: if false;
+    }
+    // Copyright Worker live mode & status config (Admin rollback control)
+    match /system_config/{docId} {
+      allow read: if isAdminOrModerator();
+      allow write: if isAdmin();
     }
 
     // 21. Copyright Appeals & Immutable Moderation Audit Logs (WP3/WP4)

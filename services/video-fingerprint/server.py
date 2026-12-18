@@ -24,7 +24,9 @@ from config import (
     THRESHOLDS,
 )
 from pipeline import LockedDinov2Loader, PipelineError
-from store import CoordinatorStore
+from store import CoordinatorStore, utc_iso
+from v2_config import DEFAULT_PROCESSING_MODE, V2_ALGORITHM_VERSION, V2_CONFIG_HASH, V2_REQUIRED_LIMITATIONS
+from v2_matcher import FramePeakRetriever, match_against_gallery_v2
 
 DEFAULT_WORKER_SECRET = os.environ.get("VF_WORKER_SECRET", "vf-local-worker-secret")
 _ALLOWED_LOCAL_ORIGIN_RE = re.compile(r"^https?://(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d+)?$")
@@ -298,6 +300,95 @@ def make_handler(
                     self._send_json(404, {"error": "RESULT_NOT_FOUND"})
                     return
                 self._send_json(200, res)
+                return
+
+            if path.startswith("/api/v1/admin/evidence-v2/"):
+                if not self._require_admin():
+                    return
+                job_id = path.rsplit("/", 1)[-1]
+                res = store.get_analysis_result(job_id)
+                if not res:
+                    self._send_json(404, {"error": "EVIDENCE_NOT_FOUND"})
+                    return
+                sha = str(res.get("sha256") or "")
+                video_id = str(res.get("videoId") or "")
+                pv = str(res.get("pipelineVersion") or PIPELINE_VERSION)
+                ph_path = store.blobs.phash_dir / f"{sha}-{pv}.json"
+                dn_path = store.blobs.dino_dir / f"{sha}-{pv}.npy"
+                if not sha or not ph_path.exists() or not dn_path.exists():
+                    self._send_json(404, {"error": "EVIDENCE_FEATURES_MISSING"})
+                    return
+                q_feat = store.blobs.load_feature_pair(ph_path, dn_path)
+                idx_ver = store.get_active_index_version()
+                gallery_items = store.load_active_gallery(idx_ver, include_dynamic=True) if idx_ver else []
+                ref_lookup = {str(g["source_video_id"]): g for g in gallery_items}
+                v2_out = match_against_gallery_v2(
+                    query_video_id=video_id,
+                    query_feat=q_feat,
+                    gallery_items=gallery_items,
+                    retriever=FramePeakRetriever(gallery_items),
+                )
+                v2_sources = []
+                for c2 in v2_out.get("candidates", []):
+                    sid2 = str(c2["reference_video_id"])
+                    ref2 = ref_lookup.get(sid2, {})
+                    rf2 = ref2.get("features") or {}
+                    item2 = dict(c2)
+                    item2["sourceAuthorId"] = ref2.get("author_id") or ref2.get("author") or ""
+                    item2["sourceUsername"] = ref2.get("author_username") or ref2.get("author") or sid2
+                    item2["sourceTitle"] = ref2.get("title") or ref2.get("category") or sid2
+                    item2["sourceVideoUri"] = f"/api/v1/admin/media/source/{sid2}"
+                    item2["sourcePlaybackUrl"] = f"/api/v1/admin/media/source/{sid2}"
+                    item2["sourceDurationSeconds"] = round(float(rf2.get("duration") or 0.0), 4)
+                    item2["rightsVerified"] = ref2.get("source_kind") == "dynamic_protected"
+                    item2["protectionStatus"] = "active" if ref2.get("source_kind") == "dynamic_protected" else "gallery_reference"
+                    v2_sources.append(item2)
+                v1_ids = sorted(str(c.get("sourceVideoId") or "") for c in (res.get("candidates") or []))
+                v2_ids = sorted(str(c["reference_video_id"]) for c in v2_sources)
+                top2 = v2_sources[0] if v2_sources else None
+                self._send_json(
+                    200,
+                    {
+                        "evidenceId": job_id,
+                        "analysisRequestId": f"{video_id}_v{res.get('assetVersion', 1)}",
+                        "jobId": job_id,
+                        "videoId": video_id,
+                        "authorId": str(res.get("authorId") or ""),
+                        "assetVersion": int(res.get("assetVersion", 1)),
+                        "analysisGeneration": int(res.get("analysisGeneration", 1)),
+                        "algorithmVersion": V2_ALGORITHM_VERSION,
+                        "configHash": V2_CONFIG_HASH,
+                        "processingMode": DEFAULT_PROCESSING_MODE,
+                        "modeSource": "local_coordinator",
+                        "analysisStatus": "completed",
+                        "reviewSignal": "candidate_only",
+                        "queryDurationSeconds": round(float((res.get("media") or {}).get("durationSeconds") or q_feat.get("duration") or 0.0), 4),
+                        "querySampledFrames": int((res.get("media") or {}).get("sampledFrameCount") or len(q_feat.get("times") or [])),
+                        "candidateSources": v2_sources,
+                        "candidateCount": len(v2_sources),
+                        "segmentCount": int(v2_out.get("segmentCount", 0)),
+                        "highestScore": float(top2["scores"]["combined"]) if top2 else 0.0,
+                        "highestMethod": top2["matchedBy"][0] if (top2 and top2.get("matchedBy")) else None,
+                        "conclusion": v2_out.get("conclusion", "no_match_above_threshold"),
+                        "v1Comparison": {
+                            "v1Conclusion": str(res.get("conclusion") or "no_match_above_threshold"),
+                            "v1CandidateCount": len(v1_ids),
+                            "v1CandidateIds": v1_ids,
+                            "v2CandidateIds": v2_ids,
+                            "disagreement": v1_ids != v2_ids,
+                        },
+                        "processingLatency": {
+                            "retrievalMs": v2_out["timingsMs"]["retrieval"],
+                            "matchingMs": v2_out["timingsMs"]["matching"],
+                            "localizationMs": v2_out["timingsMs"]["localization"],
+                            "totalV2Ms": v2_out["timingsMs"]["totalV2"],
+                        },
+                        "limitations": list(V2_REQUIRED_LIMITATIONS),
+                        "error": None,
+                        "createdAt": utc_iso(),
+                        "createdAtMs": int(__import__("time").time() * 1000),
+                    },
+                )
                 return
 
             if path.startswith("/api/v1/admin/media/video/"):

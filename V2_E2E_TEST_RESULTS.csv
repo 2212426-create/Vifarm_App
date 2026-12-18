@@ -1,0 +1,19 @@
+test_id,test_case,status,evidence
+T01,Upload video mới (Unseen Open-Set),PASS,V1_cands=0 V2_cands=0 status=pending_review
+T02,Trùng SHA-256 đủ điều kiện bảo vệ -> Auto Hold V1,PASS,mod=copyright_restricted decisionSource=backend_auto_hold v2_exact=True
+T03,"Cùng nội dung, cùng chủ sở hữu -> Không hạn chế nhầm",PASS,mod=pending_review decisionSource=None
+T04,Có quyền sử dụng hợp lệ (exemptAuthorIds) -> Không Auto Hold sai,PASS,mod=pending_review decisionSource=None
+T05,"Short Insert 2–3 giây -> V2 định vị đoạn, không Auto Hold",PASS,focal=112310205 seg=[7.0-9.0s] v1_cands=1 v2_cands=2
+T06,"Short Insert 5–10 giây -> V2 định vị đoạn, không Auto Hold",PASS,focal=152022632 seg=[5.0-10.0s] v2_cands=2
+T07,Multi-source video -> Hiển thị nhiều nguồn & đoạn tương ứng,PASS,"sources=['152022632', '168173267'] segs=2 status=pending_review"
+T08,Hard Negative -> Không tự động từ chối,PASS,mod=pending_review v2_cands=0
+T09,Thay thế video khi Worker đang xử lý -> Evidence cũ không ghi đè,PASS,v1_commit=ASSET_VERSION_STALE stale_written=False v2_av=2
+T10,Gửi analysis request trùng -> Xử lý idempotent,PASS,unique_jobs=1 c1=1 c2=1
+T11,Worker offline/restart -> Phục hồi request đúng (lease reclaim),PASS,leaseEpoch=2 status=completed
+T12,V2 gặp exception -> V1 tiếp tục hoạt động bình thường,PASS,v1_status=completed v1_mod=copyright_restricted v2_status=error
+T13,Chuyển V1_ONLY (live Firestore config) -> Rollback thành công,PASS,mode=V1_ONLY v2_doc_exists=False
+T14,Unauthorized evidence access -> Bị từ chối bởi Firestore Rules,PASS,"Firebase Emulator test_security_rules.py: SEC-V2-01..07 = 7/7 PASS (uploader/other user HTTP 403; client write HTTP 403; admin read HTTP 200)"
+T15,Legacy V1 result -> Admin đọc được không lỗi,PASS,"pipeline=vf-hybrid-union-1fps-v1 evidenceV2Id=None; UI verified Legacy V1 banner in evidence_v2_inspector_legacy_v1_state.png"
+T16,Inspector seek -> Đúng timestamp hai video,PASS,"Browser verified at 127.0.0.1:4173: Query 0:05/0:15 <-> Reference 0:02/0:19 + dual localized timeline (evidence_v2_inspector_side_by_side.png)"
+T17,Appeal/Replace -> Không regression,PASS,"test_security_rules.py SEC-29..38 PASS + Flutter wp2_wp4_wp8_upload_appeal_test.dart PASS (115/115 tests)"
+T18,Flutter upload/Feed -> Không regression,PASS,"flutter analyze 0 errors + flutter test --no-pub: 115 passed, 6 skipped (RecSys env-gated), 0 failed"

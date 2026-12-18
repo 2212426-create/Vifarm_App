@@ -22,6 +22,7 @@ from gallery_indexer import build_gallery_index
 from pipeline import LockedDinov2Loader, extract_features, sha256_file
 from server import run_server
 from store import CoordinatorStore
+from v2_config import DEFAULT_PROCESSING_MODE, VALID_PROCESSING_MODES
 from worker import CopyrightWorker
 
 
@@ -116,6 +117,7 @@ def main() -> None:
     p_fb_doc.add_argument("--storage-bucket", default=DEFAULT_FIREBASE_STORAGE_BUCKET)
     p_fb_doc.add_argument("--credentials", default=None)
     p_fb_doc.add_argument("--model-dir", default=str(DEFAULT_MODEL_DIR))
+    p_fb_doc.add_argument("--mode", default=DEFAULT_PROCESSING_MODE, choices=list(VALID_PROCESSING_MODES))
 
     p_fb_wrk = sub.add_parser("firebase-worker", help="Run real CPU copyright worker connected to Firebase")
     p_fb_wrk.add_argument("--once", action="store_true", help="Reconcile and process available Firebase jobs once and exit")
@@ -125,6 +127,7 @@ def main() -> None:
     p_fb_wrk.add_argument("--model-dir", default=str(DEFAULT_MODEL_DIR))
     p_fb_wrk.add_argument("--worker-id", default=None)
     p_fb_wrk.add_argument("--poll-interval", type=float, default=2.0)
+    p_fb_wrk.add_argument("--mode", default=DEFAULT_PROCESSING_MODE, choices=list(VALID_PROCESSING_MODES))
 
     args = parser.parse_args()
     if args.cmd == "index-gallery":
@@ -163,7 +166,7 @@ def main() -> None:
             credentials_path=args.credentials,
             runtime_dir=args.runtime_dir,
         )
-        worker = FirebaseCopyrightWorker(adapter, model_dir=args.model_dir)
+        worker = FirebaseCopyrightWorker(adapter, model_dir=args.model_dir, processing_mode=args.mode)
         health = worker.preload_all()
         worker.write_status("ready", health=health)
         print(json.dumps(health, ensure_ascii=False, indent=2))
@@ -178,6 +181,7 @@ def main() -> None:
             adapter,
             worker_id=args.worker_id,
             model_dir=args.model_dir,
+            processing_mode=args.mode,
         )
         if args.once:
             health = worker.preload_all()

@@ -48,6 +48,18 @@ from config import (
 )
 from pipeline import LockedDinov2Loader, PipelineError, extract_features
 from store import CoordinatorStore, PrivateBlobStore, compute_job_id, utc_iso
+from v2_config import (
+    DEFAULT_PROCESSING_MODE,
+    FIRESTORE_EVIDENCE_V2_COLLECTION,
+    FIRESTORE_SYSTEM_CONFIG_COLLECTION,
+    FIRESTORE_WORKER_CONFIG_DOC,
+    V2_ALGORITHM_VERSION,
+    V2_CONFIG_HASH,
+    V2_REQUIRED_LIMITATIONS,
+    VALID_PROCESSING_MODES,
+    resolve_processing_mode,
+)
+from v2_matcher import FramePeakRetriever
 
 
 def now_ms() -> int:
@@ -283,6 +295,54 @@ class FirebaseCopyrightAdapter:
         self._gallery_cache: list[dict[str, Any]] | None = None
         self._dynamic_cache_stamp: tuple[tuple[str, int, int, str], ...] | None = None
         self._dynamic_cache_items: list[dict[str, Any]] = []
+        self._v2_retriever_stamp: tuple[tuple[str, str], ...] | None = None
+        self._v2_retriever: FramePeakRetriever | None = None
+
+    def get_v2_retriever(self, gallery_items: list[dict[str, Any]]) -> FramePeakRetriever:
+        """Build or reuse cached FramePeakRetriever for the current reference snapshot."""
+        stamp = tuple(
+            sorted(
+                (str(g["source_video_id"]), str(g.get("source_sha256") or ""))
+                for g in gallery_items
+            )
+        )
+        if self._v2_retriever is None or self._v2_retriever_stamp != stamp:
+            self._v2_retriever = FramePeakRetriever(gallery_items)
+            self._v2_retriever_stamp = stamp
+        return self._v2_retriever
+
+    def get_effective_processing_mode(
+        self,
+        local_mode: str = DEFAULT_PROCESSING_MODE,
+    ) -> tuple[str, str]:
+        """Resolve live processingMode (Firestore override -> env/CLI -> safe fallback).
+
+        Allows instant zero-code rollback to `V1_ONLY` by setting
+        `system_config/copyright_worker.processingMode = "V1_ONLY"` in Firestore.
+        """
+        try:
+            snap = (
+                self.db.collection(FIRESTORE_SYSTEM_CONFIG_COLLECTION)
+                .document(FIRESTORE_WORKER_CONFIG_DOC)
+                .get()
+            )
+            if snap.exists:
+                data = snap.to_dict() or {}
+                remote_raw = str(data.get("processingMode") or "").strip().upper()
+                if remote_raw in VALID_PROCESSING_MODES:
+                    return remote_raw, "firestore_system_config"
+        except Exception:
+            pass
+        return resolve_processing_mode(local_mode, default="V1_ONLY"), "worker_env_or_cli"
+
+    def publish_worker_heartbeat(self, payload: dict[str, Any]) -> None:
+        """Best-effort live worker status snapshot in Firestore for Admin Inspector."""
+        try:
+            self.db.collection(FIRESTORE_SYSTEM_CONFIG_COLLECTION).document(
+                "copyright_worker_status"
+            ).set(payload, merge=True)
+        except Exception:
+            pass
 
     def check_health(self) -> dict[str, Any]:
         """Verify Firestore connectivity, project ID, and local Gallery v1.0 cache."""
@@ -299,6 +359,8 @@ class FirebaseCopyrightAdapter:
             "galleryCount": len(gallery),
             "dynamicIndexVersion": DYNAMIC_INDEX_VERSION,
             "pipelineVersion": PIPELINE_VERSION,
+            "v2AlgorithmVersion": V2_ALGORITHM_VERSION,
+            "v2ConfigHash": V2_CONFIG_HASH,
             "dinov2Revision": DINOV2_REVISION,
             "dinov2WeightsSha256": DINOV2_WEIGHTS_SHA256,
         }
@@ -964,15 +1026,21 @@ class FirebaseCopyrightAdapter:
         gallery_items: list[dict[str, Any]],
         download_ms: float,
         total_ms: float,
+        processing_mode: str = "V1_ONLY",
+        mode_source: str = "worker_env_or_cli",
+        v2_out: dict[str, Any] | None = None,
+        v2_error: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        t_commit0 = time.perf_counter()
         job_id = str(job["jobId"])
         video_id = str(job["videoId"])
         claim_token = str(job["claimToken"])
         lease_epoch = int(job["leaseEpoch"])
         av = int(job.get("assetVersion", 1))
         ag = int(job.get("analysisGeneration", 1))
+        effective_mode = resolve_processing_mode(processing_mode, default="V1_ONLY")
 
-        # Enrich candidates with source author/title/videoUri for Admin Web side-by-side comparison
+        # Enrich V1 candidates with source author/title/videoUri for Admin Web side-by-side comparison
         ref_lookup = {str(g["source_video_id"]): g for g in gallery_items}
         enriched_candidates: list[dict[str, Any]] = []
         for cand in match_out["candidates"]:
@@ -1007,6 +1075,96 @@ class FirebaseCopyrightAdapter:
         queue_ref = self.db.collection("copyright_moderation_queue").document(video_id)
         fp_ref = self.db.collection("video_fingerprints").document(video_id)
         req_ref = self.db.collection("analysis_requests").document(f"{video_id}_v{av}")
+        evidence_v2_ref = (
+            self.db.collection(FIRESTORE_EVIDENCE_V2_COLLECTION).document(job_id)
+            if effective_mode in ("V2_SHADOW", "V2_ASSISTED_REVIEW")
+            else None
+        )
+
+        # Build compact versioned V2 Evidence document (NO 384-D embeddings stored in Firestore)
+        evidence_v2_payload: dict[str, Any] | None = None
+        if evidence_v2_ref is not None:
+            v2_enriched_sources: list[dict[str, Any]] = []
+            if v2_out is not None:
+                for c2 in v2_out.get("candidates", []):
+                    sid2 = str(c2["reference_video_id"])
+                    ref2 = ref_lookup.get(sid2, {})
+                    raw_ref_uri = str(ref2.get("video_uri") or "")
+                    ref_delivery = build_cloudinary_delivery_urls(raw_ref_uri) if raw_ref_uri else {"playbackUrl": "", "sourceVideoUri": ""}
+                    ref_feat2 = ref2.get("features") or {}
+                    item2 = dict(c2)
+                    item2["sourceAuthorId"] = ref2.get("author_id") or ref2.get("author") or ""
+                    item2["sourceUsername"] = ref2.get("author_username") or ref2.get("author") or sid2
+                    item2["sourceTitle"] = ref2.get("title") or ref2.get("category") or sid2
+                    item2["sourceVideoUri"] = raw_ref_uri
+                    item2["sourcePlaybackUrl"] = ref_delivery.get("playbackUrl") or raw_ref_uri
+                    item2["sourceStorageObject"] = ref2.get("storage_object") or ""
+                    item2["sourceDurationSeconds"] = round(float(ref_feat2.get("duration") or 0.0), 4)
+                    item2["rightsVerified"] = bool(ref2.get("rights_verified", False)) if ref2.get("source_kind") == "dynamic_protected" else False
+                    item2["protectionStatus"] = "active" if ref2.get("source_kind") == "dynamic_protected" else "gallery_reference"
+                    v2_enriched_sources.append(item2)
+
+            v2_top = v2_enriched_sources[0] if v2_enriched_sources else None
+            v2_top_score = float(v2_top["scores"]["combined"]) if v2_top else 0.0
+            v2_top_method = v2_top["matchedBy"][0] if (v2_top and v2_top.get("matchedBy")) else None
+            v2_status = "completed" if (v2_out is not None and v2_error is None) else "error"
+            v2_timings = (v2_out or {}).get("timingsMs") or {}
+            v1_ids = sorted(str(c["sourceVideoId"]) for c in enriched_candidates)
+            v2_ids = sorted(str(c["reference_video_id"]) for c in v2_enriched_sources)
+
+            evidence_v2_payload = {
+                "evidenceId": job_id,
+                "analysisRequestId": f"{video_id}_v{av}",
+                "jobId": job_id,
+                "videoId": video_id,
+                "authorId": str(job.get("authorId") or ""),
+                "assetVersion": av,
+                "analysisGeneration": ag,
+                "algorithmVersion": V2_ALGORITHM_VERSION,
+                "configHash": V2_CONFIG_HASH,
+                "processingMode": effective_mode,
+                "modeSource": mode_source,
+                "analysisStatus": v2_status,
+                "reviewSignal": "candidate_only",
+                "policyNotice": "Similarity score is a technical matching signal only and NOT a legal probability of copyright infringement.",
+                "queryDurationSeconds": round(float(extracted["media"]["durationSeconds"]), 4),
+                "querySampledFrames": int(extracted["media"]["sampledFrameCount"]),
+                "candidateSources": v2_enriched_sources,
+                "candidateCount": len(v2_enriched_sources),
+                "segmentCount": int((v2_out or {}).get("segmentCount", 0)),
+                "highestScore": round(v2_top_score, 6),
+                "highestMethod": v2_top_method,
+                "conclusion": (v2_out or {}).get("conclusion", "v2_error" if v2_error else "no_match_above_threshold"),
+                "retrievalMeta": {
+                    "method": (v2_out or {}).get("retrievalMethod", "frame_peak_top2_local_aware_plus_exact_sha256"),
+                    "topK": int((v2_out or {}).get("retrievalTopK", 15)),
+                    "eligibleSourceCount": len(gallery_items),
+                    "retrievedCandidateCount": int((v2_out or {}).get("retrievedCandidateCount", 0)),
+                    "filteredPhashOnlyCount": int((v2_out or {}).get("filteredPhashOnlyCount", 0)),
+                },
+                "v1Comparison": {
+                    "v1Conclusion": conclusion,
+                    "v1CandidateCount": len(enriched_candidates),
+                    "v1CandidateIds": v1_ids,
+                    "v2CandidateIds": v2_ids,
+                    "disagreement": v1_ids != v2_ids,
+                },
+                "processingLatency": {
+                    "downloadMs": round(download_ms, 3),
+                    "hashMs": extracted["timings_ms"]["hash"],
+                    "extractionMs": extracted["timings_ms"]["decodeAndFeatures"],
+                    "retrievalMs": float(v2_timings.get("retrieval", 0.0)),
+                    "matchingMs": float(v2_timings.get("matching", 0.0)),
+                    "localizationMs": float(v2_timings.get("localization", 0.0)),
+                    "totalV2Ms": float(v2_timings.get("totalV2", 0.0)),
+                    "totalWorkerMs": round(total_ms, 3),
+                },
+                "limitations": list(V2_REQUIRED_LIMITATIONS),
+                "error": v2_error,
+                "createdAt": iso,
+                "createdAtMs": ts,
+                "createdAtIso": iso,
+            }
 
         result_payload = {
             "resultId": job_id,
@@ -1042,6 +1200,13 @@ class FirebaseCopyrightAdapter:
                 "modelLoad": extracted["timings_ms"]["modelLoad"],
             },
             "error": None,
+            "processingMode": effective_mode,
+            "evidenceV2Id": job_id if evidence_v2_payload is not None else None,
+            "v2AlgorithmVersion": V2_ALGORITHM_VERSION if evidence_v2_payload is not None else None,
+            "v2ConfigHash": V2_CONFIG_HASH if evidence_v2_payload is not None else None,
+            "v2AnalysisStatus": evidence_v2_payload["analysisStatus"] if evidence_v2_payload is not None else "skipped_v1_only",
+            "v2CandidateCount": evidence_v2_payload["candidateCount"] if evidence_v2_payload is not None else 0,
+            "v2SegmentCount": evidence_v2_payload["segmentCount"] if evidence_v2_payload is not None else 0,
             "createdAtMs": ts,
             "createdAtIso": iso,
         }
@@ -1167,6 +1332,8 @@ class FirebaseCopyrightAdapter:
                 },
             )
             transaction.set(result_ref, result_payload)
+            if evidence_v2_ref is not None and evidence_v2_payload is not None:
+                transaction.set(evidence_v2_ref, evidence_v2_payload)
             transaction.set(
                 fp_ref,
                 {
@@ -1238,6 +1405,18 @@ class FirebaseCopyrightAdapter:
                 "limitations": list(REQUIRED_LIMITATIONS),
                 "copyrightProtectionRequested": prot_req,
                 "copyrightProtectionStatus": curr_prot_status,
+                "processingMode": effective_mode,
+                "v2EvidenceId": job_id if evidence_v2_payload is not None else None,
+                "v2AssetVersion": av if evidence_v2_payload is not None else None,
+                "v2AlgorithmVersion": V2_ALGORITHM_VERSION if evidence_v2_payload is not None else None,
+                "v2ConfigHash": V2_CONFIG_HASH if evidence_v2_payload is not None else None,
+                "v2ProcessingMode": effective_mode,
+                "v2AnalysisStatus": evidence_v2_payload["analysisStatus"] if evidence_v2_payload is not None else "skipped_v1_only",
+                "v2CandidateCount": evidence_v2_payload["candidateCount"] if evidence_v2_payload is not None else 0,
+                "v2SegmentCount": evidence_v2_payload["segmentCount"] if evidence_v2_payload is not None else 0,
+                "v2TopScore": evidence_v2_payload["highestScore"] if evidence_v2_payload is not None else 0.0,
+                "v2AssistedReviewEnabled": effective_mode == "V2_ASSISTED_REVIEW",
+                "v2UpdatedAtMs": ts if evidence_v2_payload is not None else None,
                 "createdAtMs": int(qd.get("createdAtMs") or ts),
                 "updatedAtMs": ts,
             }
@@ -1386,7 +1565,10 @@ class FirebaseCopyrightAdapter:
             }
 
         res = _commit_tx(tx)
+        res["firestoreCommitMs"] = round((time.perf_counter() - t_commit0) * 1000.0, 3)
         res["resultPayload"] = result_payload
+        res["evidenceV2Payload"] = evidence_v2_payload
+        res["processingMode"] = effective_mode
 
         if (
             res.get("ok")

@@ -11,7 +11,14 @@ import {
   writeBatch,
 } from './firebase';
 import type { CopyrightCandidate, CopyrightModerationItem, DynamicProtectedSource } from './copyrightCoordinator';
-import type { CopyrightAppeal, CopyrightAppealStatus, ModerationAuditLog } from '../types';
+import type {
+  CopyrightAppeal,
+  CopyrightAppealStatus,
+  CopyrightEvidenceV2,
+  CopyrightProcessingMode,
+  ModerationAuditLog,
+  WorkerStatusSnapshot,
+} from '../types';
 
 export interface FirebaseAdminActor {
   uid: string;
@@ -310,6 +317,18 @@ export function mapFirebaseRecordsToQueueItems(
         analyzedAt: summary.analyzedAtMs ? toIsoString(summary.analyzedAtMs) : undefined,
         candidates,
         limitations,
+        v2_evidence_id: (q.v2EvidenceId || null) as string | null,
+        v2_asset_version: typeof q.v2AssetVersion === 'number' ? q.v2AssetVersion : null,
+        v2_algorithm_version: (q.v2AlgorithmVersion || null) as string | null,
+        v2_config_hash: (q.v2ConfigHash || null) as string | null,
+        v2_processing_mode: (q.v2ProcessingMode || q.processingMode || null) as string | null,
+        v2_analysis_status: (q.v2AnalysisStatus || null) as string | null,
+        v2_candidate_count: Number(q.v2CandidateCount ?? 0),
+        v2_segment_count: Number(q.v2SegmentCount ?? 0),
+        v2_top_score: Number(q.v2TopScore ?? 0),
+        v2_assisted_review_enabled: Boolean(q.v2AssistedReviewEnabled),
+        v2_updated_at_ms: toMillis(q.v2UpdatedAtMs) || null,
+        duration_seconds: Number(data.mediaMeta?.durationSeconds || q.media?.durationSeconds || data.durationSeconds || 0),
         error: data.safeError || null,
       } as CopyrightModerationItem;
     })
@@ -431,6 +450,85 @@ export async function fetchFirebaseAnalysisResult(jobId: string): Promise<Record
   if (!jobId) return null;
   const snap = await getDoc(doc(db, 'analysis_results', jobId));
   return snap.exists() ? (snap.data() as Record<string, any>) : null;
+}
+
+export async function fetchFirebaseEvidenceV2(evidenceId: string): Promise<CopyrightEvidenceV2 | null> {
+  if (!evidenceId) return null;
+  const snap = await getDoc(doc(db, 'copyright_evidence_v2', evidenceId));
+  if (!snap.exists()) return null;
+  const d = snap.data() as Record<string, any>;
+  return {
+    evidenceId: String(d.evidenceId || snap.id),
+    analysisRequestId: String(d.analysisRequestId || ''),
+    jobId: String(d.jobId || snap.id),
+    videoId: String(d.videoId || ''),
+    authorId: String(d.authorId || ''),
+    assetVersion: Number(d.assetVersion || 1),
+    analysisGeneration: Number(d.analysisGeneration || 1),
+    algorithmVersion: String(d.algorithmVersion || 'vf-hybrid-local-v2.0-frozen-rc1'),
+    configHash: String(d.configHash || ''),
+    processingMode: String(d.processingMode || 'V2_SHADOW'),
+    modeSource: d.modeSource ? String(d.modeSource) : undefined,
+    analysisStatus: String(d.analysisStatus || 'completed'),
+    reviewSignal: String(d.reviewSignal || 'candidate_only'),
+    policyNotice: d.policyNotice ? String(d.policyNotice) : undefined,
+    queryDurationSeconds: Number(d.queryDurationSeconds || 0),
+    querySampledFrames: Number(d.querySampledFrames || 0),
+    candidateSources: Array.isArray(d.candidateSources) ? d.candidateSources : [],
+    candidateCount: Number(d.candidateCount ?? (Array.isArray(d.candidateSources) ? d.candidateSources.length : 0)),
+    segmentCount: Number(d.segmentCount ?? 0),
+    highestScore: Number(d.highestScore ?? 0),
+    highestMethod: d.highestMethod ? String(d.highestMethod) : null,
+    conclusion: String(d.conclusion || 'no_match_above_threshold'),
+    v1Comparison: d.v1Comparison || undefined,
+    processingLatency: d.processingLatency || undefined,
+    limitations: Array.isArray(d.limitations) ? d.limitations.map(String) : [],
+    error: d.error || null,
+    createdAt: d.createdAt ? String(d.createdAt) : undefined,
+    createdAtMs: toMillis(d.createdAtMs || d.createdAt),
+  };
+}
+
+export async function fetchFirebaseWorkerStatus(): Promise<WorkerStatusSnapshot | null> {
+  try {
+    const snap = await getDoc(doc(db, 'system_config', 'copyright_worker_status'));
+    if (!snap.exists()) return null;
+    const d = snap.data() as Record<string, any>;
+    return {
+      workerId: String(d.workerId || 'unknown'),
+      status: String(d.status || 'unknown'),
+      processingMode: d.processingMode ? String(d.processingMode) : undefined,
+      v2AlgorithmVersion: d.v2AlgorithmVersion ? String(d.v2AlgorithmVersion) : undefined,
+      v2ConfigHash: d.v2ConfigHash ? String(d.v2ConfigHash) : undefined,
+      galleryCount: typeof d.galleryCount === 'number' ? d.galleryCount : undefined,
+      dynamicProtectedCount: typeof d.dynamicProtectedCount === 'number' ? d.dynamicProtectedCount : undefined,
+      updatedAtMs: toMillis(d.updatedAtMs || d.updatedAtIso),
+      updatedAtIso: d.updatedAtIso ? String(d.updatedAtIso) : undefined,
+      lastError: (d.lastError as string | null) ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function setFirebaseWorkerProcessingMode(
+  mode: CopyrightProcessingMode,
+  actor: FirebaseAdminActor,
+): Promise<void> {
+  if (!actor || actor.role !== 'admin') {
+    throw new Error('Chỉ Admin mới có quyền thay đổi chế độ xử lý V1/V2 của Worker.');
+  }
+  const nowMs = Date.now();
+  await setDoc(
+    doc(db, 'system_config', 'copyright_worker'),
+    {
+      processingMode: mode,
+      updatedBy: actor.email || actor.displayName || actor.uid,
+      updatedByUid: actor.uid,
+      updatedAtMs: nowMs,
+    },
+    { merge: true },
+  );
 }
 
 export async function approveFirebaseVideo(

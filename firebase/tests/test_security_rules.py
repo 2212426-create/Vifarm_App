@@ -549,6 +549,34 @@ def run_suite() -> int:
     r = fs_request("DELETE", "moderation_audit_logs/log_admin_1", tok_admin)
     check("SEC-38", "firestore.audit", "Block deleting moderation_audit_logs even by admin", False, r)
 
+    # SEC-V2-01..06: Copyright V2 evidence & system_config security gates (WP8)
+    fs_set_owner("copyright_evidence_v2/job_v2_test_1", {
+        "evidenceId": "job_v2_test_1",
+        "videoId": "vid_pending_a",
+        "authorId": uid_a,
+        "assetVersion": 1,
+        "algorithmVersion": "vf-hybrid-local-v2.0-frozen-rc1",
+        "processingMode": "V2_SHADOW",
+        "analysisStatus": "completed",
+    })
+    fs_set_owner("system_config/copyright_worker", {
+        "processingMode": "V2_SHADOW",
+    })
+    r = fs_request("GET", "copyright_evidence_v2/job_v2_test_1", tok_a)
+    check("SEC-V2-01", "firestore.evidence_v2", "Block uploader reading copyright_evidence_v2", False, r)
+    r = fs_request("GET", "copyright_evidence_v2/job_v2_test_1", tok_b)
+    check("SEC-V2-02", "firestore.evidence_v2", "Block other user reading copyright_evidence_v2", False, r)
+    r = fs_request("PATCH", "copyright_evidence_v2/job_v2_test_1", tok_a, {"analysisStatus": "tampered"}, update_mask=["analysisStatus"])
+    check("SEC-V2-03", "firestore.evidence_v2", "Block user modifying copyright_evidence_v2", False, r)
+    r = fs_request("GET", "copyright_evidence_v2/job_v2_test_1", tok_admin)
+    check("SEC-V2-04", "firestore.evidence_v2", "Allow admin reading copyright_evidence_v2", True, r)
+    r = fs_request("PATCH", "copyright_evidence_v2/job_v2_test_1", tok_admin, {"analysisStatus": "tampered"}, update_mask=["analysisStatus"])
+    check("SEC-V2-05", "firestore.evidence_v2", "Block client-side writes to copyright_evidence_v2 (Worker Admin SDK only)", False, r)
+    r = fs_request("PATCH", "system_config/copyright_worker", tok_a, {"processingMode": "V1_ONLY"}, update_mask=["processingMode"])
+    check("SEC-V2-06", "firestore.system_config", "Block non-admin changing worker processingMode", False, r)
+    r = fs_request("PATCH", "system_config/copyright_worker", tok_admin, {"processingMode": "V1_ONLY"}, update_mask=["processingMode"])
+    check("SEC-V2-07", "firestore.system_config", "Allow admin switching worker processingMode (V1_ONLY rollback)", True, r)
+
     csv_path = Path(__file__).resolve().parents[2] / "FIREBASE_SECURITY_RESULTS.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=["gate_id", "category", "description", "expected", "actual", "status", "detail"])
