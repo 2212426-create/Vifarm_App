@@ -88,6 +88,19 @@ export interface CopyrightModerationItem {
   candidates: CopyrightCandidate[];
   limitations: string[];
   timingsMs?: Record<string, number>;
+  // Copyright V2 non-breaking summary metadata (WP4/WP5)
+  v2_evidence_id?: string | null;
+  v2_asset_version?: number | null;
+  v2_algorithm_version?: string | null;
+  v2_config_hash?: string | null;
+  v2_processing_mode?: string | null;
+  v2_analysis_status?: string | null;
+  v2_candidate_count?: number;
+  v2_segment_count?: number;
+  v2_top_score?: number;
+  v2_assisted_review_enabled?: boolean;
+  v2_updated_at_ms?: number | null;
+  duration_seconds?: number;
   error?: {
     code: string;
     retryable: boolean;
@@ -95,6 +108,8 @@ export interface CopyrightModerationItem {
     safeMessage: string;
   } | null;
 }
+
+export type ProtectedSourceIndexingStatus = 'registered' | 'indexed' | 'indexing_failed' | 'unsupported';
 
 export interface DynamicProtectedSource {
   index_version: string;
@@ -108,6 +123,10 @@ export interface DynamicProtectedSource {
   duration_seconds: number;
   sampled_frame_count: number;
   status: 'active' | 'revoked' | string;
+  indexing_status?: ProtectedSourceIndexingStatus;
+  indexing_reason?: string | null;
+  protected_in_matcher?: boolean;
+  max_supported_duration_seconds?: number;
   rights_verified?: boolean;
   approved_by: string;
   created_at: string;
@@ -250,6 +269,18 @@ export async function revokeProtectedSource(token: string, videoId: string, reas
     throw new Error(data.message || 'Không thể thu hồi bảo vệ bản quyền');
   }
   return data;
+}
+
+export async function fetchLocalEvidenceV2(token: string, jobId: string) {
+  if (!jobId) return null;
+  const resp = await fetch(
+    `${COORDINATOR_BASE_URL}/api/v1/admin/evidence-v2/${encodeURIComponent(jobId)}`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
+  if (!resp.ok) return null;
+  return await resp.json();
 }
 
 export function buildMediaPreviewUrl(relativeOrAbsolutePath: string | undefined, token: string | null): string {

@@ -18,7 +18,8 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import type { CopyrightCandidate, CopyrightModerationItem, DynamicProtectedSource } from '../lib/copyrightCoordinator';
-import type { CopyrightAppeal, ModerationAuditLog } from '../types';
+import type { CopyrightAppeal, CopyrightEvidenceV2, ModerationAuditLog, WorkerStatusSnapshot } from '../types';
+import { CopyrightEvidenceV2Panel } from './CopyrightEvidenceV2Panel';
 
 const LIMITATION_LABELS: Record<string, string> = {
   whole_query_affine_80pct: 'Khớp toàn đoạn >= 80% thời lượng query',
@@ -61,6 +62,11 @@ export interface ModerationInspectorModalProps {
   videoAppeals: CopyrightAppeal[];
   auditLogs: ModerationAuditLog[];
   protectedSourcesMap: Record<string, DynamicProtectedSource>;
+  evidenceV2?: CopyrightEvidenceV2 | null;
+  evidenceV2Loading?: boolean;
+  evidenceV2Error?: string | null;
+  workerStatus?: WorkerStatusSnapshot | null;
+  onRefreshEvidenceV2?: () => void;
   resolveMediaUrl: (rawUrl?: string | null) => string;
   isViewer: boolean;
   isLocalDemo: boolean;
@@ -87,6 +93,11 @@ export function ModerationInspectorModal({
   videoAppeals,
   auditLogs,
   protectedSourcesMap,
+  evidenceV2 = null,
+  evidenceV2Loading = false,
+  evidenceV2Error = null,
+  workerStatus = null,
+  onRefreshEvidenceV2,
   resolveMediaUrl,
   isViewer,
   isLocalDemo,
@@ -344,7 +355,20 @@ export function ModerationInspectorModal({
             </div>
           )}
 
-          {/* Side-by-Side Video Players */}
+          {/* Copyright V2 Temporal Evidence Inspector (WP5) */}
+          <CopyrightEvidenceV2Panel
+            item={item}
+            evidence={evidenceV2}
+            loading={evidenceV2Loading}
+            errorMsg={evidenceV2Error}
+            workerStatus={workerStatus}
+            protectedSourcesMap={protectedSourcesMap}
+            resolveMediaUrl={resolveMediaUrl}
+            queryVideoUrl={activePlayerUrl ? resolveMediaUrl(activePlayerUrl) : ''}
+            onRefreshEvidence={onRefreshEvidenceV2}
+          />
+
+          {/* Side-by-Side Video Players (V1 Legacy / General Review) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">

@@ -37,31 +37,43 @@ from pipeline import (
     match_against_gallery,
 )
 from store import utc_iso
+from v2_config import (
+    DEFAULT_PROCESSING_MODE,
+    V2_ALGORITHM_VERSION,
+    V2_CONFIG_HASH,
+    resolve_model_dir,
+    resolve_processing_mode,
+)
+from v2_matcher import match_against_gallery_v2
 
 logger = logging.getLogger("vf.copyright.firebase_worker")
 
 
 class FirebaseCopyrightWorker:
-    """Claims queued jobs from Firestore, runs locked extraction + matching, commits atomically."""
+    """Claims queued jobs from Firestore, runs locked V1 + optional V2 matching, commits atomically."""
 
     def __init__(
         self,
         adapter: FirebaseCopyrightAdapter,
         *,
         worker_id: str | None = None,
-        model_dir: Path | str = DEFAULT_MODEL_DIR,
+        model_dir: Path | str | None = None,
         lease_seconds: float = DEFAULT_LEASE_SECONDS,
         heartbeat_interval: float = DEFAULT_HEARTBEAT_INTERVAL_SECONDS,
         max_bytes: int = DEFAULT_UPLOAD_MAX_BYTES,
         max_duration_seconds: float = DEFAULT_UPLOAD_MAX_DURATION_SECONDS,
+        processing_mode: str = DEFAULT_PROCESSING_MODE,
+        v2_fault_injector: Callable[[], None] | None = None,
     ):
         self.adapter = adapter
         self.worker_id = worker_id or f"fb-worker-{os.getpid()}"
-        self.model_loader = LockedDinov2Loader(model_dir=model_dir)
+        self.model_loader = LockedDinov2Loader(model_dir=resolve_model_dir(model_dir))
         self.lease_seconds = float(lease_seconds)
         self.heartbeat_interval = float(heartbeat_interval)
         self.max_bytes = int(max_bytes)
         self.max_duration_seconds = float(max_duration_seconds)
+        self.processing_mode = resolve_processing_mode(processing_mode, default="V1_ONLY")
+        self._v2_fault_injector = v2_fault_injector
         self._last_error: str | None = None
 
     def preload_all(self) -> dict[str, Any]:
@@ -69,6 +81,7 @@ class FirebaseCopyrightWorker:
         health = self.adapter.check_health()
         dynamic = self.adapter.sync_dynamic_protected_sources(self.model_loader)
         health["dynamicProtectedCount"] = len(dynamic)
+        health["dynamicProtectedCoverage"] = dict(self.adapter._dynamic_coverage_summary)
         return health
 
     def process_one(
@@ -154,8 +167,47 @@ class FirebaseCopyrightWorker:
                 gallery_items=gallery_items,
             )
 
+            # WP3: Feature Flag & Fault-Isolated Copyright V2 Execution
+            effective_mode, mode_source = self.adapter.get_effective_processing_mode(
+                self.processing_mode
+            )
+            v2_out: dict[str, Any] | None = None
+            v2_error: dict[str, Any] | None = None
+            if effective_mode in ("V2_SHADOW", "V2_ASSISTED_REVIEW"):
+                try:
+                    if self._v2_fault_injector is not None:
+                        self._v2_fault_injector()
+                    retriever = self.adapter.get_v2_retriever(gallery_items)
+                    v2_out = match_against_gallery_v2(
+                        query_video_id=str(job["videoId"]),
+                        query_feat=query_feat,
+                        gallery_items=gallery_items,
+                        retriever=retriever,
+                    )
+                except Exception as v2_exc:
+                    # Fault isolation: V2 failure MUST NEVER block or corrupt V1!
+                    logger.warning(
+                        "Isolated Copyright V2 error for job %s (V1 continues unaffected): %s",
+                        job_id,
+                        v2_exc,
+                    )
+                    v2_error = {
+                        "code": "V2_MATCHER_ERROR",
+                        "retryable": False,
+                        "phase": "v2_match",
+                        "safeMessage": f"V2 matcher isolated error: {type(v2_exc).__name__}",
+                    }
+                    v2_out = None
+
             if before_commit_hook is not None:
-                before_commit_hook({"job": job, "extracted": extracted, "match_out": match_out})
+                before_commit_hook({
+                    "job": job,
+                    "extracted": extracted,
+                    "match_out": match_out,
+                    "v2_out": v2_out,
+                    "v2_error": v2_error,
+                    "processing_mode": effective_mode,
+                })
 
             if lease_lost_flag.is_set():
                 return {"jobId": job_id, "status": "LEASE_LOST", "aborted": True}
@@ -168,6 +220,10 @@ class FirebaseCopyrightWorker:
                 gallery_items=gallery_items,
                 download_ms=download_ms,
                 total_ms=total_ms,
+                processing_mode=effective_mode,
+                mode_source=mode_source,
+                v2_out=v2_out,
+                v2_error=v2_error,
             )
             return {
                 "jobId": job_id,
@@ -175,7 +231,10 @@ class FirebaseCopyrightWorker:
                 "commit": commit_res,
                 "conclusion": commit_res.get("conclusion"),
                 "candidateCount": commit_res.get("candidateCount", 0),
+                "processingMode": effective_mode,
+                "v2Error": v2_error,
                 "result": commit_res.get("resultPayload"),
+                "evidenceV2": commit_res.get("evidenceV2Payload"),
             }
         except PipelineError as pe:
             fail_res = self.adapter.commit_failure(job=job, error_obj=pe.to_dict())
@@ -209,6 +268,7 @@ class FirebaseCopyrightWorker:
 
     def write_status(self, status: str, *, health: dict[str, Any] | None = None, error: str | None = None) -> None:
         status_path = self.adapter.runtime_dir / "firebase_worker_status.json"
+        effective_mode, mode_source = self.adapter.get_effective_processing_mode(self.processing_mode)
         payload = {
             "workerId": self.worker_id,
             "pid": os.getpid(),
@@ -220,16 +280,22 @@ class FirebaseCopyrightWorker:
             "dinov2Revision": DINOV2_REVISION,
             "dinov2WeightsSha256": DINOV2_WEIGHTS_SHA256,
             "pipelineVersion": PIPELINE_VERSION,
+            "v2AlgorithmVersion": V2_ALGORITHM_VERSION,
+            "v2ConfigHash": V2_CONFIG_HASH,
+            "processingMode": effective_mode,
+            "modeSource": mode_source,
             "dynamicIndexVersion": DYNAMIC_INDEX_VERSION,
             "galleryCount": health.get("galleryCount") if health else len(self.adapter.load_frozen_gallery()),
             "dynamicProtectedCount": len(self.adapter._dynamic_cache_items),
             "lastError": error,
             "updatedAtEpoch": round(time.time(), 3),
+            "updatedAtMs": int(time.time() * 1000),
             "updatedAtIso": utc_iso(),
         }
         tmp = status_path.with_suffix(".tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(status_path)
+        self.adapter.publish_worker_heartbeat(payload)
 
     def run_daemon(self, poll_interval: float = 2.0, max_jobs: int | None = None) -> int:
         health = self.preload_all()
@@ -278,11 +344,12 @@ class FirebaseCopyrightWorker:
 def build_default_firebase_worker(
     *,
     runtime_dir: Path | str = DEFAULT_RUNTIME_DIR,
-    model_dir: Path | str = DEFAULT_MODEL_DIR,
+    model_dir: Path | str | None = None,
     project_id: str = DEFAULT_FIREBASE_PROJECT_ID,
     storage_bucket: str | None = DEFAULT_FIREBASE_STORAGE_BUCKET,
     credentials_path: str | None = None,
     worker_id: str | None = None,
+    processing_mode: str = DEFAULT_PROCESSING_MODE,
 ) -> FirebaseCopyrightWorker:
     adapter = FirebaseCopyrightAdapter(
         project_id=project_id,
@@ -295,4 +362,5 @@ def build_default_firebase_worker(
         adapter,
         worker_id=worker_id,
         model_dir=model_dir,
+        processing_mode=processing_mode,
     )
