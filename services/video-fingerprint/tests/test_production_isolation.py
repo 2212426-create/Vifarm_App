@@ -198,6 +198,18 @@ class TestProductionIsolationGate(unittest.TestCase):
             claimed_forced = adapter.claim_next_job("smoke-worker", target_job_id="job_real_user_existing")
             self.assertIsNone(claimed_forced)
 
+            # Direct commit_failure / commit_result / heartbeat on non-allowlisted videoId MUST be denied!
+            fail_denied = adapter.commit_failure(
+                job={"jobId": "job_real_user_existing", "videoId": "1797143211679000", "claimToken": "x", "leaseEpoch": 1},
+                error_obj={"code": "TEST", "retryable": False},
+            )
+            self.assertFalse(fail_denied["ok"])
+            self.assertEqual(fail_denied["code"], "ISOLATION_ALLOWLIST_DENIED")
+
+            hb_denied = adapter.heartbeat(job_id="job_real_user_existing", claim_token="x", lease_epoch=0)
+            self.assertFalse(hb_denied["ok"])
+            self.assertEqual(hb_denied["code"], "ISOLATION_ALLOWLIST_DENIED")
+
             # 3. Dynamic protected sync must ONLY download/index vf_v2_009_r2_smoke_src
             downloaded_ids: list[str] = []
 

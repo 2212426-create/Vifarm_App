@@ -981,6 +981,8 @@ class FirebaseCopyrightAdapter:
             if not snap.exists:
                 return {"ok": False, "code": "JOB_NOT_FOUND"}
             d = snap.to_dict() or {}
+            if not self.is_video_allowed(d.get("videoId")):
+                return {"ok": False, "code": "ISOLATION_ALLOWLIST_DENIED"}
             if (
                 d.get("status") != "processing"
                 or d.get("claimToken") != claim_token
@@ -1131,6 +1133,8 @@ class FirebaseCopyrightAdapter:
         t_commit0 = time.perf_counter()
         job_id = str(job["jobId"])
         video_id = str(job["videoId"])
+        if not self.is_video_allowed(video_id):
+            return {"ok": False, "code": "ISOLATION_ALLOWLIST_DENIED"}
         claim_token = str(job["claimToken"])
         lease_epoch = int(job["leaseEpoch"])
         av = int(job.get("assetVersion", 1))
@@ -1696,6 +1700,8 @@ class FirebaseCopyrightAdapter:
     ) -> dict[str, Any]:
         job_id = str(job["jobId"])
         video_id = str(job["videoId"])
+        if not self.is_video_allowed(video_id):
+            return {"ok": False, "code": "ISOLATION_ALLOWLIST_DENIED"}
         claim_token = str(job["claimToken"])
         lease_epoch = int(job["leaseEpoch"])
         av = int(job.get("assetVersion", 1))
@@ -1711,6 +1717,8 @@ class FirebaseCopyrightAdapter:
             if not snap.exists:
                 return {"ok": False, "code": "JOB_NOT_FOUND"}
             d = snap.to_dict() or {}
+            if not self.is_video_allowed(d.get("videoId")):
+                return {"ok": False, "code": "ISOLATION_ALLOWLIST_DENIED"}
             if (
                 d.get("status") != "processing"
                 or d.get("claimToken") != claim_token
