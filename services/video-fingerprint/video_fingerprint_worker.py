@@ -89,6 +89,34 @@ def generate_video_dna(video_path: str | Path) -> dict[str, Any] | None:
     }
 
 
+def _parse_allowlist(raw_csv: str | None, file_path: str | None) -> set[str] | None:
+    """Parse exact videoId allowlist for WP2 fail-closed Production Isolation Gate."""
+    if not raw_csv and not file_path:
+        return None
+    ids: set[str] = set()
+    if raw_csv:
+        for tok in raw_csv.split(","):
+            s = tok.strip()
+            if s:
+                ids.add(s)
+    if file_path:
+        p = Path(file_path)
+        txt = p.read_text(encoding="utf-8").strip()
+        if txt.startswith("["):
+            for item in json.loads(txt):
+                s = str(item).strip()
+                if s:
+                    ids.add(s)
+        else:
+            for line in txt.splitlines():
+                s = line.strip()
+                if s and not s.startswith("#"):
+                    ids.add(s)
+    if not ids:
+        raise ValueError("Isolation allowlist flag was provided but resolved to 0 video IDs (fail-closed).")
+    return ids
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="ViFarm Copyright Worker & Coordinator Service")
     parser.add_argument("--runtime-dir", default=str(DEFAULT_RUNTIME_DIR))
@@ -118,6 +146,8 @@ def main() -> None:
     p_fb_doc.add_argument("--credentials", default=None)
     p_fb_doc.add_argument("--model-dir", default=str(DEFAULT_MODEL_DIR))
     p_fb_doc.add_argument("--mode", default=DEFAULT_PROCESSING_MODE, choices=list(VALID_PROCESSING_MODES))
+    p_fb_doc.add_argument("--allowed-video-ids", default=None, help="Comma-separated exact videoId allowlist for isolated checks")
+    p_fb_doc.add_argument("--allowlist-file", default=None, help="Path to JSON array or newline-delimited file of allowed videoIds")
 
     p_fb_wrk = sub.add_parser("firebase-worker", help="Run real CPU copyright worker connected to Firebase")
     p_fb_wrk.add_argument("--once", action="store_true", help="Reconcile and process available Firebase jobs once and exit")
@@ -128,6 +158,8 @@ def main() -> None:
     p_fb_wrk.add_argument("--worker-id", default=None)
     p_fb_wrk.add_argument("--poll-interval", type=float, default=2.0)
     p_fb_wrk.add_argument("--mode", default=DEFAULT_PROCESSING_MODE, choices=list(VALID_PROCESSING_MODES))
+    p_fb_wrk.add_argument("--allowed-video-ids", default=None, help="Comma-separated exact videoId allowlist (WP2 Production Isolation Gate)")
+    p_fb_wrk.add_argument("--allowlist-file", default=None, help="Path to JSON array or newline-delimited file of allowed videoIds")
 
     args = parser.parse_args()
     if args.cmd == "index-gallery":
@@ -160,23 +192,28 @@ def main() -> None:
         store = CoordinatorStore(args.runtime_dir)
         print(json.dumps(store.reset_demo_state(), ensure_ascii=False, indent=2))
     elif args.cmd == "firebase-doctor":
+        allowlist = _parse_allowlist(args.allowed_video_ids, args.allowlist_file)
         adapter = FirebaseCopyrightAdapter(
             project_id=args.project_id,
             storage_bucket=args.storage_bucket,
             credentials_path=args.credentials,
             runtime_dir=args.runtime_dir,
+            allowed_video_ids=allowlist,
         )
         adapter.read_only_doctor = True
         worker = FirebaseCopyrightWorker(adapter, model_dir=args.model_dir, processing_mode=args.mode)
         health = worker.preload_all()
-        worker.write_status("ready", health=health)
+        health["isolationAllowlistActive"] = allowlist is not None
+        health["isolationAllowlistCount"] = len(allowlist) if allowlist is not None else None
         print(json.dumps(health, ensure_ascii=False, indent=2))
     elif args.cmd == "firebase-worker":
+        allowlist = _parse_allowlist(args.allowed_video_ids, args.allowlist_file)
         adapter = FirebaseCopyrightAdapter(
             project_id=args.project_id,
             storage_bucket=args.storage_bucket,
             credentials_path=args.credentials,
             runtime_dir=args.runtime_dir,
+            allowed_video_ids=allowlist,
         )
         worker = FirebaseCopyrightWorker(
             adapter,

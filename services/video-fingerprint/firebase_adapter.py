@@ -268,6 +268,7 @@ class FirebaseCopyrightAdapter:
         max_duration_seconds: float = DEFAULT_UPLOAD_MAX_DURATION_SECONDS,
         db_client: Any = None,
         warm_cloudinary: bool = False,
+        allowed_video_ids: Any = None,
     ):
         self.project_id = project_id
         self.runtime_dir = Path(runtime_dir).resolve()
@@ -281,6 +282,12 @@ class FirebaseCopyrightAdapter:
         self.max_bytes = int(max_bytes)
         self.max_duration_seconds = float(max_duration_seconds)
         self.warm_cloudinary = bool(warm_cloudinary)
+        self.allowed_video_ids: frozenset[str] | None = (
+            frozenset(str(x).strip() for x in allowed_video_ids if str(x).strip())
+            if allowed_video_ids is not None
+            else None
+        )
+        self.read_only_doctor: bool = False
 
         if db_client is not None:
             self.app = None
@@ -352,8 +359,17 @@ class FirebaseCopyrightAdapter:
             pass
         return resolve_processing_mode(local_mode, default="V1_ONLY"), "worker_env_or_cli"
 
+    def is_video_allowed(self, video_id: str | None) -> bool:
+        """Fail-closed Production Isolation Gate (WP2): exact videoId allowlist when set."""
+        if self.allowed_video_ids is None:
+            return True
+        vid = str(video_id or "").strip()
+        return bool(vid) and vid in self.allowed_video_ids
+
     def publish_worker_heartbeat(self, payload: dict[str, Any]) -> None:
         """Best-effort live worker status snapshot in Firestore for Admin Inspector."""
+        if getattr(self, "read_only_doctor", False):
+            return
         try:
             self.db.collection(FIRESTORE_SYSTEM_CONFIG_COLLECTION).document(
                 "copyright_worker_status"
@@ -422,6 +438,8 @@ class FirebaseCopyrightAdapter:
         for snap in active_snaps:
             pdata = snap.to_dict() or {}
             vid = str(pdata.get("videoId") or snap.id)
+            if not self.is_video_allowed(vid):
+                continue
             v_snap = self.db.collection("videos").document(vid).get()
             if not v_snap.exists:
                 # Source video deleted -> auto-revoke stale protection entry
@@ -797,7 +815,7 @@ class FirebaseCopyrightAdapter:
         for req_snap in req_snaps:
             rdata = req_snap.to_dict() or {}
             vid = str(rdata.get("videoId") or "")
-            if not vid:
+            if not vid or not self.is_video_allowed(vid):
                 continue
             v_snap = self.db.collection("videos").document(vid).get()
             if not v_snap.exists:
@@ -822,7 +840,7 @@ class FirebaseCopyrightAdapter:
             .stream()
         )
         for v_snap in vid_snaps:
-            if v_snap.id in seen_videos:
+            if v_snap.id in seen_videos or not self.is_video_allowed(v_snap.id):
                 continue
             vdata = v_snap.to_dict() or {}
             av = int(vdata.get("assetVersion", 1))
@@ -884,6 +902,9 @@ class FirebaseCopyrightAdapter:
             candidates.sort(key=lambda s: int((s.to_dict() or {}).get("createdAtMs", 0)))
 
         for cand in candidates:
+            cand_dict = cand.to_dict() or {}
+            if not self.is_video_allowed(cand_dict.get("videoId")):
+                continue
             job_ref = cand.reference
             tx = self.db.transaction()
             claim_token = uuid.uuid4().hex
@@ -894,6 +915,8 @@ class FirebaseCopyrightAdapter:
                 if not snap.exists:
                     return None
                 d = snap.to_dict() or {}
+                if not self.is_video_allowed(d.get("videoId")):
+                    return None
                 st = d.get("status")
                 attempt = int(d.get("attempt", 0))
                 max_att = int(d.get("maxAttempts", DEFAULT_MAX_ATTEMPTS))
