@@ -3,6 +3,7 @@ import {
   auth,
   googleProvider,
   signInWithPopup,
+  signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
   db,
@@ -37,6 +38,7 @@ interface AuthContextType {
   error: string | null;
   hasFirebase: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
   signInLocalDemo: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -49,6 +51,7 @@ const AuthContext = createContext<AuthContextType>({
   error: null,
   hasFirebase: hasFirebaseConfig,
   signInWithGoogle: async () => {},
+  signInWithEmail: async () => {},
   signInLocalDemo: async () => {},
   logout: async () => {},
 });
@@ -233,6 +236,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const signInWithEmail = async (email: string, password: string) => {
+    if (!hasFirebaseConfig) {
+      setError('Chưa cấu hình Firebase (.env).');
+      return;
+    }
+    try {
+      setError(null);
+      setLoading(true);
+      const result = await signInWithEmailAndPassword(auth, email.trim(), password);
+      const firebaseUser = result.user;
+      const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
+      const role: UserRole = userDoc.exists() ? (userDoc.data().role || 'user') : 'user';
+      if (role !== 'admin' && role !== 'moderator' && role !== 'viewer') {
+        setError('Bạn không có quyền truy cập hệ thống quản trị (role=' + role + ').');
+        await signOut(auth);
+        setUser(null);
+        setAuthMode(null);
+        return;
+      }
+      setAuthMode('firebase');
+      setLocalToken(null);
+      setUser({
+        uid: firebaseUser.uid,
+        email: firebaseUser.email,
+        displayName: firebaseUser.displayName || userDoc.data()?.username || firebaseUser.email,
+        photoURL: firebaseUser.photoURL,
+        role,
+      });
+    } catch (err: any) {
+      setError('Đăng nhập Firebase thất bại: ' + (err?.message || 'Lỗi không xác định'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const logout = async () => {
     localStorage.removeItem(LOCAL_ADMIN_TOKEN_KEY);
     setLocalToken(null);
@@ -257,6 +295,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         error,
         hasFirebase: hasFirebaseConfig,
         signInWithGoogle,
+        signInWithEmail,
         signInLocalDemo,
         logout,
       }}

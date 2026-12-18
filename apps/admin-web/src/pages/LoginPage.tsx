@@ -4,12 +4,19 @@ import { useAuth } from '../components/auth-provider';
 import { COORDINATOR_BASE_URL } from '../lib/copyrightCoordinator';
 
 export function LoginPage() {
-  const { signInWithGoogle, signInLocalDemo, hasFirebase, loading, error } = useAuth();
+  const { signInWithGoogle, signInWithEmail, signInLocalDemo, hasFirebase, loading, error } = useAuth();
+  const [fbEmail, setFbEmail] = useState('');
+  const [fbPassword, setFbPassword] = useState('');
   const [username, setUsername] = useState('admin_demo');
   const [password, setPassword] = useState('vf_admin_pass_1');
   const showLocalDemo =
     !hasFirebase ||
     (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1');
+
+  const handleFirebaseEmailSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void signInWithEmail(fbEmail, fbPassword);
+  };
 
   const handleLocalSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,13 +60,44 @@ export function LoginPage() {
             )}
 
             {hasFirebase && (
-              <button
-                onClick={signInWithGoogle}
-                disabled={loading}
-                className="w-full flex items-center justify-center gap-3 px-6 py-3 bg-primary text-on-primary rounded-xl font-label text-sm font-bold hover:opacity-90 transition-all disabled:opacity-50"
-              >
-                <span>Đăng nhập bằng Google (Firebase Admin)</span>
-              </button>
+              <div className="space-y-3">
+                <button
+                  onClick={signInWithGoogle}
+                  disabled={loading}
+                  className="w-full flex items-center justify-center gap-3 px-6 py-3 bg-primary text-on-primary rounded-xl font-label text-sm font-bold hover:opacity-90 transition-all disabled:opacity-50"
+                >
+                  <span>Đăng nhập bằng Google (Firebase Admin)</span>
+                </button>
+                <form onSubmit={handleFirebaseEmailSubmit} className="space-y-2.5 p-4 rounded-xl bg-surface border border-outline-variant/20">
+                  <div className="text-xs font-label font-bold text-on-surface-variant">
+                    Hoặc đăng nhập Firebase Email/Mật khẩu (Admin/Moderator)
+                  </div>
+                  <input
+                    type="email"
+                    value={fbEmail}
+                    onChange={(e) => setFbEmail(e.target.value)}
+                    placeholder="admin@vifarm.test"
+                    className="w-full px-3 py-2 rounded-lg bg-surface-high border border-outline-variant/20 text-on-surface font-label text-sm outline-none focus:border-primary"
+                    required
+                  />
+                  <input
+                    type="password"
+                    value={fbPassword}
+                    onChange={(e) => setFbPassword(e.target.value)}
+                    placeholder="Mật khẩu Firebase"
+                    className="w-full px-3 py-2 rounded-lg bg-surface-high border border-outline-variant/20 text-on-surface font-label text-sm outline-none focus:border-primary"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-surface-highest hover:bg-surface-high text-on-surface font-label text-xs font-bold border border-outline-variant/30 disabled:opacity-50"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>{loading ? 'Đang đăng nhập...' : 'Đăng nhập Firebase Email'}</span>
+                  </button>
+                </form>
+              </div>
             )}
 
             {showLocalDemo && (
