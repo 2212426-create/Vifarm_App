@@ -1,12 +1,20 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../models/profile_model.dart';
 import '../models/user_model.dart';
 import '../models/session_model.dart';
 export '../../../core/providers/firebase_providers.dart' show authStateProvider;
 import '../repositories/auth_repository.dart';
+import 'local_demo_auth_provider.dart';
+
+/// Provider xác định ứng dụng có đang chạy chế độ Local Demo Coordinator hay không
+final isLocalDemoModeProvider = Provider<bool>((ref) {
+  final demoSession = ref.watch(localDemoAuthProvider);
+  return AppConstants.localDemoMode || demoSession.isLoggedIn;
+});
 
 /// Provider cho AuthRepository
 final authRepositoryProvider = Provider<AuthRepository>((ref) {

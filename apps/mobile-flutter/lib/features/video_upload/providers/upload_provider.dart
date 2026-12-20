@@ -3,7 +3,19 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../repositories/legacy_hashtag_fixer.dart';
 import '../repositories/upload_repository.dart';
+import '../services/firebase_copyright_service.dart';
 import '../services/gemini_service.dart';
+
+/// Các trạng thái hiển thị tối giản cho màn hình quản lý video của Creator (WP2/WP4).
+enum SimpleUploadStage {
+  idle,
+  preparing,
+  uploading,
+  uploadedProcessing,
+  published,
+  restricted,
+  failed,
+}
 
 /// Các trạng thái có thể có của tiến trình tải lên video
 enum UploadStatus { idle, uploading, saving, success, error }
@@ -21,6 +33,16 @@ class UploadState {
     this.errorMessage,
     this.videoUrl,
   });
+
+  int get realUploadPercent => (progress * 100).round().clamp(0, 100);
+
+  SimpleUploadStage get simpleStage => switch (status) {
+        UploadStatus.idle => SimpleUploadStage.idle,
+        UploadStatus.uploading => SimpleUploadStage.uploading,
+        UploadStatus.saving => SimpleUploadStage.preparing,
+        UploadStatus.success => SimpleUploadStage.uploadedProcessing,
+        UploadStatus.error => SimpleUploadStage.failed,
+      };
 
   UploadState copyWith({
     UploadStatus? status,
@@ -45,6 +67,16 @@ final geminiServiceProvider = Provider<GeminiService>((ref) {
 /// Provider của UploadRepository
 final uploadRepositoryProvider = Provider<UploadRepository>((ref) {
   return UploadRepository(firestore: ref.watch(firestoreProvider));
+});
+
+/// Provider của FirebaseCopyrightService (WP4: danh sách video, khiếu nại & thay thế)
+final firebaseCopyrightServiceProvider =
+    Provider<FirebaseCopyrightService>((ref) {
+  return FirebaseCopyrightService(
+    firestore: ref.watch(firestoreProvider),
+    storage: ref.watch(firebaseStorageProvider),
+    uploadRepository: ref.watch(uploadRepositoryProvider),
+  );
 });
 
 /// Provider của LegacyHashtagFixer
@@ -121,7 +153,7 @@ class UploadNotifier extends StateNotifier<UploadState> {
         relatedJournalId: relatedJournalId,
         taggedProductIds: taggedProductIds,
         keyframesPhash: const [],
-        moderationStatus: 'pending',
+        moderationStatus: 'pending_review',
         copyrightMatch: null,
       );
 
