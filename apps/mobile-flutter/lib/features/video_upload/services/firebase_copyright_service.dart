@@ -89,14 +89,12 @@ class FirebaseCopyrightService {
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final protectionStatus = isCopyrightProtected ? 'pending_approval' : 'none';
-    final playbackUrl = CloudinaryMediaUrlBuilder.buildPlaybackUrl(videoUri);
     final thumbnailUrl = CloudinaryMediaUrlBuilder.buildThumbnailUrl(videoUri);
 
     final videoPayload = <String, dynamic>{
       'videoId': videoId,
       'videoUri': videoUri,
       'sourceVideoUri': videoUri,
-      if (playbackUrl.isNotEmpty) 'playbackUrl': playbackUrl,
       if (thumbnailUrl.isNotEmpty) 'thumbnailUrl': thumbnailUrl,
       if (thumbnailUrl.isNotEmpty) 'thumbnailUri': thumbnailUrl,
       'authorId': authorId,
@@ -122,12 +120,16 @@ class FirebaseCopyrightService {
       if (durationSeconds != null) 'durationSeconds': durationSeconds,
       'mediaProvider': mediaProvider,
       if (storageObject.isNotEmpty) 'storageObject': storageObject,
+      'status': 'active',
+      'mediaAccessMode': 'legacy_public',
       'assetVersion': assetVersion,
       'analysisGeneration': 1,
       'mediaState': 'pending_analysis',
       'analysisStatus': 'queued',
       'moderationStatus': 'pending_review',
       'appealStatus': 'none',
+      'activeAppealId': null,
+      'copyrightExemptionGranted': false,
       'isPublic': false,
       'totalLikes': 0,
       'totalComments': 0,
@@ -142,24 +144,17 @@ class FirebaseCopyrightService {
         .collection(AppConstants.analysisRequestsCollection)
         .doc('${videoId}_v$assetVersion');
 
-    await videoRef.set(videoPayload);
-
-    // Idempotent analysis request: call create directly (Firestore Rules disallow
-    // `get` on non-existent docs because `resource == null`, and disallow updates).
-    try {
-      await reqRef.set({
-        'requestId': '${videoId}_v$assetVersion',
-        'videoId': videoId,
-        'authorId': authorId,
-        'assetVersion': assetVersion,
-        'status': 'requested',
-        'createdAtMs': nowMs,
-      });
-    } on FirebaseException catch (e) {
-      if (e.code != 'already-exists' && e.code != 'permission-denied') {
-        rethrow;
-      }
-    }
+    final batch = _firestore.batch();
+    batch.set(videoRef, videoPayload);
+    batch.set(reqRef, {
+      'requestId': '${videoId}_v$assetVersion',
+      'videoId': videoId,
+      'authorId': authorId,
+      'assetVersion': assetVersion,
+      'status': 'requested',
+      'createdAtMs': nowMs,
+    });
+    await batch.commit();
 
     return CoordinatorUploadCompleteResult(
       videoId: videoId,
@@ -351,7 +346,6 @@ class FirebaseCopyrightService {
     }
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final playbackUrl = CloudinaryMediaUrlBuilder.buildPlaybackUrl(newVideoUri);
     final thumbnailUrl =
         CloudinaryMediaUrlBuilder.buildThumbnailUrl(newVideoUri);
 
@@ -378,7 +372,12 @@ class FirebaseCopyrightService {
         'replacedFromVersion': currentVersion,
         'videoUri': newVideoUri,
         'sourceVideoUri': newVideoUri,
-        if (playbackUrl.isNotEmpty) 'playbackUrl': playbackUrl,
+        'mediaAccessMode': data['mediaAccessMode'] ?? 'legacy_public',
+        'playbackUrl': FieldValue.delete(),
+        'analysisSummary': FieldValue.delete(),
+        'safeError': FieldValue.delete(),
+        'reviewedAssetVersion': FieldValue.delete(),
+        'reviewedJobId': FieldValue.delete(),
         if (thumbnailUrl.isNotEmpty) 'thumbnailUrl': thumbnailUrl,
         if (thumbnailUrl.isNotEmpty) 'thumbnailUri': thumbnailUrl,
         'mediaProvider': mediaProvider,

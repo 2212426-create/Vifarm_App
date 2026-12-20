@@ -55,6 +55,7 @@ import 'package:toptop_flutter/features/store/layouts/store_registration_screen.
 import 'package:toptop_flutter/features/video_feed/layouts/video_feed_screen.dart';
 import 'package:toptop_flutter/features/video_feed/layouts/single_video_screen.dart';
 import 'package:toptop_flutter/features/video_upload/layouts/camera_screen.dart';
+import 'package:toptop_flutter/features/video_upload/layouts/my_copyright_videos_screen.dart';
 import 'package:toptop_flutter/features/video_upload/layouts/video_description_screen.dart';
 import 'package:toptop_flutter/shared/widgets/bottom_nav_shell.dart';
 import 'package:toptop_flutter/shared/widgets/seller_bottom_nav_shell.dart';
@@ -452,6 +453,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             videoId: videoId,
           );
         },
+      ),
+
+      GoRoute(
+        path: '/my-videos',
+        builder: (context, state) => const MyCopyrightVideosScreen(),
       ),
 
       GoRoute(

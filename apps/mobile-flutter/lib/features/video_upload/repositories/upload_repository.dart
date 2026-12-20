@@ -67,10 +67,14 @@ class UploadRepository {
         hashtags.length > 100) {
       throw ArgumentError('Video URL, tài khoản hoặc metadata không hợp lệ.');
     }
-    // 1. Tạo bản ghi video gốc trong bộ sưu tập "videos"
+    // 1. Tạo bản ghi video gốc trong bộ sưu tập "videos" (tuân thủ Firestore Rules production)
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final effectiveModerationStatus =
+        moderationStatus == 'pending' ? 'pending_review' : moderationStatus;
     final videoData = {
       'videoId': videoId,
       'videoUri': videoUrl,
+      'sourceVideoUri': videoUrl,
       'authorId': authorId,
       'username': username,
       'description': description,
@@ -84,12 +88,17 @@ class UploadRepository {
       'totalLikes': 0,
       'totalComments': 0,
       'watchCount': 0,
-      'timestamp': DateTime.now().millisecondsSinceEpoch,
+      'timestamp': nowMs,
+      'updatedAtMs': nowMs,
       'status': 'active',
-      'moderationStatus': moderationStatus,
+      'mediaAccessMode': 'legacy_public',
+      'assetVersion': 1,
+      'analysisGeneration': 1,
+      'moderationStatus': effectiveModerationStatus,
       'isPublic': false,
       'mediaState': 'pending_analysis',
       'analysisStatus': 'queued',
+      'copyrightProtectionRequested': isCopyrightProtected,
       'copyrightProtectionStatus':
           isCopyrightProtected ? 'pending_approval' : 'none',
       'appealStatus': 'none',
@@ -110,8 +119,6 @@ class UploadRepository {
         'relatedJournalId': relatedJournalId,
       if (taggedProductIds != null && taggedProductIds.isNotEmpty)
         'taggedProductIds': taggedProductIds,
-      'keyframes_phash': keyframesPhash,
-      'copyrightMatch': copyrightMatch,
     };
 
     final batch = _firestore.batch();
@@ -119,8 +126,24 @@ class UploadRepository {
       _firestore.collection(AppConstants.videosCollection).doc(videoId),
       videoData,
     );
+    if (effectiveModerationStatus == 'pending_review') {
+      final reqId = '${videoId}_v1';
+      batch.set(
+        _firestore
+            .collection(AppConstants.analysisRequestsCollection)
+            .doc(reqId),
+        {
+          'requestId': reqId,
+          'videoId': videoId,
+          'authorId': authorId,
+          'assetVersion': 1,
+          'status': 'requested',
+          'createdAtMs': nowMs,
+        },
+      );
+    }
     // Do not publish pending thumbnails through public mirrors or hashtag indexes.
-    if (moderationStatus == 'approved') {
+    if (effectiveModerationStatus == 'approved') {
       final summary = {
         'videoId': videoId,
         'thumbnailUri': cloudinaryVideoThumbnail(videoUrl),

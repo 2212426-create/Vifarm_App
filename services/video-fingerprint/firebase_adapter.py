@@ -48,6 +48,18 @@ from config import (
 )
 from pipeline import LockedDinov2Loader, PipelineError, extract_features
 from store import CoordinatorStore, PrivateBlobStore, compute_job_id, utc_iso
+from v2_config import (
+    DEFAULT_PROCESSING_MODE,
+    FIRESTORE_EVIDENCE_V2_COLLECTION,
+    FIRESTORE_SYSTEM_CONFIG_COLLECTION,
+    FIRESTORE_WORKER_CONFIG_DOC,
+    V2_ALGORITHM_VERSION,
+    V2_CONFIG_HASH,
+    V2_REQUIRED_LIMITATIONS,
+    VALID_PROCESSING_MODES,
+    resolve_processing_mode,
+)
+from v2_matcher import FramePeakRetriever
 
 
 def now_ms() -> int:
@@ -58,6 +70,15 @@ _CLOUDINARY_VIDEO_RE = re.compile(
     r"^(https?://res\.cloudinary\.com/[^/]+/video/upload/)(.+)$",
     re.IGNORECASE,
 )
+
+
+def classify_protected_source_error(exc: Exception) -> tuple[str, str]:
+    """Classify protected_source indexing error into `unsupported` vs `indexing_failed`."""
+    msg = str(exc).strip() or type(exc).__name__
+    low = msg.lower()
+    if "exceeds limit" in low or ("duration" in low and "exceed" in low) or ("file size" in low and "exceed" in low):
+        return "unsupported", msg
+    return "indexing_failed", f"{type(exc).__name__}: {msg}"
 
 
 def build_cloudinary_delivery_urls(source_uri: str) -> dict[str, str]:
@@ -247,6 +268,7 @@ class FirebaseCopyrightAdapter:
         max_duration_seconds: float = DEFAULT_UPLOAD_MAX_DURATION_SECONDS,
         db_client: Any = None,
         warm_cloudinary: bool = False,
+        allowed_video_ids: Any = None,
     ):
         self.project_id = project_id
         self.runtime_dir = Path(runtime_dir).resolve()
@@ -260,6 +282,12 @@ class FirebaseCopyrightAdapter:
         self.max_bytes = int(max_bytes)
         self.max_duration_seconds = float(max_duration_seconds)
         self.warm_cloudinary = bool(warm_cloudinary)
+        self.allowed_video_ids: frozenset[str] | None = (
+            frozenset(str(x).strip() for x in allowed_video_ids if str(x).strip())
+            if allowed_video_ids is not None
+            else None
+        )
+        self.read_only_doctor: bool = False
 
         if db_client is not None:
             self.app = None
@@ -283,6 +311,71 @@ class FirebaseCopyrightAdapter:
         self._gallery_cache: list[dict[str, Any]] | None = None
         self._dynamic_cache_stamp: tuple[tuple[str, int, int, str], ...] | None = None
         self._dynamic_cache_items: list[dict[str, Any]] = []
+        self._dynamic_coverage_summary: dict[str, Any] = {
+            "totalRegistered": 0,
+            "indexed": 0,
+            "unsupported": 0,
+            "indexing_failed": 0,
+            "registered": 0,
+            "sources": [],
+        }
+        self._v2_retriever_stamp: tuple[tuple[str, str], ...] | None = None
+        self._v2_retriever: FramePeakRetriever | None = None
+
+    def get_v2_retriever(self, gallery_items: list[dict[str, Any]]) -> FramePeakRetriever:
+        """Build or reuse cached FramePeakRetriever for the current reference snapshot."""
+        stamp = tuple(
+            sorted(
+                (str(g["source_video_id"]), str(g.get("source_sha256") or ""))
+                for g in gallery_items
+            )
+        )
+        if self._v2_retriever is None or self._v2_retriever_stamp != stamp:
+            self._v2_retriever = FramePeakRetriever(gallery_items)
+            self._v2_retriever_stamp = stamp
+        return self._v2_retriever
+
+    def get_effective_processing_mode(
+        self,
+        local_mode: str = DEFAULT_PROCESSING_MODE,
+    ) -> tuple[str, str]:
+        """Resolve live processingMode (Firestore override -> env/CLI -> safe fallback).
+
+        Allows instant zero-code rollback to `V1_ONLY` by setting
+        `system_config/copyright_worker.processingMode = "V1_ONLY"` in Firestore.
+        """
+        try:
+            snap = (
+                self.db.collection(FIRESTORE_SYSTEM_CONFIG_COLLECTION)
+                .document(FIRESTORE_WORKER_CONFIG_DOC)
+                .get()
+            )
+            if snap.exists:
+                data = snap.to_dict() or {}
+                remote_raw = str(data.get("processingMode") or "").strip().upper()
+                if remote_raw in VALID_PROCESSING_MODES:
+                    return remote_raw, "firestore_system_config"
+        except Exception:
+            pass
+        return resolve_processing_mode(local_mode, default="V1_ONLY"), "worker_env_or_cli"
+
+    def is_video_allowed(self, video_id: str | None) -> bool:
+        """Fail-closed Production Isolation Gate (WP2): exact videoId allowlist when set."""
+        if self.allowed_video_ids is None:
+            return True
+        vid = str(video_id or "").strip()
+        return bool(vid) and vid in self.allowed_video_ids
+
+    def publish_worker_heartbeat(self, payload: dict[str, Any]) -> None:
+        """Best-effort live worker status snapshot in Firestore for Admin Inspector."""
+        if getattr(self, "read_only_doctor", False):
+            return
+        try:
+            self.db.collection(FIRESTORE_SYSTEM_CONFIG_COLLECTION).document(
+                "copyright_worker_status"
+            ).set(payload, merge=True)
+        except Exception:
+            pass
 
     def check_health(self) -> dict[str, Any]:
         """Verify Firestore connectivity, project ID, and local Gallery v1.0 cache."""
@@ -299,6 +392,8 @@ class FirebaseCopyrightAdapter:
             "galleryCount": len(gallery),
             "dynamicIndexVersion": DYNAMIC_INDEX_VERSION,
             "pipelineVersion": PIPELINE_VERSION,
+            "v2AlgorithmVersion": V2_ALGORITHM_VERSION,
+            "v2ConfigHash": V2_CONFIG_HASH,
             "dinov2Revision": DINOV2_REVISION,
             "dinov2WeightsSha256": DINOV2_WEIGHTS_SHA256,
         }
@@ -343,6 +438,8 @@ class FirebaseCopyrightAdapter:
         for snap in active_snaps:
             pdata = snap.to_dict() or {}
             vid = str(pdata.get("videoId") or snap.id)
+            if not self.is_video_allowed(vid):
+                continue
             v_snap = self.db.collection("videos").document(vid).get()
             if not v_snap.exists:
                 # Source video deleted -> auto-revoke stale protection entry
@@ -399,6 +496,8 @@ class FirebaseCopyrightAdapter:
                 cached_sources.pop(stale_id, None)
 
         items: list[dict[str, Any]] = []
+        coverage_sources: list[dict[str, Any]] = []
+        counts = {"indexed": 0, "unsupported": 0, "indexing_failed": 0, "registered": 0}
         for vid, pdata, vdata in valid_entries:
             av = int(pdata.get("assetVersion", 1))
             sha = str(pdata.get("sha256") or vdata.get("sha256") or "")
@@ -432,8 +531,9 @@ class FirebaseCopyrightAdapter:
                     "videoUri": pdata.get("videoUri") or vdata.get("videoUri") or "",
                     "expectedSha256": sha or None,
                 }
-                local_media = self.download_video_asset(media_job)
+                local_media: Path | None = None
                 try:
+                    local_media = self.download_video_asset(media_job)
                     extracted = extract_features(
                         local_media,
                         model_loader,
@@ -441,8 +541,40 @@ class FirebaseCopyrightAdapter:
                         max_duration_seconds=self.max_duration_seconds,
                         max_bytes=self.max_bytes,
                     )
+                except Exception as exc:
+                    idx_status, idx_reason = classify_protected_source_error(exc)
+                    counts[idx_status] = counts.get(idx_status, 0) + 1
+                    coverage_sources.append({
+                        "sourceVideoId": vid,
+                        "assetVersion": av,
+                        "indexingStatus": idx_status,
+                        "protectedInMatcher": False,
+                        "reason": idx_reason,
+                    })
+                    print(
+                        f"[WARN] Protected source={vid} (assetVersion={av}) -> "
+                        f"indexingStatus={idx_status} (isolated; other sources unaffected): {idx_reason}",
+                        flush=True,
+                    )
+                    if not getattr(self, "read_only_doctor", False):
+                        try:
+                            self.db.collection("protected_sources").document(vid).set(
+                                {
+                                    "featureSyncStatus": idx_status,
+                                    "indexingStatus": idx_status,
+                                    "indexingReason": idx_reason,
+                                    "protectedInMatcher": False,
+                                    "maxSupportedDurationSeconds": self.max_duration_seconds,
+                                    "indexingCheckedAtMs": now_ms(),
+                                },
+                                merge=True,
+                            )
+                        except Exception:
+                            pass
+                    continue
                 finally:
-                    local_media.unlink(missing_ok=True)
+                    if local_media is not None:
+                        local_media.unlink(missing_ok=True)
                 artifacts = self.blobs.save_features(extracted["sha256"], extracted)
                 ph_art = next(a for a in artifacts if a["kind"] == "phash")
                 dn_art = next(a for a in artifacts if a["kind"] == "dinov2_cls")
@@ -467,19 +599,33 @@ class FirebaseCopyrightAdapter:
                     expected_phash_sha=entry["phashSha256"],
                     expected_dino_sha=entry["dinoSha256"],
                 )
-                self.db.collection("protected_sources").document(vid).set(
-                    {
-                        "featureSyncStatus": "synced",
-                        "sha256": extracted["sha256"],
-                        "durationSeconds": extracted["media"]["durationSeconds"],
-                        "sampledFrameCount": extracted["media"]["sampledFrameCount"],
-                        "pipelineVersion": PIPELINE_VERSION,
-                        "indexVersion": DYNAMIC_INDEX_VERSION,
-                        "syncedAtMs": now_ms(),
-                    },
-                    merge=True,
-                )
+                if not getattr(self, "read_only_doctor", False):
+                    self.db.collection("protected_sources").document(vid).set(
+                        {
+                            "featureSyncStatus": "synced",
+                            "indexingStatus": "indexed",
+                            "indexingReason": None,
+                            "protectedInMatcher": True,
+                            "maxSupportedDurationSeconds": self.max_duration_seconds,
+                            "sha256": extracted["sha256"],
+                            "durationSeconds": extracted["media"]["durationSeconds"],
+                            "sampledFrameCount": extracted["media"]["sampledFrameCount"],
+                            "pipelineVersion": PIPELINE_VERSION,
+                            "indexVersion": DYNAMIC_INDEX_VERSION,
+                            "syncedAtMs": now_ms(),
+                            "indexingCheckedAtMs": now_ms(),
+                        },
+                        merge=True,
+                    )
 
+            counts["indexed"] += 1
+            coverage_sources.append({
+                "sourceVideoId": vid,
+                "assetVersion": av,
+                "indexingStatus": "indexed",
+                "protectedInMatcher": True,
+                "reason": "indexed_in_dynamic_matcher",
+            })
             items.append(
                 {
                     "source_video_id": vid,
@@ -509,6 +655,14 @@ class FirebaseCopyrightAdapter:
         self._save_dynamic_manifest(manifest)
         self._dynamic_cache_stamp = stamp
         self._dynamic_cache_items = items
+        self._dynamic_coverage_summary = {
+            "totalRegistered": len(valid_entries),
+            "indexed": counts["indexed"],
+            "unsupported": counts["unsupported"],
+            "indexing_failed": counts["indexing_failed"],
+            "registered": counts["registered"],
+            "sources": coverage_sources,
+        }
         return items
 
     def get_all_reference_items(self, model_loader: LockedDinov2Loader) -> list[dict[str, Any]]:
@@ -661,7 +815,7 @@ class FirebaseCopyrightAdapter:
         for req_snap in req_snaps:
             rdata = req_snap.to_dict() or {}
             vid = str(rdata.get("videoId") or "")
-            if not vid:
+            if not vid or not self.is_video_allowed(vid):
                 continue
             v_snap = self.db.collection("videos").document(vid).get()
             if not v_snap.exists:
@@ -686,7 +840,7 @@ class FirebaseCopyrightAdapter:
             .stream()
         )
         for v_snap in vid_snaps:
-            if v_snap.id in seen_videos:
+            if v_snap.id in seen_videos or not self.is_video_allowed(v_snap.id):
                 continue
             vdata = v_snap.to_dict() or {}
             av = int(vdata.get("assetVersion", 1))
@@ -748,6 +902,9 @@ class FirebaseCopyrightAdapter:
             candidates.sort(key=lambda s: int((s.to_dict() or {}).get("createdAtMs", 0)))
 
         for cand in candidates:
+            cand_dict = cand.to_dict() or {}
+            if not self.is_video_allowed(cand_dict.get("videoId")):
+                continue
             job_ref = cand.reference
             tx = self.db.transaction()
             claim_token = uuid.uuid4().hex
@@ -758,6 +915,8 @@ class FirebaseCopyrightAdapter:
                 if not snap.exists:
                     return None
                 d = snap.to_dict() or {}
+                if not self.is_video_allowed(d.get("videoId")):
+                    return None
                 st = d.get("status")
                 attempt = int(d.get("attempt", 0))
                 max_att = int(d.get("maxAttempts", DEFAULT_MAX_ATTEMPTS))
@@ -822,6 +981,8 @@ class FirebaseCopyrightAdapter:
             if not snap.exists:
                 return {"ok": False, "code": "JOB_NOT_FOUND"}
             d = snap.to_dict() or {}
+            if not self.is_video_allowed(d.get("videoId")):
+                return {"ok": False, "code": "ISOLATION_ALLOWLIST_DENIED"}
             if (
                 d.get("status") != "processing"
                 or d.get("claimToken") != claim_token
@@ -964,15 +1125,23 @@ class FirebaseCopyrightAdapter:
         gallery_items: list[dict[str, Any]],
         download_ms: float,
         total_ms: float,
+        processing_mode: str = "V1_ONLY",
+        mode_source: str = "worker_env_or_cli",
+        v2_out: dict[str, Any] | None = None,
+        v2_error: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        t_commit0 = time.perf_counter()
         job_id = str(job["jobId"])
         video_id = str(job["videoId"])
+        if not self.is_video_allowed(video_id):
+            return {"ok": False, "code": "ISOLATION_ALLOWLIST_DENIED"}
         claim_token = str(job["claimToken"])
         lease_epoch = int(job["leaseEpoch"])
         av = int(job.get("assetVersion", 1))
         ag = int(job.get("analysisGeneration", 1))
+        effective_mode = resolve_processing_mode(processing_mode, default="V1_ONLY")
 
-        # Enrich candidates with source author/title/videoUri for Admin Web side-by-side comparison
+        # Enrich V1 candidates with source author/title/videoUri for Admin Web side-by-side comparison
         ref_lookup = {str(g["source_video_id"]): g for g in gallery_items}
         enriched_candidates: list[dict[str, Any]] = []
         for cand in match_out["candidates"]:
@@ -1007,6 +1176,96 @@ class FirebaseCopyrightAdapter:
         queue_ref = self.db.collection("copyright_moderation_queue").document(video_id)
         fp_ref = self.db.collection("video_fingerprints").document(video_id)
         req_ref = self.db.collection("analysis_requests").document(f"{video_id}_v{av}")
+        evidence_v2_ref = (
+            self.db.collection(FIRESTORE_EVIDENCE_V2_COLLECTION).document(job_id)
+            if effective_mode in ("V2_SHADOW", "V2_ASSISTED_REVIEW")
+            else None
+        )
+
+        # Build compact versioned V2 Evidence document (NO 384-D embeddings stored in Firestore)
+        evidence_v2_payload: dict[str, Any] | None = None
+        if evidence_v2_ref is not None:
+            v2_enriched_sources: list[dict[str, Any]] = []
+            if v2_out is not None:
+                for c2 in v2_out.get("candidates", []):
+                    sid2 = str(c2["reference_video_id"])
+                    ref2 = ref_lookup.get(sid2, {})
+                    raw_ref_uri = str(ref2.get("video_uri") or "")
+                    ref_delivery = build_cloudinary_delivery_urls(raw_ref_uri) if raw_ref_uri else {"playbackUrl": "", "sourceVideoUri": ""}
+                    ref_feat2 = ref2.get("features") or {}
+                    item2 = dict(c2)
+                    item2["sourceAuthorId"] = ref2.get("author_id") or ref2.get("author") or ""
+                    item2["sourceUsername"] = ref2.get("author_username") or ref2.get("author") or sid2
+                    item2["sourceTitle"] = ref2.get("title") or ref2.get("category") or sid2
+                    item2["sourceVideoUri"] = raw_ref_uri
+                    item2["sourcePlaybackUrl"] = ref_delivery.get("playbackUrl") or raw_ref_uri
+                    item2["sourceStorageObject"] = ref2.get("storage_object") or ""
+                    item2["sourceDurationSeconds"] = round(float(ref_feat2.get("duration") or 0.0), 4)
+                    item2["rightsVerified"] = bool(ref2.get("rights_verified", False)) if ref2.get("source_kind") == "dynamic_protected" else False
+                    item2["protectionStatus"] = "active" if ref2.get("source_kind") == "dynamic_protected" else "gallery_reference"
+                    v2_enriched_sources.append(item2)
+
+            v2_top = v2_enriched_sources[0] if v2_enriched_sources else None
+            v2_top_score = float(v2_top["scores"]["combined"]) if v2_top else 0.0
+            v2_top_method = v2_top["matchedBy"][0] if (v2_top and v2_top.get("matchedBy")) else None
+            v2_status = "completed" if (v2_out is not None and v2_error is None) else "error"
+            v2_timings = (v2_out or {}).get("timingsMs") or {}
+            v1_ids = sorted(str(c["sourceVideoId"]) for c in enriched_candidates)
+            v2_ids = sorted(str(c["reference_video_id"]) for c in v2_enriched_sources)
+
+            evidence_v2_payload = {
+                "evidenceId": job_id,
+                "analysisRequestId": f"{video_id}_v{av}",
+                "jobId": job_id,
+                "videoId": video_id,
+                "authorId": str(job.get("authorId") or ""),
+                "assetVersion": av,
+                "analysisGeneration": ag,
+                "algorithmVersion": V2_ALGORITHM_VERSION,
+                "configHash": V2_CONFIG_HASH,
+                "processingMode": effective_mode,
+                "modeSource": mode_source,
+                "analysisStatus": v2_status,
+                "reviewSignal": "candidate_only",
+                "policyNotice": "Similarity score is a technical matching signal only and NOT a legal probability of copyright infringement.",
+                "queryDurationSeconds": round(float(extracted["media"]["durationSeconds"]), 4),
+                "querySampledFrames": int(extracted["media"]["sampledFrameCount"]),
+                "candidateSources": v2_enriched_sources,
+                "candidateCount": len(v2_enriched_sources),
+                "segmentCount": int((v2_out or {}).get("segmentCount", 0)),
+                "highestScore": round(v2_top_score, 6),
+                "highestMethod": v2_top_method,
+                "conclusion": (v2_out or {}).get("conclusion", "v2_error" if v2_error else "no_match_above_threshold"),
+                "retrievalMeta": {
+                    "method": (v2_out or {}).get("retrievalMethod", "frame_peak_top2_local_aware_plus_exact_sha256"),
+                    "topK": int((v2_out or {}).get("retrievalTopK", 15)),
+                    "eligibleSourceCount": len(gallery_items),
+                    "retrievedCandidateCount": int((v2_out or {}).get("retrievedCandidateCount", 0)),
+                    "filteredPhashOnlyCount": int((v2_out or {}).get("filteredPhashOnlyCount", 0)),
+                },
+                "v1Comparison": {
+                    "v1Conclusion": conclusion,
+                    "v1CandidateCount": len(enriched_candidates),
+                    "v1CandidateIds": v1_ids,
+                    "v2CandidateIds": v2_ids,
+                    "disagreement": v1_ids != v2_ids,
+                },
+                "processingLatency": {
+                    "downloadMs": round(download_ms, 3),
+                    "hashMs": extracted["timings_ms"]["hash"],
+                    "extractionMs": extracted["timings_ms"]["decodeAndFeatures"],
+                    "retrievalMs": float(v2_timings.get("retrieval", 0.0)),
+                    "matchingMs": float(v2_timings.get("matching", 0.0)),
+                    "localizationMs": float(v2_timings.get("localization", 0.0)),
+                    "totalV2Ms": float(v2_timings.get("totalV2", 0.0)),
+                    "totalWorkerMs": round(total_ms, 3),
+                },
+                "limitations": list(V2_REQUIRED_LIMITATIONS),
+                "error": v2_error,
+                "createdAt": iso,
+                "createdAtMs": ts,
+                "createdAtIso": iso,
+            }
 
         result_payload = {
             "resultId": job_id,
@@ -1042,6 +1301,13 @@ class FirebaseCopyrightAdapter:
                 "modelLoad": extracted["timings_ms"]["modelLoad"],
             },
             "error": None,
+            "processingMode": effective_mode,
+            "evidenceV2Id": job_id if evidence_v2_payload is not None else None,
+            "v2AlgorithmVersion": V2_ALGORITHM_VERSION if evidence_v2_payload is not None else None,
+            "v2ConfigHash": V2_CONFIG_HASH if evidence_v2_payload is not None else None,
+            "v2AnalysisStatus": evidence_v2_payload["analysisStatus"] if evidence_v2_payload is not None else "skipped_v1_only",
+            "v2CandidateCount": evidence_v2_payload["candidateCount"] if evidence_v2_payload is not None else 0,
+            "v2SegmentCount": evidence_v2_payload["segmentCount"] if evidence_v2_payload is not None else 0,
             "createdAtMs": ts,
             "createdAtIso": iso,
         }
@@ -1167,6 +1433,8 @@ class FirebaseCopyrightAdapter:
                 },
             )
             transaction.set(result_ref, result_payload)
+            if evidence_v2_ref is not None and evidence_v2_payload is not None:
+                transaction.set(evidence_v2_ref, evidence_v2_payload)
             transaction.set(
                 fp_ref,
                 {
@@ -1238,6 +1506,18 @@ class FirebaseCopyrightAdapter:
                 "limitations": list(REQUIRED_LIMITATIONS),
                 "copyrightProtectionRequested": prot_req,
                 "copyrightProtectionStatus": curr_prot_status,
+                "processingMode": effective_mode,
+                "v2EvidenceId": job_id if evidence_v2_payload is not None else None,
+                "v2AssetVersion": av if evidence_v2_payload is not None else None,
+                "v2AlgorithmVersion": V2_ALGORITHM_VERSION if evidence_v2_payload is not None else None,
+                "v2ConfigHash": V2_CONFIG_HASH if evidence_v2_payload is not None else None,
+                "v2ProcessingMode": effective_mode,
+                "v2AnalysisStatus": evidence_v2_payload["analysisStatus"] if evidence_v2_payload is not None else "skipped_v1_only",
+                "v2CandidateCount": evidence_v2_payload["candidateCount"] if evidence_v2_payload is not None else 0,
+                "v2SegmentCount": evidence_v2_payload["segmentCount"] if evidence_v2_payload is not None else 0,
+                "v2TopScore": evidence_v2_payload["highestScore"] if evidence_v2_payload is not None else 0.0,
+                "v2AssistedReviewEnabled": effective_mode == "V2_ASSISTED_REVIEW",
+                "v2UpdatedAtMs": ts if evidence_v2_payload is not None else None,
                 "createdAtMs": int(qd.get("createdAtMs") or ts),
                 "updatedAtMs": ts,
             }
@@ -1386,7 +1666,10 @@ class FirebaseCopyrightAdapter:
             }
 
         res = _commit_tx(tx)
+        res["firestoreCommitMs"] = round((time.perf_counter() - t_commit0) * 1000.0, 3)
         res["resultPayload"] = result_payload
+        res["evidenceV2Payload"] = evidence_v2_payload
+        res["processingMode"] = effective_mode
 
         if (
             res.get("ok")
@@ -1417,6 +1700,8 @@ class FirebaseCopyrightAdapter:
     ) -> dict[str, Any]:
         job_id = str(job["jobId"])
         video_id = str(job["videoId"])
+        if not self.is_video_allowed(video_id):
+            return {"ok": False, "code": "ISOLATION_ALLOWLIST_DENIED"}
         claim_token = str(job["claimToken"])
         lease_epoch = int(job["leaseEpoch"])
         av = int(job.get("assetVersion", 1))
@@ -1432,6 +1717,8 @@ class FirebaseCopyrightAdapter:
             if not snap.exists:
                 return {"ok": False, "code": "JOB_NOT_FOUND"}
             d = snap.to_dict() or {}
+            if not self.is_video_allowed(d.get("videoId")):
+                return {"ok": False, "code": "ISOLATION_ALLOWLIST_DENIED"}
             if (
                 d.get("status") != "processing"
                 or d.get("claimToken") != claim_token

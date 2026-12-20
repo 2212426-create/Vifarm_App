@@ -22,6 +22,7 @@ import {
   buildMediaPreviewUrl,
   decideModeration,
   fetchCoordinatorHealth,
+  fetchLocalEvidenceV2,
   fetchModerationQueue,
   fetchProtectedSources,
   revokeProtectedSource,
@@ -34,6 +35,8 @@ import {
   activateFirebaseProtection,
   approveCopyrightAppeal,
   approveFirebaseVideo,
+  fetchFirebaseEvidenceV2,
+  fetchFirebaseWorkerStatus,
   holdFirebaseVideoPending,
   mapFirebaseAppeals,
   mapFirebaseModerationAuditLogs,
@@ -42,9 +45,17 @@ import {
   rejectCopyrightAppeal,
   rejectFirebaseVideo,
   revokeFirebaseProtection,
+  setFirebaseWorkerProcessingMode,
 } from '../lib/firebaseModeration';
 import { ModerationInspectorModal } from '../components/ModerationInspectorModal';
-import type { CopyrightAppeal, CopyrightAppealStatus, ModerationAuditLog } from '../types';
+import type {
+  CopyrightAppeal,
+  CopyrightAppealStatus,
+  CopyrightEvidenceV2,
+  CopyrightProcessingMode,
+  ModerationAuditLog,
+  WorkerStatusSnapshot,
+} from '../types';
 
 type TabFilter =
   | 'pending'
@@ -97,6 +108,13 @@ export function Moderation() {
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
+
+  // Copyright V2 Evidence & Worker Status states (WP5)
+  const [workerStatus, setWorkerStatus] = useState<WorkerStatusSnapshot | null>(null);
+  const [inspectEvidenceV2, setInspectEvidenceV2] = useState<CopyrightEvidenceV2 | null>(null);
+  const [inspectEvidenceV2Loading, setInspectEvidenceV2Loading] = useState(false);
+  const [inspectEvidenceV2Error, setInspectEvidenceV2Error] = useState<string | null>(null);
+  const [modeSwitchBusy, setModeSwitchBusy] = useState(false);
 
   const loadLocalData = useCallback(async () => {
     if (!isLocalDemo || !localToken) return;
@@ -190,6 +208,22 @@ export function Moderation() {
       unsubAuditLogs();
     };
   }, [isLocalDemo, loadLocalData]);
+
+  // Poll Worker V2 live status from Firestore (non-blocking)
+  useEffect(() => {
+    if (isLocalDemo || !hasFirebaseConfig) return;
+    let active = true;
+    const poll = async () => {
+      const st = await fetchFirebaseWorkerStatus();
+      if (active) setWorkerStatus(st);
+    };
+    void poll();
+    const t = setInterval(() => void poll(), 20_000);
+    return () => {
+      active = false;
+      clearInterval(t);
+    };
+  }, [isLocalDemo]);
 
   const fbProtectedMap = useMemo(() => {
     const map: Record<string, Record<string, any>> = {};
@@ -474,6 +508,62 @@ export function Moderation() {
 
   const inspectItem = inspectVideoId ? queueByVideoId[inspectVideoId] || inspectFallbackItem : null;
 
+  useEffect(() => {
+    if (!inspectItem) {
+      setInspectEvidenceV2(null);
+      setInspectEvidenceV2Loading(false);
+      setInspectEvidenceV2Error(null);
+      return;
+    }
+    const eid = inspectItem.v2_evidence_id || inspectItem.job_id;
+    if (!eid) {
+      setInspectEvidenceV2(null);
+      setInspectEvidenceV2Loading(false);
+      setInspectEvidenceV2Error(null);
+      return;
+    }
+    let cancelled = false;
+    setInspectEvidenceV2Loading(true);
+    setInspectEvidenceV2Error(null);
+    const loader = isLocalDemo && localToken
+      ? fetchLocalEvidenceV2(localToken, eid)
+      : hasFirebaseConfig
+        ? fetchFirebaseEvidenceV2(eid)
+        : Promise.resolve(null);
+    void loader
+      .then((ev) => {
+        if (!cancelled) setInspectEvidenceV2(ev);
+      })
+      .catch((err: any) => {
+        if (!cancelled) {
+          setInspectEvidenceV2(null);
+          setInspectEvidenceV2Error(err?.message || 'Không thể tải copyright_evidence_v2');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setInspectEvidenceV2Loading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [inspectItem?.video_id, inspectItem?.v2_evidence_id, inspectItem?.job_id, isLocalDemo, localToken]);
+
+  const handleChangeWorkerMode = async (nextMode: CopyrightProcessingMode) => {
+    if (!user || user.role !== 'admin' || isLocalDemo) return;
+    if (!window.confirm(`Chuyển chế độ Copyright Worker sang ${nextMode}?`)) return;
+    setModeSwitchBusy(true);
+    try {
+      await setFirebaseWorkerProcessingMode(nextMode, user);
+      setWorkerStatus((prev) =>
+        prev ? { ...prev, processingMode: nextMode } : { workerId: 'config', status: 'configured', processingMode: nextMode },
+      );
+    } catch (err: any) {
+      alert(err?.message || 'Không thể đổi chế độ Worker');
+    } finally {
+      setModeSwitchBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header & Tabs */}
@@ -534,6 +624,27 @@ export function Moderation() {
         <span>
           Pipeline: <code className="text-on-surface">{health?.pipelineVersion || 'vf-hybrid-union-1fps-v1'}</code>
         </span>
+        {!isLocalDemo && (
+          <span className="inline-flex items-center gap-1.5">
+            V2 Mode:{' '}
+            <code className="text-primary font-bold">
+              {workerStatus?.processingMode || 'V2_SHADOW'}
+            </code>
+            {user?.role === 'admin' && (
+              <select
+                aria-label="Chế độ Copyright V2"
+                disabled={modeSwitchBusy}
+                value={workerStatus?.processingMode || 'V2_SHADOW'}
+                onChange={(e) => void handleChangeWorkerMode(e.target.value as CopyrightProcessingMode)}
+                className="ml-1 px-2 py-0.5 rounded bg-surface border border-outline-variant/30 text-[11px] font-mono text-on-surface"
+              >
+                <option value="V1_ONLY">V1_ONLY (Rollback)</option>
+                <option value="V2_SHADOW">V2_SHADOW</option>
+                <option value="V2_ASSISTED_REVIEW">V2_ASSISTED_REVIEW</option>
+              </select>
+            )}
+          </span>
+        )}
         <span>
           Gallery khóa: <code className="text-on-surface">{health?.activeIndexVersion || 'vf-gallery-v1.0-521bfa20896f'}</code>
         </span>
@@ -734,15 +845,37 @@ export function Moderation() {
         </div>
       ) : activeTab === 'protected' ? (
         <div className="bg-surface-low border border-outline-variant/20 rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-outline-variant/10 flex items-center justify-between">
-            <div>
-              <h3 className="font-headline font-bold text-on-surface">
-                Danh sách Video thành viên được bảo vệ bản quyền (<code>vf-protected-dynamic-v1</code>)
-              </h3>
-              <p className="text-xs font-label text-on-surface-variant mt-0.5">
-                Tách biệt hoàn toàn với Gallery benchmark v1.0 (100 nguồn). Chỉ kích hoạt sau khi Admin xác nhận.
-              </p>
+          <div className="p-4 border-b border-outline-variant/10 flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-headline font-bold text-on-surface">
+                  Danh sách Video thành viên được bảo vệ bản quyền (<code>vf-protected-dynamic-v1</code>)
+                </h3>
+                <p className="text-xs font-label text-on-surface-variant mt-0.5">
+                  Tách biệt hoàn toàn với Gallery benchmark v1.0 (100 nguồn). Nguồn chỉ được bảo vệ đầy đủ trong AI Matcher khi đạt trạng thái <code>indexed</code> (≤ 60s).
+                </p>
+              </div>
             </div>
+            {(() => {
+              const active = protectedSources.filter((s) => s.status === 'active');
+              const unindexed = active.filter((s) => s.indexing_status !== 'indexed');
+              if (unindexed.length === 0) return null;
+              const unsupportedCount = unindexed.filter((s) => s.indexing_status === 'unsupported').length;
+              const failedCount = unindexed.filter((s) => s.indexing_status === 'indexing_failed').length;
+              const registeredCount = unindexed.filter((s) => s.indexing_status === 'registered').length;
+              return (
+                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/40 text-xs font-label text-amber-800 dark:text-amber-200 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
+                  <div>
+                    <strong>Cảnh báo độ phủ bảo vệ nguồn ({active.length - unindexed.length}/{active.length} đã lập chỉ mục):</strong>{' '}
+                    {unsupportedCount > 0 ? `${unsupportedCount} nguồn vượt giới hạn 60s (unsupported); ` : ''}
+                    {failedCount > 0 ? `${failedCount} nguồn lỗi lập chỉ mục (indexing_failed); ` : ''}
+                    {registeredCount > 0 ? `${registeredCount} nguồn mới đăng ký chờ Worker (registered). ` : ''}
+                    Các nguồn chưa đạt <code>indexed</code> KHÔNG được tự động coi là đã bảo vệ đầy đủ.
+                  </div>
+                </div>
+              );
+            })()}
           </div>
           {protectedSources.length === 0 ? (
             <div className="p-10 text-center text-sm font-label text-on-surface-variant">
@@ -758,47 +891,74 @@ export function Moderation() {
                     <th className="px-4 py-3">Tiêu đề</th>
                     <th className="px-4 py-3">Frames / Thời lượng</th>
                     <th className="px-4 py-3">SHA-256</th>
-                    <th className="px-4 py-3">Trạng thái</th>
+                    <th className="px-4 py-3">Trạng thái & Lập chỉ mục</th>
                     <th className="px-4 py-3">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant/10">
-                  {protectedSources.map((src) => (
-                    <tr key={src.source_video_id + '_' + src.source_asset_version} className="hover:bg-surface-high/30">
-                      <td className="px-4 py-3 font-mono text-on-surface">{src.source_video_id}</td>
-                      <td className="px-4 py-3 text-on-surface">{src.author_name}</td>
-                      <td className="px-4 py-3 text-on-surface max-w-[220px] truncate">{src.title}</td>
-                      <td className="px-4 py-3">
-                        {src.sampled_frame_count}f · {src.duration_seconds.toFixed(1)}s
-                      </td>
-                      <td className="px-4 py-3 font-mono">
-                        {src.source_sha256 ? `${src.source_sha256.slice(0, 14)}…` : 'đang đồng bộ'}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={clsx(
-                            'px-2 py-0.5 rounded-full text-[11px] font-bold',
-                            src.status === 'active'
-                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                              : 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
+                  {protectedSources.map((src) => {
+                    const idxStatus = src.indexing_status || (src.source_sha256 ? 'indexed' : 'registered');
+                    const isFullyIndexed = src.status === 'active' && idxStatus === 'indexed';
+                    return (
+                      <tr key={src.source_video_id + '_' + src.source_asset_version} className="hover:bg-surface-high/30">
+                        <td className="px-4 py-3 font-mono text-on-surface">{src.source_video_id}</td>
+                        <td className="px-4 py-3 text-on-surface">{src.author_name}</td>
+                        <td className="px-4 py-3 text-on-surface max-w-[220px] truncate">{src.title}</td>
+                        <td className="px-4 py-3">
+                          {src.sampled_frame_count}f · {src.duration_seconds.toFixed(1)}s
+                        </td>
+                        <td className="px-4 py-3 font-mono">
+                          {src.source_sha256 ? `${src.source_sha256.slice(0, 14)}…` : 'chưa có'}
+                        </td>
+                        <td className="px-4 py-3 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={clsx(
+                                'px-2 py-0.5 rounded-full text-[11px] font-bold',
+                                isFullyIndexed
+                                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                  : src.status !== 'active'
+                                    ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                                    : idxStatus === 'unsupported'
+                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                      : idxStatus === 'indexing_failed'
+                                        ? 'bg-error/15 text-error'
+                                        : 'bg-blue-500/15 text-blue-600 dark:text-blue-300',
+                              )}
+                            >
+                              {src.status !== 'active'
+                                ? src.status === 'stale_asset_replaced'
+                                  ? 'Cũ (đã thay asset)'
+                                  : 'Đã thu hồi'
+                                : idxStatus === 'indexed'
+                                  ? 'Đã lập chỉ mục (indexed)'
+                                  : idxStatus === 'unsupported'
+                                    ? 'Không hỗ trợ >60s (unsupported)'
+                                    : idxStatus === 'indexing_failed'
+                                      ? 'Lỗi lập chỉ mục (indexing_failed)'
+                                      : 'Đã đăng ký · Chờ Worker (registered)'}
+                            </span>
+                          </div>
+                          {src.status === 'active' && idxStatus !== 'indexed' && src.indexing_reason && (
+                            <p className="text-[10px] text-amber-700 dark:text-amber-300 max-w-[260px]">
+                              {src.indexing_reason}
+                            </p>
                           )}
-                        >
-                          {src.status === 'active' ? 'Đang bảo vệ' : src.status === 'stale_asset_replaced' ? 'Cũ (đã thay asset)' : 'Đã thu hồi'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        {src.status === 'active' && !isViewer && (
-                          <button
-                            onClick={() => void handleRevokeProtection(src.source_video_id)}
-                            disabled={actionBusy}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-error/40 text-error hover:bg-error/10"
-                          >
-                            <ShieldOff className="w-3.5 h-3.5" /> Thu hồi bảo vệ
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="px-4 py-3">
+                          {src.status === 'active' && !isViewer && (
+                            <button
+                              onClick={() => void handleRevokeProtection(src.source_video_id)}
+                              disabled={actionBusy}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-error/40 text-error hover:bg-error/10"
+                            >
+                              <ShieldOff className="w-3.5 h-3.5" /> Thu hồi bảo vệ
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1112,6 +1272,21 @@ export function Moderation() {
           videoAppeals={appealsByVideoId[inspectItem.video_id] || []}
           auditLogs={auditLogsByVideoId[inspectItem.video_id] || []}
           protectedSourcesMap={protectedSourcesMap}
+          evidenceV2={inspectEvidenceV2}
+          evidenceV2Loading={inspectEvidenceV2Loading}
+          evidenceV2Error={inspectEvidenceV2Error}
+          workerStatus={workerStatus}
+          onRefreshEvidenceV2={() => {
+            if (!inspectItem || isLocalDemo) return;
+            const eid = inspectItem.v2_evidence_id || inspectItem.job_id;
+            if (!eid) return;
+            setInspectEvidenceV2Loading(true);
+            setInspectEvidenceV2Error(null);
+            void fetchFirebaseEvidenceV2(eid)
+              .then((ev) => setInspectEvidenceV2(ev))
+              .catch((err: any) => setInspectEvidenceV2Error(err?.message || 'Lỗi tải evidence V2'))
+              .finally(() => setInspectEvidenceV2Loading(false));
+          }}
           resolveMediaUrl={resolveMediaUrl}
           isViewer={isViewer}
           isLocalDemo={isLocalDemo}

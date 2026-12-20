@@ -59,6 +59,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             children: [
               const SizedBox(height: 16),
               ListTile(
+                leading: Icon(Icons.video_library_outlined, color: onSurface),
+                title: Text(
+                  'Video của tôi & Bản quyền',
+                  style: TextStyle(color: onSurface),
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  context.push('/my-videos');
+                },
+              ),
+              ListTile(
                 leading: Icon(Icons.settings, color: onSurface),
                 title: Text(
                   'Cài đặt & Quyền riêng tư',
@@ -115,22 +126,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       return Scaffold(
         appBar: AppBar(title: const Text('Cá nhân')),
         body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.person_outline, size: 72),
-              const Text(
-                'Đăng nhập ViFarm để quản lý hồ sơ và nội dung của bạn.',
-              ),
-              FilledButton(
-                onPressed: () => requestAuthentication(context),
-                child: const Text('Đăng nhập'),
-              ),
-              TextButton(
-                onPressed: () => context.go('/auth/signup?from=%2Fmy-farm'),
-                child: const Text('Đăng ký'),
-              ),
-            ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.person_outline, size: 72),
+                const SizedBox(height: 12),
+                const Text(
+                  'Đăng nhập ViFarm để quản lý hồ sơ và nội dung của bạn.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () => requestAuthentication(context),
+                  child: const Text('Đăng nhập'),
+                ),
+                const SizedBox(height: 4),
+                TextButton(
+                  onPressed: () => context.go('/auth/signup?from=%2Fmy-farm'),
+                  child: const Text('Đăng ký'),
+                ),
+              ],
+            ),
           ),
         ),
       );

@@ -103,6 +103,119 @@ export interface ModerationAuditLog {
   createdAtMs: number;
 }
 
+// --- Copyright V2 Evidence (WP4 / WP5) ---
+export type CopyrightProcessingMode = 'V1_ONLY' | 'V2_SHADOW' | 'V2_ASSISTED_REVIEW';
+
+export interface EvidenceV2FramePair {
+  qFrame: number;
+  rFrame: number;
+  qSec: number;
+  rSec: number;
+  score: number;
+}
+
+export interface EvidenceV2Segment {
+  reference_video_id: string;
+  query_start: number;
+  query_end: number;
+  reference_start: number;
+  reference_end: number;
+  similarity_score: number;
+  method: string;
+  model_version: string;
+  matched_frames: number;
+  playback_speed: number;
+  query_coverage: number;
+  reference_coverage: number;
+  evidence_frame_pairs?: EvidenceV2FramePair[];
+  orientation?: string;
+  branch?: string;
+  background_contrast?: number;
+}
+
+export interface EvidenceV2CandidateSource {
+  reference_video_id: string;
+  sourceVideoId: string;
+  sourceAssetVersion: number;
+  sourceSha256: string;
+  sourceKind: string;
+  sourceAuthorId?: string;
+  sourceUsername?: string;
+  sourceTitle?: string;
+  sourceVideoUri?: string;
+  sourcePlaybackUrl?: string;
+  sourceDurationSeconds?: number;
+  rightsVerified?: boolean;
+  protectionStatus?: string;
+  matchedBy: string[];
+  exactByteMatch: boolean;
+  retrievalPeakScore?: number;
+  scores: {
+    exact: number;
+    phash: number;
+    dinov2Global: number;
+    dinov2Local: number;
+    combined: number;
+  };
+  segments: EvidenceV2Segment[];
+  segmentCount: number;
+  reviewSignal: string;
+}
+
+export interface CopyrightEvidenceV2 {
+  evidenceId: string;
+  analysisRequestId: string;
+  jobId: string;
+  videoId: string;
+  authorId: string;
+  assetVersion: number;
+  analysisGeneration: number;
+  algorithmVersion: string;
+  configHash: string;
+  processingMode: CopyrightProcessingMode | string;
+  modeSource?: string;
+  analysisStatus: 'completed' | 'processing' | 'error' | 'skipped_v1_only' | string;
+  reviewSignal: string;
+  policyNotice?: string;
+  queryDurationSeconds: number;
+  querySampledFrames: number;
+  candidateSources: EvidenceV2CandidateSource[];
+  candidateCount: number;
+  segmentCount: number;
+  highestScore: number;
+  highestMethod: string | null;
+  conclusion: string;
+  v1Comparison?: {
+    v1Conclusion: string;
+    v1CandidateCount: number;
+    v1CandidateIds: string[];
+    v2CandidateIds: string[];
+    disagreement: boolean;
+  };
+  processingLatency?: Record<string, number>;
+  limitations?: string[];
+  error?: {
+    code: string;
+    phase?: string;
+    safeMessage?: string;
+  } | null;
+  createdAt?: string;
+  createdAtMs: number;
+}
+
+export interface WorkerStatusSnapshot {
+  workerId: string;
+  status: string;
+  processingMode?: CopyrightProcessingMode | string;
+  v2AlgorithmVersion?: string;
+  v2ConfigHash?: string;
+  galleryCount?: number;
+  dynamicProtectedCount?: number;
+  updatedAtMs?: number;
+  updatedAtIso?: string;
+  lastError?: string | null;
+}
+
 // --- Report ---
 export type ReportTargetType = 'video' | 'video_ad' | 'user' | 'comment';
 export type ReportStatus = 'pending' | 'resolved' | 'dismissed';

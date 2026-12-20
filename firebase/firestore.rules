@@ -2,8 +2,16 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isSignedIn() {
+    function hasIdentity() {
       return request.auth != null;
+    }
+
+    // An Auth token alone does not authorize a banned account to write.
+    // Missing-account bootstrap is allowed explicitly in /users and /profiles.
+    function isSignedIn() {
+      return hasIdentity() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', 'active') in ['active', 'warned'] &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('lifecycleState', 'active') == 'active';
     }
 
     function isOwner(userId) {
@@ -32,7 +40,7 @@ service cloud.firestore {
     }
 
     function canReadConnections(userId) {
-      return isSignedIn() && (isOwner(userId) || (
+      return isSignedIn() && (isAdminOrModerator() || isOwner(userId) || (
         exists(/databases/$(database)/documents/users/$(userId)) &&
         exists(/databases/$(database)/documents/profiles/$(userId)) &&
         get(/databases/$(database)/documents/users/$(userId)).data.get('isPrivate', false) == false &&
@@ -41,13 +49,151 @@ service cloud.firestore {
     }
 
     function validFollowData(data, uid) {
-      return data.keys().hasOnly(['userID']) && data.userID == uid;
+      return data.keys().hasOnly(['userID', 'notificationEventId']) && data.userID == uid &&
+        (data.get('notificationEventId', null) == null || (data.notificationEventId is string && data.notificationEventId.size() > 0));
+    }
+
+
+    function publicActiveVideo(data) {
+      return data.get('isPublic', false) == true &&
+        data.get('moderationStatus', '') == 'approved' && data.get('status', '') == 'active';
+    }
+
+    function likeDelta(videoId) {
+      let before = exists(/databases/$(database)/documents/likes/$(videoId)) &&
+        get(/databases/$(database)/documents/likes/$(videoId)).data.get(request.auth.uid, false) == true;
+      let after = existsAfter(/databases/$(database)/documents/likes/$(videoId)) &&
+        getAfter(/databases/$(database)/documents/likes/$(videoId)).data.get(request.auth.uid, false) == true;
+      return (after ? 1 : 0) - (before ? 1 : 0);
+    }
+
+    // Four coupled writes: UID map, own index, video count and author aggregate.
+    // No client can change any of these counts without the same relation delta.
+    function validLikeProof(videoId) {
+      let old = get(/databases/$(database)/documents/videos/$(videoId)).data;
+      let next = getAfter(/databases/$(database)/documents/videos/$(videoId)).data;
+      let authorId = old.authorId;
+      let author = get(/databases/$(database)/documents/profiles/$(authorId)).data;
+      let authorAfter = getAfter(/databases/$(database)/documents/profiles/$(authorId)).data;
+      let delta = likeDelta(videoId);
+      return isSignedIn() && publicActiveVideo(old) && delta in [-1, 1] &&
+        next.diff(old).affectedKeys().hasOnly(['totalLikes']) &&
+        next.totalLikes is int && next.totalLikes >= 0 &&
+        next.totalLikes == old.get('totalLikes', 0) + delta &&
+        authorAfter.diff(author).affectedKeys().hasOnly(['likes', 'lastLikeVideoId']) &&
+        authorAfter.lastLikeVideoId == videoId && authorAfter.likes is int &&
+        authorAfter.likes >= 0 && authorAfter.likes == author.get('likes', 0) + delta &&
+        ((delta == 1 &&
+          getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)/liked_videos/$(videoId)).data.authorId == authorId) ||
+         (delta == -1 && !existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)/liked_videos/$(videoId))));
+    }
+
+    function validViewProof(videoId) {
+      let old = get(/databases/$(database)/documents/videos/$(videoId)).data;
+      let next = getAfter(/databases/$(database)/documents/videos/$(videoId)).data;
+      let eventId = next.get('lastViewEventId', '');
+      let event = getAfter(/databases/$(database)/documents/video_view_events/$(eventId)).data;
+      return isSignedIn() && publicActiveVideo(old) &&
+        next.diff(old).affectedKeys().hasOnly(['watchCount', 'lastViewEventId']) &&
+        next.watchCount is int && next.watchCount == old.get('watchCount', 0) + 1 &&
+        !exists(/databases/$(database)/documents/video_view_events/$(eventId)) &&
+        event.videoId == videoId && event.userId == request.auth.uid && event.createdAt == request.time;
+    }
+
+    function commentLive(id, after) {
+      return after ? (existsAfter(/databases/$(database)/documents/comments/$(id)) &&
+        getAfter(/databases/$(database)/documents/comments/$(id)).data.get('isDeleted', false) == false) :
+        (exists(/databases/$(database)/documents/comments/$(id)) &&
+        get(/databases/$(database)/documents/comments/$(id)).data.get('isDeleted', false) == false);
+    }
+    function mayReadVideo(id) {
+      let v = get(/databases/$(database)/documents/videos/$(id)).data;
+      return publicActiveVideo(v) || isOwner(v.authorId) || isAdminOrModerator();
+    }
+    function mayModerateComment(c) {
+      return isSignedIn() && (c.authorId == request.auth.uid ||
+        get(/databases/$(database)/documents/videos/$(c.videoId)).data.authorId == request.auth.uid || isAdminOrModerator());
+    }
+    function validCommentProof(videoId, commentId) {
+      let old = get(/databases/$(database)/documents/videos/$(videoId)).data;
+      let next = getAfter(/databases/$(database)/documents/videos/$(videoId)).data;
+      let had = commentLive(commentId, false);
+      let has = commentLive(commentId, true);
+      let delta = has ? 1 : -1;
+      let c = had ? get(/databases/$(database)/documents/comments/$(commentId)).data :
+        getAfter(/databases/$(database)/documents/comments/$(commentId)).data;
+      return isSignedIn() && had != has && c.videoId == videoId &&
+        ((has && publicActiveVideo(old) && c.authorId == request.auth.uid) || (!has && mayModerateComment(c))) &&
+        next.diff(old).affectedKeys().hasOnly(['totalComments', 'lastCommentId']) &&
+        next.lastCommentId == commentId && next.totalComments is int && next.totalComments >= 0 &&
+        next.totalComments == old.get('totalComments', 0) + delta;
+    }
+    function replyParentDelta(parentId, replyId, delta) {
+      let old = get(/databases/$(database)/documents/comments/$(parentId)).data;
+      let next = getAfter(/databases/$(database)/documents/comments/$(parentId)).data;
+      let previousIds = old.get('replyIds', []).toSet();
+      let nextIds = next.replyIds.toSet();
+      return next.diff(old).affectedKeys().hasOnly(['totalReplies', 'replyIds', 'lastReplyId']) &&
+        next.lastReplyId == replyId && next.totalReplies is int && next.totalReplies >= 0 &&
+        next.totalReplies == old.get('totalReplies', 0) + delta && next.replyIds.size() == nextIds.size() &&
+        ((delta == 1 && old.get('isDeleted', false) == false && nextIds == previousIds.union([replyId].toSet())) ||
+         (delta == -1 && nextIds == previousIds.difference([replyId].toSet())));
+    }
+    function validCommentLike(id) {
+      let old = get(/databases/$(database)/documents/comments/$(id)).data;
+      let next = getAfter(/databases/$(database)/documents/comments/$(id)).data;
+      let before = exists(/databases/$(database)/documents/comment_likes/$(id)) &&
+        get(/databases/$(database)/documents/comment_likes/$(id)).data.get(request.auth.uid, false) == true;
+      let after = existsAfter(/databases/$(database)/documents/comment_likes/$(id)) &&
+        getAfter(/databases/$(database)/documents/comment_likes/$(id)).data.get(request.auth.uid, false) == true;
+      let delta = (after ? 1 : 0) - (before ? 1 : 0);
+      return isSignedIn() && old.get('isDeleted', false) == false &&
+        publicActiveVideo(get(/databases/$(database)/documents/videos/$(old.videoId)).data) &&
+        delta in [-1, 1] && next.diff(old).affectedKeys().hasOnly(['totalLikes']) &&
+        next.totalLikes is int && next.totalLikes >= 0 && next.totalLikes == old.get('totalLikes', 0) + delta;
+    }
+
+    function activeSellerStore(storeId, sellerId) {
+      let store = get(/databases/$(database)/documents/stores/$(storeId)).data;
+      return store.ownerId == sellerId && store.status == 'approved' &&
+        store.get('operatingStatus', 'active') == 'active';
+    }
+
+    function validReplyProof(parentId) {
+      let replyId = request.resource.data.get('lastReplyId', '');
+      let had = commentLive(replyId, false);
+      let has = commentLive(replyId, true);
+      let reply = had ? get(/databases/$(database)/documents/comments/$(replyId)).data :
+        getAfter(/databases/$(database)/documents/comments/$(replyId)).data;
+      return isSignedIn() && had != has && reply.parentId == parentId && reply.videoId == resource.data.videoId &&
+        replyParentDelta(parentId, replyId, has ? 1 : -1) && validCommentProof(reply.videoId, replyId);
+    }
+    function usernameRegistryReady() {
+      return exists(/databases/$(database)/documents/system_contracts/username_registry) &&
+        get(/databases/$(database)/documents/system_contracts/username_registry).data.get('ready', false) == true;
+    }
+    function validUsernameUpdate(uid) {
+      let profile = getAfter(/databases/$(database)/documents/profiles/$(uid)).data;
+      return hasIdentity() && request.auth.uid == uid &&
+        getAfter(/databases/$(database)/documents/users/$(uid)).data.get('status', 'active') in ['active', 'warned'] && usernameRegistryReady() && profile.username is string &&
+        profile.username.matches('^[a-z0-9_]{3,30}$') && profile.usernameKey == profile.username &&
+        getAfter(/databases/$(database)/documents/username_keys/$(profile.usernameKey)).data.uid == uid &&
+        getAfter(/databases/$(database)/documents/users/$(uid)).data.username == profile.username;
+    }
+
+    function validAdEvent(adId) {
+      let d = request.resource.data;
+      let ad = get(/databases/$(database)/documents/ads/$(adId)).data;
+      return isSignedIn() && d.userId == request.auth.uid &&
+        d.timestamp == request.time && ad.get('status', '') == 'active' &&
+        ad.startDate <= request.time.toMillis() && ad.endDate >= request.time.toMillis();
     }
 
     // 1. Users collection - protect PII (email, phone, birthdate)
     match /users/{userId} {
-      allow read: if isSignedIn();
-      allow create: if isOwner(userId) &&
+      // A banned/missing own account must remain readable for session/bootstrap.
+      allow read: if (hasIdentity() && request.auth.uid == userId) || isAdminOrModerator();
+      allow create: if hasIdentity() && request.auth.uid == userId &&
         request.resource.data.userId == userId &&
         request.resource.data.role == 'user' &&
         request.resource.data.status == 'active' &&
@@ -57,7 +203,7 @@ service cloud.firestore {
         request.resource.data.keys().hasOnly([
           'userId', 'role', 'status', 'username', 'avatarUrl', 'email', 'phone',
           'birthdate', 'isPrivate', 'followers', 'following', 'likes', 'createdAt'
-        ]);
+        ]) && (!usernameRegistryReady() || validUsernameUpdate(userId));
       function validAddressPointer() {
         let id = request.resource.data.get('defaultDeliveryAddressId', null);
         let previous = resource.data.get('defaultDeliveryAddressId', null);
@@ -75,7 +221,7 @@ service cloud.firestore {
           request.resource.data.addressBookUpdatedAt >= 0 && validAddressPointer()) ||
         (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'username', 'avatarUrl', 'email', 'phone', 'birthdate', 'isPrivate'
-        ])) ||
+        ]) && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['username']) || validUsernameUpdate(userId))) ||
         (isAdmin() && !isOwner(userId) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status']) &&
           request.resource.data.get('role', 'user') in ['user', 'viewer', 'moderator', 'admin'] &&
@@ -84,7 +230,7 @@ service cloud.firestore {
           resource.data.get('role', 'user') == 'user' &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
           request.resource.data.status in ['active', 'warned', 'banned']);
-      allow delete: if isAdmin() && !isOwner(userId);
+      allow delete: if false; // Account deletion requires a policy-gated trusted workflow.
 
       match /addresses/{addressId} {
         function validAddress() {
@@ -112,21 +258,51 @@ service cloud.firestore {
           getAfter(/databases/$(database)/documents/users/$(userId)).data.get('defaultDeliveryAddressId', null) != addressId;
       }
 
+      // Private recovery intent, not an authorization to publish or attach media.
+      match /upload_drafts/{videoId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          request.resource.data.keys().hasOnly(['videoId', 'ownerUid', 'state', 'createdAtMs', 'payload']) &&
+          request.resource.data.videoId == videoId && request.resource.data.ownerUid == userId &&
+          request.resource.data.state == 'metadata_pending' && request.resource.data.createdAtMs is int &&
+          request.resource.data.payload is map && request.resource.data.payload.size() <= 60 &&
+          request.resource.data.payload.videoId == videoId && request.resource.data.payload.authorId == userId &&
+          request.resource.data.payload.assetVersion == 1 && request.resource.data.payload.isPublic == false &&
+          request.resource.data.payload.moderationStatus == 'pending_review';
+        allow update: if isOwner(userId) && resource.data.state == 'metadata_pending' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state']) &&
+          request.resource.data.state == 'committed' &&
+          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == userId &&
+          get(/databases/$(database)/documents/videos/$(videoId)).data.assetVersion == 1 &&
+          get(/databases/$(database)/documents/videos/$(videoId)).data.sourceVideoUri == resource.data.payload.sourceVideoUri;
+        allow delete: if false; // Retention/recovery requires separate policy.
+      }
+
       match /cart/{cartItemId} {
         allow read, write: if isOwner(userId);
       }
 
       match /saved_techniques/{videoId} {
-        allow read, write: if isOwner(userId);
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && request.resource.data.keys().hasOnly(['videoId', 'savedAt']) &&
+          request.resource.data.videoId == videoId && request.resource.data.savedAt is int &&
+          publicActiveVideo(get(/databases/$(database)/documents/videos/$(videoId)).data);
+        allow update: if false;
       }
     }
 
     // 2. Stores collection (Gian hàng)
     match /stores/{storeId} {
+      function validStoreLocation(d) {
+        return (d.get('latitude', null) == null && d.get('longitude', null) == null) ||
+          (d.get('latitude', null) is number && d.get('longitude', null) is number &&
+            d.latitude >= -90 && d.latitude <= 90 && d.longitude >= -180 && d.longitude <= 180);
+      }
       // Registration first checks whether its new document already exists.
       allow get: if isSignedIn() && !exists(/databases/$(database)/documents/stores/$(storeId));
       allow read: if true;
       allow create: if isSignedIn() &&
+        validStoreLocation(request.resource.data) &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.storeId == storeId &&
         request.resource.data.status in ['draft', 'pending'] &&
@@ -135,13 +311,23 @@ service cloud.firestore {
         request.resource.data.get('reviewedByName', null) == null &&
         request.resource.data.get('reviewedAt', null) == null &&
         request.resource.data.get('rejectionReason', null) == null &&
-        request.resource.data.get('auditHistory', []) == [];
+        request.resource.data.get('auditHistory', []) == [] &&
+        request.resource.data.get('verificationDocs', []) == [] &&
+        request.resource.data.get('taxCode', null) in [null, ''] &&
+        request.resource.data.get('representative', null) in [null, ''];
       allow update: if
         (isOwner(resource.data.ownerId) &&
+          (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['latitude', 'longitude']) ||
+            validStoreLocation(request.resource.data)) &&
+          request.resource.data.get('verificationDocs', []) == resource.data.get('verificationDocs', []) &&
+          (request.resource.data.get('taxCode', null) == resource.data.get('taxCode', null) ||
+            (request.resource.data.get('taxCode', null) in [null, ''] && resource.data.get('taxCode', null) in [null, ''])) &&
+          (request.resource.data.get('representative', null) == resource.data.get('representative', null) ||
+            (request.resource.data.get('representative', null) in [null, ''] && resource.data.get('representative', null) in [null, ''])) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'ownerName', 'storeType', 'businessSubtype', 'storeName', 'avatarUrl',
             'coverUrl', 'description', 'contactName', 'phone', 'address', 'region',
-            'pickupLocation', 'targetCategories', 'fulfillmentMethods',
+            'pickupLocation', 'latitude', 'longitude', 'targetCategories', 'fulfillmentMethods',
             'verificationDocs', 'taxCode', 'representative', 'status',
             'operatingStatus', 'version', 'submittedAt', 'updatedAt'
           ]) &&
@@ -152,17 +338,73 @@ service cloud.firestore {
             (resource.data.get('operatingStatus', 'active') in ['active', 'closed'] &&
               request.resource.data.operatingStatus in ['active', 'closed']))) ||
         (isAdminOrModerator() && !isOwner(resource.data.ownerId) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'status', 'operatingStatus', 'rejectionReason', 'reviewedBy',
-            'reviewedByName', 'reviewedAt', 'updatedAt', 'auditHistory'
-          ]) &&
-          request.resource.data.status in ['draft', 'pending', 'approved', 'needs_changes', 'rejected'] &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['operatingStatus', 'updatedAt']) &&
+          request.resource.data.status == resource.data.status &&
           request.resource.data.get('operatingStatus', 'active') in ['active', 'suspended', 'closed']);
       allow delete: if isAdminOrModerator();
     }
 
+    // Phase04: immutable request intent and approval linked to current asset.
+    function validAnalysisIntent(videoId, version) {
+      let id = videoId + '_v' + string(version);
+      let r = getAfter(/databases/$(database)/documents/analysis_requests/$(id)).data;
+      return r.requestId == id && r.videoId == videoId && r.authorId == request.auth.uid &&
+        r.assetVersion == version && r.status == 'requested';
+    }
+    function completedAnalysis(videoId, d) {
+      let jobId = d.get('activeJobId', '');
+      let j = get(/databases/$(database)/documents/analysis_jobs/$(jobId)).data;
+      let r = get(/databases/$(database)/documents/analysis_results/$(jobId)).data;
+      let intentId = videoId + '_v' + string(d.assetVersion);
+      let intent = get(/databases/$(database)/documents/analysis_requests/$(intentId)).data;
+      return jobId is string && jobId.size() > 0 && d.assetVersion is int && d.assetVersion > 0 &&
+        d.get('status', '') == 'active' && d.analysisStatus == 'completed' &&
+        j.jobId == jobId && j.videoId == videoId && j.authorId == d.authorId &&
+        j.assetVersion == d.assetVersion && j.status == 'completed' &&
+        j.analysisGeneration == d.get('analysisGeneration', 1) &&
+        r.jobId == jobId && r.videoId == videoId && r.authorId == d.authorId &&
+        r.assetVersion == d.assetVersion && r.analysisStatus == 'completed' &&
+        r.analysisGeneration == d.get('analysisGeneration', 1) &&
+        intent.videoId == videoId && intent.assetVersion == d.assetVersion &&
+        intent.jobId == jobId && intent.status == 'completed';
+    }
+    function validApprovalRoute(videoId) {
+      let d = request.resource.data;
+      return resource.data.moderationStatus in ['pending', 'pending_review', 'approved'] ||
+        (resource.data.moderationStatus in ['copyright_restricted', 'rejected'] &&
+          d.appealStatus == 'approved' && d.activeAppealId == resource.data.activeAppealId &&
+          getAfter(/databases/$(database)/documents/copyright_appeals/$(d.activeAppealId)).data.status == 'approved' &&
+          getAfter(/databases/$(database)/documents/copyright_appeals/$(d.activeAppealId)).data.assetVersion == d.assetVersion &&
+          getAfter(/databases/$(database)/documents/copyright_appeals/$(d.activeAppealId)).data.videoId == videoId &&
+          (resource.data.get('decisionSource', '') != 'backend_auto_hold' ||
+            (d.copyrightExemptionGranted == true && d.copyrightExemptionSha256 == resource.data.sha256 &&
+             d.copyrightExemptionNote is string && d.copyrightExemptionNote.size() > 0)));
+    }
+    function validApproval(videoId) {
+      let d = request.resource.data;
+      return d.assetVersion == resource.data.assetVersion &&
+        d.authorId == resource.data.authorId && d.videoId == resource.data.videoId &&
+        d.videoUri == resource.data.videoUri &&
+        d.get('sourceVideoUri', d.videoUri) == resource.data.get('sourceVideoUri', resource.data.videoUri) &&
+        d.activeJobId == resource.data.activeJobId &&
+        d.reviewedAssetVersion == resource.data.assetVersion &&
+        d.reviewedJobId == resource.data.activeJobId && d.reviewedByUid == request.auth.uid &&
+        completedAnalysis(videoId, resource.data) && validApprovalRoute(videoId);
+    }
+    function readableProjection(videoId) {
+      let v = get(/databases/$(database)/documents/videos/$(videoId)).data;
+      return publicActiveVideo(v) && v.get('mediaState', null) in [null, 'validated', 'ready', 'published'] && resource.data.get('assetVersion', 0) == v.get('assetVersion', 1);
+    }
+    function validProjection(videoId) {
+      let v = getAfter(/databases/$(database)/documents/videos/$(videoId)).data;
+      return publicActiveVideo(v) && v.get('mediaState', null) in [null, 'validated', 'ready', 'published'] && request.resource.data.videoId == videoId &&
+        request.resource.data.assetVersion == v.assetVersion &&
+        v.reviewedAssetVersion == v.assetVersion && v.reviewedJobId == v.activeJobId && completedAnalysis(videoId, v);
+    }
+
     // 3. Videos collection — strict moderation & copyright isolation
     match /videos/{videoId} {
+      allow get: if isSignedIn() && !exists(/databases/$(database)/documents/videos/$(videoId));
       allow read: if
         (resource.data.moderationStatus == 'approved' && resource.data.get('isPublic', false) == true &&
           resource.data.get('status', '') == 'active') ||
@@ -172,8 +414,32 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
         request.resource.data.authorId == request.auth.uid &&
         request.resource.data.videoId == videoId &&
+        request.resource.data.keys().hasOnly([
+          'videoId', 'videoUri', 'sourceVideoUri', 'thumbnailUri', 'thumbnailUrl', 'authorId', 'username',
+          'title', 'description', 'hashtags', 'searchPrefixes', 'location', 'allowDownload', 'allowDuet',
+          'isCopyrightProtected', 'copyrightProtectionRequested', 'copyrightProtectionStatus',
+          'topic', 'isSponsored', 'crop', 'growthStage', 'region', 'relatedJournalId', 'taggedProductIds',
+          'durationSeconds', 'mediaProvider', 'storageObject', 'status', 'mediaAccessMode', 'assetVersion',
+          'analysisGeneration', 'mediaState', 'analysisStatus', 'moderationStatus', 'appealStatus',
+          'activeAppealId', 'copyrightExemptionGranted', 'isPublic', 'totalLikes', 'totalComments',
+          'watchCount', 'timestamp', 'updatedAtMs'
+        ]) &&
+        request.resource.data.timestamp is int && request.resource.data.timestamp > 0 &&
+        request.resource.data.hashtags is list && request.resource.data.hashtags.size() <= 100 &&
+        request.resource.data.assetVersion == 1 && request.resource.data.analysisGeneration == 1 &&
+        request.resource.data.status == 'active' &&
+        request.resource.data.videoUri is string && request.resource.data.videoUri.matches('^https://[^ ].+$') &&
+        request.resource.data.sourceVideoUri == request.resource.data.videoUri &&
+        request.resource.data.mediaAccessMode == 'legacy_public' &&
+        !request.resource.data.keys().hasAny(['playbackUrl', 'keyframes_phash', 'copyrightMatch', 'expectedSha256',
+          'mediaMeta', 'safeError', 'reviewedAssetVersion', 'reviewedJobId']) &&
+        validAnalysisIntent(videoId, 1) &&
         request.resource.data.moderationStatus in ['pending', 'pending_review'] &&
         request.resource.data.isPublic == false &&
+        request.resource.data.get('totalLikes', 0) == 0 &&
+        request.resource.data.get('totalComments', 0) == 0 &&
+        request.resource.data.get('watchCount', 0) == 0 &&
+        !request.resource.data.keys().hasAny(['lastCommentId', 'lastViewEventId']) &&
         request.resource.data.get('mediaState', 'pending_analysis') in ['uploaded', 'pending_analysis'] &&
         request.resource.data.get('analysisStatus', 'queued') == 'queued' &&
         request.resource.data.get('copyrightProtectionStatus', 'none') in ['none', 'pending_approval'] &&
@@ -191,7 +457,15 @@ service cloud.firestore {
         ]);
 
       allow update: if
-        isAdminOrModerator() ||
+        (isAdminOrModerator() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'moderationStatus', 'isPublic', 'reviewedAssetVersion', 'reviewedJobId',
+            'decisionSource', 'reviewedBy', 'reviewedByUid', 'reviewedAt', 'reviewNote',
+            'rejectedReason', 'copyrightProtectionStatus', 'copyrightExemptionGranted',
+            'copyrightExemptionSha256', 'copyrightExemptionNote', 'appealStatus', 'activeAppealId',
+            'playbackUrl', 'thumbnailUrl', 'updatedAtMs', 'mediaState', 'restrictedAtMs'
+          ]) &&
+          (!(request.resource.data.get('isPublic', false) == true || request.resource.data.get('moderationStatus', '') == 'approved') || validApproval(videoId))) ||
         (isOwner(resource.data.authorId) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'description', 'hashtags', 'title', 'topic', 'isSponsored',
@@ -217,7 +491,11 @@ service cloud.firestore {
           ]) &&
           request.resource.data.appealStatus == 'pending' &&
           request.resource.data.activeAppealId is string &&
-          request.resource.data.activeAppealId.size() > 0) ||
+          request.resource.data.activeAppealId.size() > 0 &&
+          getAfter(/databases/$(database)/documents/copyright_appeals/$(request.resource.data.activeAppealId)).data.videoId == videoId &&
+          getAfter(/databases/$(database)/documents/copyright_appeals/$(request.resource.data.activeAppealId)).data.authorId == request.auth.uid &&
+          getAfter(/databases/$(database)/documents/copyright_appeals/$(request.resource.data.activeAppealId)).data.assetVersion == resource.data.get('assetVersion', 1) &&
+          getAfter(/databases/$(database)/documents/copyright_appeals/$(request.resource.data.activeAppealId)).data.status == 'pending') ||
         (isOwner(resource.data.authorId) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'videoUri', 'sourceVideoUri', 'playbackUrl', 'thumbnailUrl', 'thumbnailUri',
@@ -228,8 +506,14 @@ service cloud.firestore {
             'autoMatchedSourceVideoId', 'autoMatchedSourceAuthorId',
             'autoMatchedSourceTitle', 'autoMatchedSha256',
             'rejectedReason', 'reviewNote', 'appealStatus', 'activeAppealId',
-            'safeError', 'updatedAtMs'
+            'safeError', 'updatedAtMs', 'analysisSummary', 'reviewedAssetVersion', 'reviewedJobId', 'mediaAccessMode'
           ]) &&
+          resource.data.moderationStatus in ['copyright_restricted', 'rejected'] &&
+          resource.data.get('status', '') == 'active' &&
+          !request.resource.data.keys().hasAny(['playbackUrl', 'analysisSummary', 'safeError', 'reviewedAssetVersion', 'reviewedJobId']) &&
+          request.resource.data.sourceVideoUri == request.resource.data.videoUri &&
+          request.resource.data.mediaAccessMode == resource.data.get('mediaAccessMode', 'legacy_public') &&
+          validAnalysisIntent(videoId, request.resource.data.assetVersion) &&
           request.resource.data.assetVersion is int &&
           request.resource.data.assetVersion == resource.data.get('assetVersion', 1) + 1 &&
           request.resource.data.videoUri is string &&
@@ -246,14 +530,18 @@ service cloud.firestore {
           request.resource.data.get('reviewNote', '') in ['', null] &&
           request.resource.data.get('appealStatus', 'none') in ['none', resource.data.get('appealStatus', 'none')] &&
           request.resource.data.get('activeAppealId', null) in [null, resource.data.get('activeAppealId', null)]) ||
-        (isSignedIn() &&
-          resource.data.moderationStatus == 'approved' &&
-          resource.data.get('isPublic', true) == true &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'totalLikes', 'totalComments', 'watchCount'
-          ]));
+        (isSignedIn() && (
+          validLikeProof(videoId) || validViewProof(videoId) ||
+          validCommentProof(videoId, request.resource.data.get('lastCommentId', ''))
+        ));
 
-      allow delete: if isOwner(resource.data.authorId) || isAdminOrModerator();
+      // Tombstone first; shared evidence/relations are retained for trusted cleanup.
+      allow update: if isOwner(resource.data.authorId) && resource.data.get('status', '') == 'active' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isPublic', 'deletedAtMs', 'deletedBy', 'cleanupStatus']) &&
+        request.resource.data.status == 'deleted' && request.resource.data.isPublic == false &&
+        request.resource.data.deletedBy == request.auth.uid && request.resource.data.deletedAtMs is int &&
+        request.resource.data.cleanupStatus == 'pending';
+      allow delete: if false;
     }
 
     match /public_profiles/{userId} {
@@ -264,7 +552,9 @@ service cloud.firestore {
         request.resource.data.username.size() > 0 &&
         request.resource.data.username.size() <= 80 &&
         request.resource.data.avatarUrl is string &&
-        request.resource.data.avatarUrl.size() <= 2048;
+        request.resource.data.avatarUrl.size() <= 2048 &&
+        request.resource.data.username == getAfter(/databases/$(database)/documents/profiles/$(userId)).data.username &&
+        request.resource.data.avatarUrl == getAfter(/databases/$(database)/documents/profiles/$(userId)).data.get('avatar', getAfter(/databases/$(database)/documents/profiles/$(userId)).data.get('avatarUrl', ''));
     }
 
     match /profiles/{userId} {
@@ -278,19 +568,23 @@ service cloud.firestore {
           d.get('bio', '') is string && d.get('bio', '').size() <= 1000 && d.get('isPrivate', false) is bool &&
           d.get('searchPrefixes', []) is list && d.get('searchPrefixes', []).size() <= 1000;
       }
-      allow create: if isOwner(userId) &&
-        getAfter(/databases/$(database)/documents/users/$(userId)).data.get('status', 'active') != 'banned' && validProfile() &&
+      allow create: if hasIdentity() && request.auth.uid == userId &&
+        getAfter(/databases/$(database)/documents/users/$(userId)).data.get('status', 'active') in ['active', 'warned'] &&
+        getAfter(/databases/$(database)/documents/users/$(userId)).data.get('lifecycleState', 'active') == 'active' && validProfile() &&
         request.resource.data.keys().hasOnly(['userId', 'username', 'fullname', 'avatar',
-          'bio', 'followers', 'following', 'likes', 'isPrivate', 'birthdate', 'searchPrefixes']) &&
+          'bio', 'followers', 'following', 'likes', 'isPrivate', 'birthdate', 'searchPrefixes', 'usernameKey']) &&
         request.resource.data.userId == userId &&
         request.resource.data.followers == 0 && request.resource.data.following == 0 &&
-        request.resource.data.likes == 0 && request.resource.data.get('birthdate', '') == '';
+        request.resource.data.likes == 0 && request.resource.data.get('birthdate', '') == '' &&
+        (!usernameRegistryReady() || validUsernameUpdate(userId));
       allow update: if (isOwner(userId) && activeFollower() && validProfile() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'username', 'fullname', 'avatar', 'avatarUrl', 'bio', 'isPrivate', 'searchPrefixes', 'birthdate'
-        ]) && request.resource.data.get('birthdate', '') == resource.data.get('birthdate', '')) ||
-        (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes']) &&
-          request.resource.data.likes is int);
+          'username', 'usernameKey', 'fullname', 'avatar', 'avatarUrl', 'bio', 'isPrivate', 'searchPrefixes', 'birthdate'
+        ]) && request.resource.data.get('birthdate', '') == resource.data.get('birthdate', '') &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['username', 'usernameKey']) || validUsernameUpdate(userId))) ||
+        (isSignedIn() && request.resource.data.lastLikeVideoId is string &&
+          get(/databases/$(database)/documents/videos/$(request.resource.data.lastLikeVideoId)).data.authorId == userId &&
+          validLikeProof(request.resource.data.lastLikeVideoId));
 
       // Parent read permission does not apply to these subcollections.
       match /following/{targetId} {
@@ -299,7 +593,10 @@ service cloud.firestore {
           targetId != userId && targetId != 'dump' && userId != 'dump' &&
           exists(/databases/$(database)/documents/profiles/$(targetId)) &&
           exists(/databases/$(database)/documents/users/$(targetId)) &&
-          get(/databases/$(database)/documents/users/$(targetId)).data.get('status', 'active') != 'banned' &&
+          get(/databases/$(database)/documents/users/$(targetId)).data.get('status', 'active') in ['active', 'warned'] &&
+          get(/databases/$(database)/documents/users/$(targetId)).data.get('lifecycleState', 'active') == 'active' &&
+          get(/databases/$(database)/documents/users/$(targetId)).data.get('isPrivate', false) == false &&
+          get(/databases/$(database)/documents/profiles/$(targetId)).data.get('isPrivate', false) == false &&
           validFollowData(request.resource.data, targetId) &&
           validFollowData(getAfter(/databases/$(database)/documents/profiles/$(targetId)/followers/$(userId)).data, userId);
         allow delete: if activeFollower() && isOwner(userId) &&
@@ -307,12 +604,16 @@ service cloud.firestore {
       }
 
       match /followers/{actorId} {
-        allow get, list: if canReadConnections(userId);
+        allow get: if isOwner(actorId) || canReadConnections(userId);
+        allow list: if canReadConnections(userId);
         allow create, update: if activeFollower() && isOwner(actorId) &&
           actorId != userId && actorId != 'dump' && userId != 'dump' &&
           exists(/databases/$(database)/documents/profiles/$(userId)) &&
           exists(/databases/$(database)/documents/users/$(userId)) &&
-          get(/databases/$(database)/documents/users/$(userId)).data.get('status', 'active') != 'banned' &&
+          get(/databases/$(database)/documents/users/$(userId)).data.get('status', 'active') in ['active', 'warned'] &&
+          get(/databases/$(database)/documents/users/$(userId)).data.get('lifecycleState', 'active') == 'active' &&
+          get(/databases/$(database)/documents/users/$(userId)).data.get('isPrivate', false) == false &&
+          get(/databases/$(database)/documents/profiles/$(userId)).data.get('isPrivate', false) == false &&
           validFollowData(request.resource.data, actorId) &&
           validFollowData(getAfter(/databases/$(database)/documents/profiles/$(actorId)/following/$(userId)).data, userId);
         allow delete: if activeFollower() && isOwner(actorId) &&
@@ -327,96 +628,211 @@ service cloud.firestore {
       }
 
       match /liked_videos/{videoId} {
-        allow read, delete: if isOwner(userId);
-        allow create, update: if isOwner(userId) &&
-          request.resource.data.keys().hasOnly(['timestamp', 'authorId']) &&
+        allow read: if isOwner(userId);
+        allow delete: if isOwner(userId) && likeDelta(videoId) == -1 && validLikeProof(videoId);
+        allow create, update: if isOwner(userId) && likeDelta(videoId) == 1 && validLikeProof(videoId) &&
+          request.resource.data.keys().hasOnly(['timestamp', 'authorId', 'notificationEventId']) &&
           request.resource.data.timestamp is int &&
           request.resource.data.authorId is string;
       }
 
       match /public_videos/{videoId} {
-        allow read: if true;
-        allow create: if isAdminOrModerator();
-        allow update: if isAdminOrModerator() ||
-          (isSignedIn() &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['watchCount'])) ||
-          (isOwner(userId) &&
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'description', 'hashtags', 'topic', 'isSponsored',
-              'crop', 'growthStage', 'region', 'relatedJournalId'
-            ]));
-        allow delete: if isAdminOrModerator() || isOwner(userId);
+        allow get: if readableProjection(videoId);
+        allow list: if false; // Query canonical videos; projections cannot authorize a feed.
+        allow create, update: if false; // Trusted projection reconciler only.
+        allow delete: if isAdminOrModerator() || (isSignedIn() &&
+          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid &&
+          getAfter(/databases/$(database)/documents/videos/$(videoId)).data.get('status', '') == 'deleted');
       }
     }
 
-    // 4. Journals collection
+    // Journal and entry privacy are separate constraints.
     match /journals/{journalId} {
-      allow read: if resource.data.privacy == 'public' ||
-                  (isSignedIn() && resource.data.ownerId == request.auth.uid);
-      allow create: if isSignedIn();
-      allow update, delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
-
+      function parentOwner() { return isOwner(resource.data.ownerId); }
+      function validJournal() {
+        return request.resource.data.id == journalId &&
+          request.resource.data.privacy in ['public', 'private'] &&
+          request.resource.data.name is string && request.resource.data.name.size() > 0;
+      }
+      allow read: if resource.data.privacy == 'public' || parentOwner();
+      allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid && validJournal();
+      allow update: if parentOwner() && validJournal() &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if parentOwner();
       match /entries/{entryId} {
-        allow read: if get(/databases/$(database)/documents/journals/$(journalId)).data.privacy == 'public' ||
-                    (isSignedIn() && get(/databases/$(database)/documents/journals/$(journalId)).data.ownerId == request.auth.uid);
-        allow create, update, delete: if isSignedIn() &&
-          get(/databases/$(database)/documents/journals/$(journalId)).data.ownerId == request.auth.uid;
+        function parent() { return get(/databases/$(database)/documents/journals/$(journalId)).data; }
+        function ownsParent() { return isOwner(parent().ownerId); }
+        function validEntry() {
+          return request.resource.data.id == entryId && request.resource.data.journalId == journalId &&
+            request.resource.data.privacy in ['public', 'private'] &&
+            (request.resource.data.get('attachedVideoUrl', null) == null || request.resource.data.get('attachedVideoUrl', '') == '' ||
+              (request.resource.data.attachedVideoUrl is string && request.resource.data.attachedVideoUrl.matches('^[A-Za-z0-9_-]{1,128}$') &&
+               get(/databases/$(database)/documents/videos/$(request.resource.data.attachedVideoUrl)).data.authorId == request.auth.uid &&
+               (request.resource.data.privacy == 'private' || publicActiveVideo(get(/databases/$(database)/documents/videos/$(request.resource.data.attachedVideoUrl)).data))));
+        }
+        allow read: if ownsParent() || (parent().privacy == 'public' && resource.data.privacy == 'public');
+        allow create: if ownsParent() && validEntry();
+        allow update: if ownsParent() && validEntry() &&
+          request.resource.data.journalId == resource.data.journalId;
+        allow delete: if ownsParent();
       }
     }
 
     // 5. Products collection
     match /products/{productId} {
       allow read: if true;
-      allow create: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.id == productId &&
+        request.resource.data.sellerId == request.auth.uid &&
+        request.resource.data.storeId is string &&
+        activeSellerStore(request.resource.data.storeId, request.auth.uid) &&
+        request.resource.data.moderationStatus == 'pending' &&
+        request.resource.data.get('rejectionReason', null) == null;
       allow update: if
-        ((isSignedIn() && resource.data.get('sellerId', '') == request.auth.uid) || isAdminOrModerator()) ||
-        (isSignedIn() &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'variants']) &&
-          request.resource.data.get('sellerId', '') == resource.data.get('sellerId', '') &&
-          request.resource.data.get('listedPrice', 0) == resource.data.get('listedPrice', 0) &&
-          request.resource.data.get('status', 'active') == resource.data.get('status', 'active') &&
-          request.resource.data.stock is int &&
-          request.resource.data.stock >= 0);
+        (isAdminOrModerator() && resource.data.sellerId != request.auth.uid) ||
+        (isSignedIn() && resource.data.sellerId == request.auth.uid &&
+          request.resource.data.sellerId == resource.data.sellerId &&
+          request.resource.data.storeId == resource.data.storeId &&
+          request.resource.data.id == resource.data.get('id', productId) &&
+          (('createdAt' in resource.data && request.resource.data.createdAt == resource.data.createdAt) ||
+            (!('createdAt' in resource.data) && request.resource.data.createdAt is int &&
+              request.resource.data.createdAt >= 0 &&
+              request.resource.data.createdAt <= request.time.toMillis())) &&
+          (request.resource.data.moderationStatus == resource.data.moderationStatus ||
+            (request.resource.data.moderationStatus == 'pending' &&
+              request.resource.data.get('rejectionReason', null) == null)) &&
+          (request.resource.data.status == 'hidden' || activeSellerStore(resource.data.storeId, request.auth.uid)));
       allow delete: if (isSignedIn() && resource.data.get('sellerId', '') == request.auth.uid) || isAdminOrModerator();
     }
 
     // 6. Carts collection
     match /carts/{userId} {
       allow read, write: if isOwner(userId);
-      match /{allSubcollections=**} {
-        allow read, write: if isOwner(userId);
+      // No recursive owner write: receipts/actions are trusted server ledgers.
+      match /checkouts/{requestId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
       }
     }
 
     // 7. Quote Requests collection
     match /quote_requests/{quoteId} {
-      allow read, write: if isSignedIn() &&
-        (resource.data.buyerId == request.auth.uid || resource.data.get('sellerId', '') == request.auth.uid);
-      allow create: if isSignedIn();
+      function party() { return isSignedIn() &&
+        (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid); }
+      function validOffer() {
+        let d = request.resource.data;
+        let offer = d.versions[d.versions.size() - 1];
+        let difference = offer.grandTotal - offer.shippingFee - offer.itemPrice * resource.data.quantity;
+        return offer.keys().hasOnly(['version', 'itemPrice', 'shippingFee', 'grandTotal', 'validUntil', 'notes', 'createdAt']) &&
+          offer.version == d.currentVersion && offer.itemPrice is int && offer.itemPrice > 0 &&
+          offer.shippingFee is int && offer.shippingFee >= 0 && offer.grandTotal is int &&
+          difference > -0.5 && difference <= 0.5 &&
+          offer.validUntil is int && offer.validUntil > request.time.toMillis() &&
+          offer.createdAt is int && offer.createdAt >= 0 && offer.notes is string && offer.notes.size() <= 4000;
+      }
+      allow read: if party();
+      allow create: if isSignedIn() && request.resource.data.id == quoteId &&
+        request.resource.data.buyerId == request.auth.uid &&
+        request.resource.data.sellerId != request.auth.uid &&
+        request.resource.data.sellerId == get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.sellerId &&
+        get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.status == 'active' &&
+        request.resource.data.unit == get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.unit &&
+        get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.saleType == 'quote_required' &&
+        get(/databases/$(database)/documents/products/$(request.resource.data.productId)).data.moderationStatus == 'approved' &&
+        request.resource.data.quantity is number && request.resource.data.quantity > 0 &&
+        request.resource.data.status == 'pending' && request.resource.data.currentVersion == 1 &&
+        request.resource.data.versions == [] &&
+        !request.resource.data.keys().hasAny(['orderId', 'acceptedVersion']);
+      allow update: if party() &&
+        request.resource.data.buyerId == resource.data.buyerId &&
+        request.resource.data.sellerId == resource.data.sellerId &&
+        request.resource.data.productId == resource.data.productId &&
+        request.resource.data.quantity == resource.data.quantity &&
+        request.resource.data.unit == resource.data.unit && (
+          (request.auth.uid == resource.data.sellerId && resource.data.status in ['pending', 'quoted'] &&
+            request.resource.data.status == 'quoted' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'versions', 'currentVersion', 'updatedAt']) &&
+            request.resource.data.currentVersion == resource.data.currentVersion + 1 &&
+            request.resource.data.versions is list &&
+            request.resource.data.versions.size() == resource.data.versions.size() + 1 &&
+            validOffer() &&
+            request.resource.data.versions.removeAll([request.resource.data.versions[request.resource.data.versions.size() - 1]]) == resource.data.versions)
+        );
+      allow delete: if false;
     }
 
     // 8. Orders collection
     match /orders/{orderId} {
       allow read: if isSignedIn() &&
-        (resource == null || resource.data.buyerId == request.auth.uid || resource.data.get('sellerId', '') == request.auth.uid || isAdminOrModerator());
-      allow create: if isSignedIn() && request.resource.data.buyerId == request.auth.uid;
-      allow update: if isSignedIn() &&
-        (resource.data.buyerId == request.auth.uid || resource.data.get('sellerId', '') == request.auth.uid || isAdminOrModerator());
+        (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid || isAdminOrModerator());
+      // All writes, including staff transitions, go through trusted commerce.
+      allow create, update, delete: if false;
+      match /actions/{actionId} {
+        allow read: if isSignedIn() &&
+          (get(/databases/$(database)/documents/orders/$(orderId)).data.buyerId == request.auth.uid ||
+           get(/databases/$(database)/documents/orders/$(orderId)).data.sellerId == request.auth.uid || isAdminOrModerator());
+        allow write: if false;
+      }
+    }
+    match /commerce_audit/{eventId} {
+      allow read: if isAdminOrModerator();
+      allow write: if false;
+    }
+    match /store_verifications/{storeId} {
+      // Reserved for a future private-verification service, never a public URL flag.
+      allow read, write: if false;
     }
 
-    // 9. Comments collection
+    // Comments keep attribution/thread structure after content removal.
     match /comments/{commentId} {
-      allow read: if true;
-      allow create: if isSignedIn();
-      allow update: if (isSignedIn() && resource.data.authorId == request.auth.uid) || isAdminOrModerator();
-      allow delete: if (isSignedIn() &&
-        (resource.data.authorId == request.auth.uid ||
-         get(/databases/$(database)/documents/videos/$(resource.data.videoId)).data.authorId == request.auth.uid)) || isAdminOrModerator();
+      // Idempotent creation transaction reads its fresh document first. This
+      // exception grants no existing/private document or collection access.
+      allow get: if isSignedIn() &&
+        !exists(/databases/$(database)/documents/comments/$(commentId));
+      allow read: if mayReadVideo(resource.data.videoId);
+      allow create: if isSignedIn() && request.resource.data.commentId == commentId &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.keys().hasOnly(['commentId', 'videoId', 'authorId', 'content', 'totalLikes', 'totalReplies', 'replyIds', 'parentId', 'parentUsername', 'isDeleted', 'notificationEventId']) &&
+        request.resource.data.get('isDeleted', false) == false &&
+        request.resource.data.totalLikes == 0 && request.resource.data.totalReplies == 0 && request.resource.data.replyIds == [] &&
+        request.resource.data.parentId is string && request.resource.data.content is string &&
+        request.resource.data.content.size() > 0 && request.resource.data.content.size() <= 4000 &&
+        (request.resource.data.parentId == '' ||
+          (get(/databases/$(database)/documents/comments/$(request.resource.data.parentId)).data.parentId == '' &&
+           get(/databases/$(database)/documents/comments/$(request.resource.data.parentId)).data.videoId == request.resource.data.videoId &&
+           replyParentDelta(request.resource.data.parentId, commentId, 1))) &&
+        validCommentProof(request.resource.data.videoId, commentId);
+      allow update: if
+        (isOwner(resource.data.authorId) && resource.data.get('isDeleted', false) == false &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['content']) &&
+          request.resource.data.content is string && request.resource.data.content.size() > 0 && request.resource.data.content.size() <= 4000) ||
+        (mayModerateComment(resource.data) && resource.data.get('isDeleted', false) == false &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isDeleted', 'content', 'deletedAt']) &&
+          request.resource.data.isDeleted == true && request.resource.data.content == '' && request.resource.data.deletedAt == request.time &&
+          validCommentProof(resource.data.videoId, commentId) &&
+          (resource.data.parentId == '' || replyParentDelta(resource.data.parentId, commentId, -1))) ||
+        validReplyProof(commentId) || validCommentLike(commentId);
+      allow delete: if false; // Retention/cascade is a separate trusted operation.
+    }
+    match /comment_likes/{commentId} {
+      allow read: if mayReadVideo(get(/databases/$(database)/documents/comments/$(commentId)).data.videoId);
+      allow create: if isSignedIn() && request.resource.data.keys().hasOnly([request.auth.uid]) &&
+        request.resource.data[request.auth.uid] == true && validCommentLike(commentId);
+      allow update: if isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly([request.auth.uid]) &&
+        (!request.resource.data.keys().hasAny([request.auth.uid]) || request.resource.data[request.auth.uid] == true) && validCommentLike(commentId);
+      allow delete: if false;
     }
 
     // 10. Reports collection
     match /reports/{reportId} {
-      allow create: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.reporterId == request.auth.uid &&
+        request.resource.data.keys().hasOnly(['reporterId', 'targetType', 'targetId', 'reason', 'details', 'status', 'createdAt', 'timestamp']) &&
+        request.resource.data.targetType in ['video', 'video_ad', 'user', 'product', 'store', 'comment'] &&
+        request.resource.data.targetId is string && request.resource.data.targetId.size() > 0 &&
+        request.resource.data.reason is string && request.resource.data.reason.size() > 0 &&
+        request.resource.data.reason.size() <= 1000 && request.resource.data.status == 'pending' &&
+        request.resource.data.get('details', '') is string && request.resource.data.get('details', '').size() <= 4000 &&
+        request.resource.data.createdAt is int && request.resource.data.timestamp == request.time;
       allow read, update, delete: if isAdminOrModerator();
     }
 
@@ -462,6 +878,9 @@ service cloud.firestore {
       );
 
       match /messages/{messageId} {
+        function existingSeenBy() {
+          return resource.data.get('seenBy', null) == null ? {} : resource.data.seenBy;
+        }
         function belongsToGroup() {
           return isSignedIn() && request.auth.uid in
             get(/databases/$(database)/documents/chats/$(chatId)).data.memberIds;
@@ -470,28 +889,77 @@ service cloud.firestore {
         allow create: if belongsToGroup() &&
           get(/databases/$(database)/documents/chats/$(chatId)).data.get('closed', false) == false &&
           request.resource.data.senderId == request.auth.uid &&
-          request.resource.data.type in ['text', 'image', 'sticker', 'video_share'] &&
+          request.resource.data.type in ['text', 'sticker', 'video_share'] &&
+          request.resource.data.timestamp is int && request.resource.data.timestamp > 0 &&
           request.resource.data.message is string &&
           request.resource.data.message.size() > 0 &&
           request.resource.data.message.size() <= 4000 &&
           request.resource.data.get('seenBy', {}).keys().hasOnly([request.auth.uid]);
         allow update: if belongsToGroup() &&
+          get(/databases/$(database)/documents/chats/$(chatId)).data.get('closed', false) == false &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenBy']) &&
-          request.resource.data.seenBy.diff(resource.data.get('seenBy', {}))
+          request.resource.data.seenBy is map &&
+          !existingSeenBy().keys().hasAny([request.auth.uid]) &&
+          request.resource.data.seenBy[request.auth.uid] is int &&
+          request.resource.data.seenBy[request.auth.uid] > 0 &&
+          request.resource.data.seenBy.diff(existingSeenBy())
             .affectedKeys().hasOnly([request.auth.uid]);
       }
     }
 
 
-    match /user_interests/{userId} {
-      allow read, write: if isSignedIn();
-      match /{allSubcollections=**} {
-        allow read, write: if isSignedIn();
+    // Account lifecycle: trusted intake only; no client can enqueue fake cleanup.
+    match /system_jobs/{jobId} {
+      allow read: if isAdminOrModerator();
+      allow write: if false;
+    }
+    match /account_lifecycle_requests/{requestId} {
+      allow get, list: if isOwner(resource.data.uid) || isAdminOrModerator();
+      allow create, update, delete: if false;
+      match /audit/{auditId} {
+        allow read: if isAdminOrModerator();
+        allow write: if false;
       }
     }
 
+    match /user_interests/{userId} {
+      allow read: if isOwner(userId) || isAdminOrModerator();
+      allow write: if isOwner(userId);
+      match /{allSubcollections=**} {
+        allow read: if isOwner(userId) || isAdminOrModerator();
+        allow write: if isOwner(userId);
+      }
+      // Trusted research Firebase Admin SDK access remains governed by IAM.
+    }
+
     match /campaign_analytics/{id} {
-      allow read, write: if true;
+      function validCampaignDelta() {
+        let next = request.resource.data;
+        let eventId = next.lastEventId;
+        let event = getAfter(/databases/$(database)/documents/campaign_analytics/$(id)/events/$(eventId)).data;
+        let old = resource == null ? {} : resource.data;
+        return isSignedIn() && next.videoId == id && next.campaign == 'dalat' &&
+          publicActiveVideo(get(/databases/$(database)/documents/videos/$(id)).data) &&
+          next.diff(old).affectedKeys().hasOnly(['videoId', 'campaign', 'views', 'clicks', 'lastEventId']) &&
+          !exists(/databases/$(database)/documents/campaign_analytics/$(id)/events/$(eventId)) &&
+          event.userId == request.auth.uid && event.videoId == id && event.createdAt == request.time &&
+          event.action in ['view', 'click'] && next.views is int && next.clicks is int &&
+          next.views >= 0 && next.clicks >= 0 &&
+          next.views == old.get('views', 0) + (event.action == 'view' ? 1 : 0) &&
+          next.clicks == old.get('clicks', 0) + (event.action == 'click' ? 1 : 0);
+      }
+      allow read: if isSignedIn();
+      allow create, update: if validCampaignDelta();
+      allow delete: if false;
+      match /events/{eventId} {
+        allow get: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid || isAdminOrModerator());
+        allow list: if isAdminOrModerator();
+        allow create: if isSignedIn() && request.resource.data.keys().hasOnly(['videoId', 'userId', 'action', 'createdAt']) &&
+          request.resource.data.videoId == id && request.resource.data.userId == request.auth.uid &&
+          request.resource.data.action in ['view', 'click'] && request.resource.data.createdAt == request.time &&
+          getAfter(/databases/$(database)/documents/campaign_analytics/$(id)).data.lastEventId == eventId;
+        allow update, delete: if false;
+      }
     }
     // 12. Ads collection
     match /ads/{adId} {
@@ -502,86 +970,103 @@ service cloud.firestore {
     // 13. Ad Metrics (Impressions, Views, Clicks)
     match /ad_impressions/{id} {
       allow read: if isAdminOrModerator();
-      allow create: if true;
+      allow create: if request.resource.data.keys().hasOnly(['adId', 'userId', 'timestamp']) &&
+        validAdEvent(request.resource.data.adId);
+      allow update, delete: if false;
     }
     match /ad_views/{id} {
       allow read: if isAdminOrModerator();
-      allow create: if true;
+      allow create: if request.resource.data.keys().hasOnly(['adId', 'userId', 'timestamp', 'durationMs']) &&
+        validAdEvent(request.resource.data.adId) && request.resource.data.durationMs is int && request.resource.data.durationMs >= 2000 && request.resource.data.durationMs <= 86400000;
+      allow update, delete: if false;
     }
     match /ad_clicks/{id} {
       allow read: if isAdminOrModerator();
-      allow create: if true;
+      allow create: if request.resource.data.keys().hasOnly(['adId', 'userId', 'timestamp']) &&
+        validAdEvent(request.resource.data.adId);
+      allow update, delete: if false;
     }
 
     // 14. Audit Logs
     match /audit_logs/{logId} {
-      allow read, create: if isAdminOrModerator();
+      allow read: if isAdminOrModerator();
+      allow create: if isAdminOrModerator() &&
+        request.resource.data.adminUid == request.auth.uid;
       allow update, delete: if false; // Immutable audit log
     }
 
     // 15. Hashtags & Tags
     match /hashtags/{tagId} {
       allow read: if true;
-      allow write: if isSignedIn();
+      allow create, update: if isAdminOrModerator() || (isSignedIn() &&
+        request.resource.data.keys().hasOnly(['videoId', 'hashtag', 'thumbnailUri']) &&
+        request.resource.data.hashtag is string && request.resource.data.thumbnailUri is string &&
+        get(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.authorId == request.auth.uid &&
+        publicActiveVideo(get(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data) &&
+        request.resource.data.hashtag in get(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.hashtags &&
+        (resource == null || resource.data.videoId == request.resource.data.videoId));
+      allow delete: if isAdminOrModerator() || (isSignedIn() &&
+        get(/databases/$(database)/documents/videos/$(resource.data.videoId)).data.authorId == request.auth.uid);
     }
     match /tags/{tagId} {
       allow read: if true;
-      allow write: if isSignedIn();
+      allow write: if isAdminOrModerator();
     }
 
     // 16. Likes collection
     match /likes/{likeId} {
-      allow read: if true;
+      allow get: if mayReadVideo(likeId);
+      allow list: if isSignedIn() && resource.data.get(request.auth.uid, false) == true;
 
-      allow create: if isSignedIn() &&
+      allow create: if isSignedIn() && validLikeProof(likeId) &&
         request.resource.data.keys().hasOnly([request.auth.uid]) &&
         request.resource.data[request.auth.uid] == true;
 
-      allow update: if isSignedIn() &&
+      allow update: if isSignedIn() && validLikeProof(likeId) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([request.auth.uid]) &&
         (
           (request.resource.data.get(request.auth.uid, false) == true) ||
           (!(request.auth.uid in request.resource.data) && resource.data.get(request.auth.uid, false) == true)
         );
 
-      allow delete: if isSignedIn() &&
-        (
-          resource.data.keys().size() == 0 ||
-          resource.data.keys().hasOnly([request.auth.uid]) ||
-          isAdminOrModerator()
-        );
+      allow delete: if false;
     }
 
     // 17. Video Summaries & Public Videos Cache (approved-only publication)
     match /video_summaries/{videoId} {
-      allow read: if true;
-      allow create: if isAdminOrModerator();
-      allow update: if isAdminOrModerator() ||
-        (isSignedIn() &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['watchCount'])) ||
-        (isSignedIn() &&
-          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'description', 'hashtags', 'topic', 'isSponsored',
-            'crop', 'growthStage', 'region', 'relatedJournalId'
-          ]));
-      allow delete: if isAdminOrModerator() ||
-        (isSignedIn() &&
-          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid);
+      allow get: if readableProjection(videoId);
+      allow list: if false; // Query canonical videos; projections cannot authorize a feed.
+      allow create, update: if false; // Trusted projection reconciler only.
+      allow delete: if isAdminOrModerator() || (isSignedIn() &&
+        get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/videos/$(videoId)).data.get('status', '') == 'deleted');
     }
     match /public_videos/{videoId} {
-      allow read: if true;
-      allow create: if isAdminOrModerator();
-      allow update: if isAdminOrModerator() ||
-        (isSignedIn() &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['watchCount']));
-      allow delete: if isAdminOrModerator();
+      allow get: if readableProjection(videoId);
+      allow list: if false; // Query canonical videos; projections cannot authorize a feed.
+      allow create, update: if false; // Trusted projection reconciler only.
+      allow delete: if isAdminOrModerator() || (isSignedIn() &&
+        get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/videos/$(videoId)).data.get('status', '') == 'deleted');
+    }
+
+    match /video_view_events/{eventId} {
+      allow get: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid || isAdminOrModerator());
+      allow list: if isAdminOrModerator();
+      allow create: if isSignedIn() && request.resource.data.keys().hasOnly(['videoId', 'userId', 'createdAt']) &&
+        request.resource.data.userId == request.auth.uid && request.resource.data.createdAt == request.time &&
+        getAfter(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.lastViewEventId == eventId &&
+        validViewProof(request.resource.data.videoId);
+      allow update, delete: if false;
     }
 
     // 18. Watched Videos History
     match /watched_videos/{id} {
-      allow read, write: if isSignedIn() &&
-        (resource.data.userId == request.auth.uid || request.resource.data.userId == request.auth.uid);
+      // Preserve Legacy owner access without permitting ownership takeover.
+      allow read, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn() && resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == resource.data.userId;
     }
 
     // 19. Following relationship
@@ -592,13 +1077,19 @@ service cloud.firestore {
 
     // 20. Copyright Analysis & Moderation (Server/Admin only)
     match /analysis_requests/{requestId} {
-      allow read: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdminOrModerator());
+      allow get: if isSignedIn() && (resource == null || resource.data.authorId == request.auth.uid || isAdminOrModerator());
+      allow list: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdminOrModerator());
       allow create: if isSignedIn() &&
-        request.resource.data.authorId == request.auth.uid &&
-        request.resource.data.status == 'requested' &&
+        request.resource.data.keys().hasOnly(['requestId', 'videoId', 'authorId', 'assetVersion', 'status', 'createdAtMs']) &&
+        request.resource.data.requestId == requestId && request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.status == 'requested' && request.resource.data.createdAtMs is int &&
+        request.resource.data.assetVersion is int && request.resource.data.assetVersion > 0 &&
         request.resource.data.videoId is string &&
-        request.resource.data.assetVersion is int &&
-        getAfter(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.authorId == request.auth.uid;
+        requestId == request.resource.data.videoId + '_v' + string(request.resource.data.assetVersion) &&
+        getAfter(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.authorId == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.assetVersion == request.resource.data.assetVersion &&
+        getAfter(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.moderationStatus == 'pending_review' &&
+        getAfter(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.get('status', '') == 'active';
       allow update, delete: if false;
     }
     match /analysis_jobs/{jobId} {
@@ -606,7 +1097,7 @@ service cloud.firestore {
       allow write: if false;
     }
     match /analysis_results/{jobId} {
-      allow read: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdminOrModerator());
+      allow read: if isAdminOrModerator();
       allow write: if false;
     }
     match /copyright_moderation_queue/{id} {
@@ -618,6 +1109,35 @@ service cloud.firestore {
     }
     match /video_fingerprints/{id} {
       allow read: if isAdminOrModerator() || (isSignedIn() && resource.data.get('authorId', '') == request.auth.uid);
+      allow write: if false;
+    }
+    // Copyright V2 versioned evidence (Admin/Moderator read-only; Worker writes via Admin SDK)
+    match /copyright_evidence_v2/{evidenceId} {
+      allow read: if isAdminOrModerator();
+      allow write: if false;
+    }
+    // Copyright Worker mode override (narrowed to single doc, Admin-only, strict 3-mode allowlist; protects worker-managed heartbeat)
+    match /system_config/copyright_worker {
+      allow read: if isAdminOrModerator();
+      allow create: if isAdmin() &&
+        request.resource.data.keys().hasOnly([
+          'processingMode', 'updatedBy', 'updatedByUid', 'updatedAtMs'
+        ]) &&
+        request.resource.data.processingMode in ['V1_ONLY', 'V2_SHADOW', 'V2_ASSISTED_REVIEW'] &&
+        request.resource.data.updatedByUid == request.auth.uid &&
+        request.resource.data.updatedAtMs is int;
+      allow update: if isAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'processingMode', 'updatedBy', 'updatedByUid', 'updatedAtMs'
+        ]) &&
+        request.resource.data.processingMode in ['V1_ONLY', 'V2_SHADOW', 'V2_ASSISTED_REVIEW'] &&
+        request.resource.data.updatedByUid == request.auth.uid &&
+        request.resource.data.updatedAtMs is int;
+      allow delete: if false;
+    }
+    // Copyright Worker live heartbeat & health snapshot (Admin/Moderator read-only; Worker Admin SDK writes only)
+    match /system_config/copyright_worker_status {
+      allow read: if isAdminOrModerator();
       allow write: if false;
     }
 
@@ -634,6 +1154,8 @@ service cloud.firestore {
         get(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.authorId == request.auth.uid &&
         get(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.moderationStatus in ['copyright_restricted', 'rejected'] &&
         request.resource.data.assetVersion is int &&
+        request.resource.data.assetVersion == get(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.get('assetVersion', 1) &&
+        getAfter(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.activeAppealId == appealId &&
         request.resource.data.status == 'pending' &&
         request.resource.data.reason is string &&
         request.resource.data.reason.size() > 0 &&
@@ -678,6 +1200,47 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.authorId == request.auth.uid
       );
       allow update, delete: if false;
+    }
+    match /social_events/{eventId} {
+      function validInteractionEvent() {
+        let d = request.resource.data;
+        let video = get(/databases/$(database)/documents/videos/$(d.videoId)).data;
+        return d.keys().hasOnly(['actorUid', 'targetUid', 'type', 'status', 'createdAt', 'videoId', 'commentId']) &&
+          d.targetUid == video.authorId && publicActiveVideo(video) &&
+          ((d.type == 'like' &&
+            getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)/liked_videos/$(d.videoId)).data.notificationEventId == eventId &&
+            likeDelta(d.videoId) == 1 && validLikeProof(d.videoId)) ||
+           (d.type == 'comment' && !exists(/databases/$(database)/documents/comments/$(d.commentId)) &&
+            getAfter(/databases/$(database)/documents/comments/$(d.commentId)).data.authorId == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/comments/$(d.commentId)).data.notificationEventId == eventId &&
+            validCommentProof(d.videoId, d.commentId)));
+      }
+      allow create: if isSignedIn() && request.resource.data.actorUid == request.auth.uid &&
+        request.resource.data.targetUid != request.auth.uid && request.resource.data.status == 'pending' &&
+        request.resource.data.createdAt == request.time && request.resource.data.type in ['like', 'comment'] && validInteractionEvent();
+
+      allow read: if isSignedIn() && (resource.data.actorUid == request.auth.uid || isAdminOrModerator());
+      allow create: if isSignedIn() && request.resource.data.keys().hasOnly(['actorUid', 'targetUid', 'type', 'status', 'createdAt']) &&
+        request.resource.data.actorUid == request.auth.uid && request.resource.data.targetUid != request.auth.uid &&
+        request.resource.data.type == 'follow' && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time &&
+        !exists(/databases/$(database)/documents/profiles/$(request.auth.uid)/following/$(request.resource.data.targetUid)) &&
+        getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)/following/$(request.resource.data.targetUid)).data.notificationEventId == eventId &&
+        getAfter(/databases/$(database)/documents/profiles/$(request.resource.data.targetUid)/followers/$(request.auth.uid)).data.notificationEventId == eventId;
+      allow update, delete: if false;
+    }
+    match /system_contracts/{contractId} {
+      allow get: if hasIdentity() && contractId == 'username_registry';
+      allow list, write: if false;
+    }
+    match /username_keys/{key} {
+      allow get: if hasIdentity();
+      allow list: if false;
+      allow create, update: if hasIdentity() && request.resource.data.keys().hasOnly(['uid']) &&
+        request.resource.data.uid == request.auth.uid && (resource == null || resource.data.uid == request.auth.uid) &&
+        key.matches('^[a-z0-9_]{3,30}$') && validUsernameUpdate(request.auth.uid) &&
+        getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.usernameKey == key;
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid && usernameRegistryReady() &&
+        getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.usernameKey != key && validUsernameUpdate(request.auth.uid);
     }
   }
 }
