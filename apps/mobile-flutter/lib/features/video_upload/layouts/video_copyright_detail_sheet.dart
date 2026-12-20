@@ -675,12 +675,31 @@ class _VideoCopyrightDetailSheetState
                         controller: _reasonController,
                         maxLines: 3,
                         style: const TextStyle(color: Colors.white, fontSize: 13.5),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Lý do khiếu nại',
                           hintText:
                               'Giải thích lý do bạn có quyền đăng tải nội dung này...',
-                          labelStyle: TextStyle(color: Colors.white70),
-                          hintStyle: TextStyle(color: Colors.white38),
+                          labelStyle: const TextStyle(color: Colors.white70),
+                          floatingLabelStyle:
+                              const TextStyle(color: Colors.white),
+                          hintStyle: const TextStyle(color: Colors.white38),
+                          filled: true,
+                          fillColor: Colors.white.withValues(alpha: 0.08),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: Colors.white24),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: Colors.white24),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(
+                              color: AppTheme.primaryColor,
+                              width: 1.5,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -688,23 +707,61 @@ class _VideoCopyrightDetailSheetState
                         controller: _evidenceNoteController,
                         maxLines: 2,
                         style: const TextStyle(color: Colors.white, fontSize: 13.5),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Cung cấp bằng chứng quyền sử dụng',
                           hintText:
                               'Mô tả nguồn gốc quay dựng hoặc giấy phép sử dụng...',
-                          labelStyle: TextStyle(color: Colors.white70),
-                          hintStyle: TextStyle(color: Colors.white38),
+                          labelStyle: const TextStyle(color: Colors.white70),
+                          floatingLabelStyle:
+                              const TextStyle(color: Colors.white),
+                          hintStyle: const TextStyle(color: Colors.white38),
+                          filled: true,
+                          fillColor: Colors.white.withValues(alpha: 0.08),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: Colors.white24),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: Colors.white24),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(
+                              color: AppTheme.primaryColor,
+                              width: 1.5,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
                       TextField(
                         controller: _evidenceUrlController,
                         style: const TextStyle(color: Colors.white, fontSize: 13.5),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Đường dẫn bằng chứng (không bắt buộc)',
                           hintText: 'https://...',
-                          labelStyle: TextStyle(color: Colors.white70),
-                          hintStyle: TextStyle(color: Colors.white38),
+                          labelStyle: const TextStyle(color: Colors.white70),
+                          floatingLabelStyle:
+                              const TextStyle(color: Colors.white),
+                          hintStyle: const TextStyle(color: Colors.white38),
+                          filled: true,
+                          fillColor: Colors.white.withValues(alpha: 0.08),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: Colors.white24),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: Colors.white24),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(
+                              color: AppTheme.primaryColor,
+                              width: 1.5,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -714,27 +771,34 @@ class _VideoCopyrightDetailSheetState
                             onPressed: _submittingAppeal
                                 ? null
                                 : () => setState(() => _showAppealForm = false),
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.white70,
+                              minimumSize: const Size(0, 46),
+                            ),
                             child: const Text('Hủy'),
                           ),
-                          const Spacer(),
-                          ElevatedButton(
-                            onPressed: _submittingAppeal
-                                ? null
-                                : () => _submitAppeal(video),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.primaryColor,
-                              foregroundColor: Colors.white,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: _submittingAppeal
+                                  ? null
+                                  : () => _submitAppeal(video),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.primaryColor,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(0, 46),
+                              ),
+                              child: _submittingAppeal
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Text('Gửi đơn khiếu nại'),
                             ),
-                            child: _submittingAppeal
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text('Gửi đơn khiếu nại'),
                           ),
                         ],
                       ),
