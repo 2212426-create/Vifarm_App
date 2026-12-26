@@ -432,6 +432,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
 
       GoRoute(
+        path: '/my-videos',
+        builder: (context, state) => const MyCopyrightVideosScreen(),
+      ),
+
+      GoRoute(
         path: '/video/:videoId',
         builder: (context, state) {
           final videoId = state.pathParameters['videoId'] ?? '';

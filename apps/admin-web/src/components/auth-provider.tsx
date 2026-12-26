@@ -278,7 +278,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setAuthMode('firebase');
       setLocalToken(null);
-      setUser({ uid: firebaseUser.uid, email: firebaseUser.email, displayName: firebaseUser.displayName, photoURL: firebaseUser.photoURL, role: verified.role });
+      setUser({ uid: firebaseUser.uid, email: firebaseUser.email, displayName: firebaseUser.displayName || account.username || firebaseUser.email, photoURL: firebaseUser.photoURL, role: verified.role });
     } catch (err: any) {
       await signOut(auth).catch(() => undefined);
       setError(err?.message || 'Đăng nhập Email/Password thất bại.');

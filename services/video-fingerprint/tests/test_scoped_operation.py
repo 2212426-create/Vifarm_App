@@ -44,6 +44,7 @@ class ScopedOperation(unittest.TestCase):
     def adapter(self, folder, entry=True):
         adapter = object.__new__(FirebaseCopyrightAdapter)
         adapter.reference_read_only = True
+        adapter.allowed_video_ids = frozenset({'source'})
         adapter._dynamic_cache_stamp = None
         adapter._dynamic_cache_items = []
         adapter.db = Mock()
@@ -116,6 +117,7 @@ class ScopedOperation(unittest.TestCase):
 
     def test_request_owner_version_are_checked_before_enqueue(self):
         adapter = object.__new__(FirebaseCopyrightAdapter)
+        adapter.allowed_video_ids = frozenset({'upload'})
         request = Snapshot('upload_v2', {'videoId':'upload','assetVersion':2,
             'authorId':'owner','status':'requested'})
         video = Snapshot('upload', {'assetVersion':2,'authorId':'other','isPublic':False})

@@ -1161,6 +1161,35 @@ service cloud.firestore {
       allow read: if isAdminOrModerator() || (isSignedIn() && resource.data.get('authorId', '') == request.auth.uid);
       allow write: if false;
     }
+    // Copyright V2 versioned evidence (Admin/Moderator read-only; Worker writes via Admin SDK)
+    match /copyright_evidence_v2/{evidenceId} {
+      allow read: if isAdminOrModerator();
+      allow write: if false;
+    }
+    // Copyright Worker mode override (narrowed to single doc, Admin-only, strict 3-mode allowlist; protects worker-managed heartbeat)
+    match /system_config/copyright_worker {
+      allow read: if isAdminOrModerator();
+      allow create: if isAdmin() &&
+        request.resource.data.keys().hasOnly([
+          'processingMode', 'updatedBy', 'updatedByUid', 'updatedAtMs'
+        ]) &&
+        request.resource.data.processingMode in ['V1_ONLY', 'V2_SHADOW', 'V2_ASSISTED_REVIEW'] &&
+        request.resource.data.updatedByUid == request.auth.uid &&
+        request.resource.data.updatedAtMs is int;
+      allow update: if isAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'processingMode', 'updatedBy', 'updatedByUid', 'updatedAtMs'
+        ]) &&
+        request.resource.data.processingMode in ['V1_ONLY', 'V2_SHADOW', 'V2_ASSISTED_REVIEW'] &&
+        request.resource.data.updatedByUid == request.auth.uid &&
+        request.resource.data.updatedAtMs is int;
+      allow delete: if false;
+    }
+    // Copyright Worker live heartbeat & health snapshot (Admin/Moderator read-only; Worker Admin SDK writes only)
+    match /system_config/copyright_worker_status {
+      allow read: if isAdminOrModerator();
+      allow write: if false;
+    }
 
     // 21. Copyright Appeals & Immutable Moderation Audit Logs (WP3/WP4)
     match /copyright_appeals/{appealId} {

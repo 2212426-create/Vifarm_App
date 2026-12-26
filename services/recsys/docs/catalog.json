@@ -139,8 +139,18 @@
       "immutable": false
     },
     {
+      "path": "docs/archive/2026-11-04/mrdr_cal_clev/clev_parity.log",
+      "role": "verification_log",
+      "immutable": false
+    },
+    {
       "path": "docs/archive/2026-11-04/mrdr_cal_clev/clev_parity.py",
       "role": "historical_evidence",
+      "immutable": false
+    },
+    {
+      "path": "docs/archive/2026-11-04/mrdr_cal_clev/mrdr_hu_conventions.log",
+      "role": "verification_log",
       "immutable": false
     },
     {
@@ -149,8 +159,18 @@
       "immutable": false
     },
     {
+      "path": "docs/archive/2026-11-04/mrdr_cal_clev/mrdr_metrics_parity.log",
+      "role": "verification_log",
+      "immutable": false
+    },
+    {
       "path": "docs/archive/2026-11-04/mrdr_cal_clev/mrdr_metrics_parity.py",
       "role": "historical_evidence",
+      "immutable": false
+    },
+    {
+      "path": "docs/archive/2026-11-04/mrdr_cal_clev/mrdr_neumf_base.log",
+      "role": "verification_log",
       "immutable": false
     },
     {
@@ -164,6 +184,11 @@
       "immutable": false
     },
     {
+      "path": "docs/archive/2026-11-04/mrdr_cal_clev/validation.log",
+      "role": "verification_log",
+      "immutable": false
+    },
+    {
       "path": "docs/archive/2026-11-07/lint_cleanup/validate.py",
       "role": "historical_evidence",
       "immutable": false
@@ -171,6 +196,11 @@
     {
       "path": "docs/archive/2026-11-07/model_removal/validate.py",
       "role": "historical_evidence",
+      "immutable": false
+    },
+    {
+      "path": "docs/archive/2026-11-08/mrdr_topk/smoke.log",
+      "role": "verification_log",
       "immutable": false
     },
     {
@@ -347,6 +377,12 @@
       "sha256": "71cbb29d6b5848fdb20a728610d92672723eefc762296f1a4a473a6a607ff6e8"
     },
     {
+      "path": "docs/papers/LatentExogenous_KDD2025.pdf",
+      "role": "source_reference",
+      "immutable": true,
+      "sha256": "41188f06a336688bed0b78f1df55ae22318cfa93e69bf2f8bf199854b5a53e82"
+    },
+    {
       "path": "docs/papers/README.md",
       "role": "current_index",
       "immutable": false
@@ -356,6 +392,12 @@
       "role": "source_reference",
       "immutable": true,
       "sha256": "8ab969ff3703e2e4b3abb4fd183da460b835cec51d36dde72dd3958397668504"
+    },
+    {
+      "path": "docs/papers/UncertaintyCalibration_TKDE2025.pdf",
+      "role": "source_reference",
+      "immutable": true,
+      "sha256": "ee701b72d0eb7a56204c64e2ea2f8c0fc6386527b40e00c5a1fda99ea1afb3f0"
     },
     {
       "path": "docs/papers/iDCF.pdf",
@@ -2106,51 +2148,9 @@
   ],
   "local_unpublished_evidence": [
     {
-      "path": "docs/archive/2026-11-04/mrdr_cal_clev/clev_parity.log",
-      "role": "verification_log",
-      "immutable": false
-    },
-    {
-      "path": "docs/archive/2026-11-04/mrdr_cal_clev/mrdr_hu_conventions.log",
-      "role": "verification_log",
-      "immutable": false
-    },
-    {
-      "path": "docs/archive/2026-11-04/mrdr_cal_clev/mrdr_metrics_parity.log",
-      "role": "verification_log",
-      "immutable": false
-    },
-    {
-      "path": "docs/archive/2026-11-04/mrdr_cal_clev/mrdr_neumf_base.log",
-      "role": "verification_log",
-      "immutable": false
-    },
-    {
-      "path": "docs/archive/2026-11-04/mrdr_cal_clev/validation.log",
-      "role": "verification_log",
-      "immutable": false
-    },
-    {
-      "path": "docs/archive/2026-11-08/mrdr_topk/smoke.log",
-      "role": "verification_log",
-      "immutable": false
-    },
-    {
       "path": "docs/archive/2026-11-08/mrdr_topk/tests.log",
       "role": "verification_log",
       "immutable": false
-    },
-    {
-      "path": "docs/papers/LatentExogenous_KDD2025.pdf",
-      "role": "source_reference",
-      "immutable": true,
-      "sha256": "41188f06a336688bed0b78f1df55ae22318cfa93e69bf2f8bf199854b5a53e82"
-    },
-    {
-      "path": "docs/papers/UncertaintyCalibration_TKDE2025.pdf",
-      "role": "source_reference",
-      "immutable": true,
-      "sha256": "ee701b72d0eb7a56204c64e2ea2f8c0fc6386527b40e00c5a1fda99ea1afb3f0"
     }
   ]
 }

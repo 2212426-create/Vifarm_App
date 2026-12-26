@@ -257,7 +257,9 @@ def run_suite() -> int:
     )
     check("SEC-08C", "firestore.queries", "Allow approved+isPublic feed query on videos", True, r_q_approved)
 
-    # SEC-08d: Query videos WITH ONLY moderationStatus=='approved' (for legacy docs missing isPublic)
+    # SEC-08d: Query videos WITH ONLY moderationStatus=='approved' (omitting isPublic==true)
+    # Strict policy (firebase/firestore.rules:100, origin/master PR #28/#29, live prod 2026-12-14):
+    # missing isPublic is deliberately NOT assumed public, so non-admin queries MUST include isPublic==true.
     r_q_mod_only = requests.post(
         fs_query_url(),
         headers={"Authorization": f"Bearer {tok_b}"},
@@ -276,7 +278,19 @@ def run_suite() -> int:
         },
         timeout=10,
     )
-    check("SEC-08D", "firestore.queries", "Allow moderationStatus=='approved' query on videos", True, r_q_mod_only)
+    check("SEC-08D", "firestore.queries", "Deny moderationStatus-only query missing isPublic==true (strict policy)", False, r_q_mod_only)
+
+    # SEC-08e: Regression check — approved video with isPublic==false must NOT be readable by other users
+    fs_set_owner("videos/vid_approved_private_a", {
+        "videoId": "vid_approved_private_a",
+        "authorId": uid_a,
+        "username": "creator_a",
+        "videoUri": "https://example.com/private_approved.mp4",
+        "moderationStatus": "approved",
+        "isPublic": False,
+    })
+    r_priv_approved = fs_request("GET", "videos/vid_approved_private_a", tok_b)
+    check("SEC-08E", "firestore.videos", "Deny non-owner reading approved video with isPublic=false", False, r_priv_approved)
 
     # SEC-09: Client CANNOT write analysis_jobs or analysis_results or video_fingerprints
     r = fs_request("CREATE", "analysis_jobs/job_fake", tok_a, {"jobId": "job_fake", "authorId": uid_a, "status": "completed"})
@@ -342,15 +356,41 @@ def run_suite() -> int:
     })
     check("SEC-22", "firestore.admin", "Admin can write protected_sources", True, r)
 
-    # SEC-23: Storage rules - owner can upload pending video, other user cannot read/write it, client cannot write videos/public
-    up_headers = {"Authorization": f"Firebase {tok_a}", "Content-Type": "video/mp4"}
-    r = requests.post(
-        f"{ST_URL}/v0/b/{BUCKET}/o?name=" + urllib.parse.quote(f"videos/pending/{uid_a}/test.mp4", safe=""),
-        headers=up_headers,
-        data=b"\x00\x00\x00\x18ftypmp42",
-        timeout=10,
-    )
-    check("SEC-23", "storage.rules", "Owner can upload video to videos/pending/{uid}/", True, r)
+    # SEC-23/24/25: Storage rules via Firebase SDK Resumable Upload protocol (/v0/b/{bucket}/o)
+    # Note: /upload/storage/v1/ is GCS Admin API (bypasses Storage Rules in Emulator), whereas /v0/b/
+    # resumable upload enforces firebase/storage.rules with populated request.resource.size & contentType.
+    # On Spark production, AppConstants.useFirebaseStorage=false (Cloudinary handles uploads); Storage rules
+    # remain active for Emulator QA / future Blaze activation.
+    def storage_resumable_upload(obj_name: str, token: str, payload: bytes, content_type: str = "video/mp4") -> requests.Response:
+        r_start = requests.post(
+            f"{ST_URL}/v0/b/{BUCKET}/o?name=" + urllib.parse.quote(obj_name, safe=""),
+            headers={
+                "Authorization": f"Firebase {token}",
+                "X-Goog-Upload-Protocol": "resumable",
+                "X-Goog-Upload-Command": "start",
+                "X-Goog-Upload-Header-Content-Length": str(len(payload)),
+                "X-Goog-Upload-Header-Content-Type": content_type,
+                "Content-Type": "application/json",
+            },
+            json={"name": obj_name, "contentType": content_type},
+            timeout=10,
+        )
+        if r_start.status_code != 200 or "X-Goog-Upload-URL" not in r_start.headers:
+            return r_start
+        return requests.put(
+            r_start.headers["X-Goog-Upload-URL"],
+            headers={
+                "Authorization": f"Firebase {token}",
+                "X-Goog-Upload-Command": "upload, finalize",
+                "X-Goog-Upload-Offset": "0",
+                "Content-Type": content_type,
+            },
+            data=payload,
+            timeout=10,
+        )
+
+    r = storage_resumable_upload(f"videos/pending/{uid_a}/test.mp4", tok_a, b"\x00\x00\x00\x18ftypmp42")
+    check("SEC-23", "storage.rules", "Owner can upload video to videos/pending/{uid}/ (legacy/Blaze Storage rules)", True, r)
 
     r = requests.get(
         f"{ST_URL}/v0/b/{BUCKET}/o/" + urllib.parse.quote(f"videos/pending/{uid_a}/test.mp4", safe="") + "?alt=media",
@@ -359,12 +399,7 @@ def run_suite() -> int:
     )
     check("SEC-24", "storage.rules", "Block other user reading pending video in Storage", False, r)
 
-    r = requests.post(
-        f"{ST_URL}/v0/b/{BUCKET}/o?name=" + urllib.parse.quote("videos/public/evil.mp4", safe=""),
-        headers=up_headers,
-        data=b"\x00\x00\x00\x18ftypmp42",
-        timeout=10,
-    )
+    r = storage_resumable_upload("videos/public/evil.mp4", tok_a, b"\x00\x00\x00\x18ftypmp42")
     check("SEC-25", "storage.rules", "Block client uploading directly to videos/public/", False, r)
 
     # Seed a copyright_restricted video owned by Creator A for WP1/WP3/WP4 rule tests
@@ -549,7 +584,37 @@ def run_suite() -> int:
     r = fs_request("DELETE", "moderation_audit_logs/log_admin_1", tok_admin)
     check("SEC-38", "firestore.audit", "Block deleting moderation_audit_logs even by admin", False, r)
 
-    csv_path = Path(__file__).resolve().parents[2] / "FIREBASE_SECURITY_RESULTS.csv"
+    # SEC-V2-01..06: Copyright V2 evidence & system_config security gates (WP8)
+    fs_set_owner("copyright_evidence_v2/job_v2_test_1", {
+        "evidenceId": "job_v2_test_1",
+        "videoId": "vid_pending_a",
+        "authorId": uid_a,
+        "assetVersion": 1,
+        "algorithmVersion": "vf-hybrid-local-v2.0-frozen-rc1",
+        "processingMode": "V2_SHADOW",
+        "analysisStatus": "completed",
+    })
+    fs_set_owner("system_config/copyright_worker", {
+        "processingMode": "V2_SHADOW",
+    })
+    r = fs_request("GET", "copyright_evidence_v2/job_v2_test_1", tok_a)
+    check("SEC-V2-01", "firestore.evidence_v2", "Block uploader reading copyright_evidence_v2", False, r)
+    r = fs_request("GET", "copyright_evidence_v2/job_v2_test_1", tok_b)
+    check("SEC-V2-02", "firestore.evidence_v2", "Block other user reading copyright_evidence_v2", False, r)
+    r = fs_request("PATCH", "copyright_evidence_v2/job_v2_test_1", tok_a, {"analysisStatus": "tampered"}, update_mask=["analysisStatus"])
+    check("SEC-V2-03", "firestore.evidence_v2", "Block user modifying copyright_evidence_v2", False, r)
+    r = fs_request("GET", "copyright_evidence_v2/job_v2_test_1", tok_admin)
+    check("SEC-V2-04", "firestore.evidence_v2", "Allow admin reading copyright_evidence_v2", True, r)
+    r = fs_request("PATCH", "copyright_evidence_v2/job_v2_test_1", tok_admin, {"analysisStatus": "tampered"}, update_mask=["analysisStatus"])
+    check("SEC-V2-05", "firestore.evidence_v2", "Block client-side writes to copyright_evidence_v2 (Worker Admin SDK only)", False, r)
+    r = fs_request("PATCH", "system_config/copyright_worker", tok_a, {"processingMode": "V1_ONLY"}, update_mask=["processingMode"])
+    check("SEC-V2-06", "firestore.system_config", "Block non-admin changing worker processingMode", False, r)
+    r = fs_request("PATCH", "system_config/copyright_worker", tok_admin, {"processingMode": "V1_ONLY"}, update_mask=["processingMode"])
+    check("SEC-V2-07", "firestore.system_config", "Allow admin switching worker processingMode (V1_ONLY rollback)", True, r)
+
+    out_override = os.environ.get("VF_SECURITY_CSV_OUT", "").strip()
+    csv_path = Path(out_override) if out_override else (Path(__file__).resolve().parents[2] / "FIREBASE_SECURITY_RESULTS.csv")
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
     with csv_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=["gate_id", "category", "description", "expected", "actual", "status", "detail"])
         writer.writeheader()

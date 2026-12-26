@@ -16,6 +16,11 @@ export function LoginPage() {
   const showLocalDemo =
     import.meta.env.DEV && import.meta.env.VITE_ENABLE_LOCAL_DEMO === 'true';
 
+  const handleFirebaseEmailSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void signInWithEmail(firebaseEmail, firebasePassword);
+  };
+
   const handleLocalSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     void signInLocalDemo(username, password);
@@ -74,13 +79,36 @@ export function LoginPage() {
                   disabled={loading}
                   className="w-full flex items-center justify-center gap-3 px-6 py-3 bg-primary text-on-primary rounded-xl font-label text-sm font-bold hover:opacity-90 transition-all disabled:opacity-50"
                 >
-                  <span>Đăng nhập bằng Google</span>
+                  <span>Đăng nhập bằng Google (Firebase Admin)</span>
                 </button>
-                <form className="space-y-2 p-4 rounded-xl bg-surface border border-outline-variant/20" onSubmit={e => { e.preventDefault(); void signInWithEmail(firebaseEmail, firebasePassword); }}>
-                  <p className="font-label text-xs text-on-surface-variant">Đăng nhập bằng tài khoản được phân quyền quản trị</p>
-                  <input aria-label="Firebase admin email" type="email" required value={firebaseEmail} onChange={e => setFirebaseEmail(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-surface-high text-on-surface" placeholder="Email quản trị" />
-                  <input aria-label="Firebase admin password" type="password" required value={firebasePassword} onChange={e => setFirebasePassword(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-surface-high text-on-surface" placeholder="Mật khẩu" />
-                  <button type="submit" disabled={loading} className="w-full px-4 py-2 rounded-lg border border-primary text-primary font-label text-sm disabled:opacity-50">Đăng nhập Email/Password</button>
+                <form onSubmit={handleFirebaseEmailSubmit} className="space-y-2.5 p-4 rounded-xl bg-surface border border-outline-variant/20">
+                  <div className="text-xs font-label font-bold text-on-surface-variant">
+                    Hoặc đăng nhập Firebase Email/Mật khẩu (Admin/Moderator)
+                  </div>
+                  <input
+                    aria-label="Firebase admin email" type="email"
+                    value={firebaseEmail}
+                    onChange={(e) => setFirebaseEmail(e.target.value)}
+                    placeholder="admin@vifarm.test"
+                    className="w-full px-3 py-2 rounded-lg bg-surface-high border border-outline-variant/20 text-on-surface font-label text-sm outline-none focus:border-primary"
+                    required
+                  />
+                  <input
+                    aria-label="Firebase admin password" type="password"
+                    value={firebasePassword}
+                    onChange={(e) => setFirebasePassword(e.target.value)}
+                    placeholder="Mật khẩu Firebase"
+                    className="w-full px-3 py-2 rounded-lg bg-surface-high border border-outline-variant/20 text-on-surface font-label text-sm outline-none focus:border-primary"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-surface-highest hover:bg-surface-high text-on-surface font-label text-xs font-bold border border-outline-variant/30 disabled:opacity-50"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>{loading ? 'Đang đăng nhập...' : 'Đăng nhập Firebase Email'}</span>
+                  </button>
                 </form>
               </div>
             )}

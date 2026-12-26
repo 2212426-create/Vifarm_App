@@ -282,3 +282,10 @@ graphify-out/graph.json merge=graphify
 /services/recsys/results/studies/lcdr_grid_lcdr_seed43_20261028.json text eol=crlf
 /services/recsys/results/studies/lcdr_grid_lcdr_seed44_20261028.json text eol=crlf
 /services/recsys/docs/papers/LCDR_arxiv_v1_source.tex -text
+
+# Preserve checksums of research evidence retained from the team repository.
+/services/recsys/docs/papers/LatentExogenous_KDD2025.pdf -text
+/services/recsys/docs/papers/UncertaintyCalibration_TKDE2025.pdf -text
+
+# Preserve binary source papers from the team research archive.
+/services/recsys/docs/papers/*.pdf binary

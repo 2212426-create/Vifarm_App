@@ -325,7 +325,7 @@ class _VideoFeedScreenState extends ConsumerState<VideoFeedScreen>
                     Align(
                       alignment: Alignment.center,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 72),
+                        padding: const EdgeInsets.only(left: 48, right: 96),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Row(

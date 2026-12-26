@@ -160,7 +160,7 @@ Tham số chi tiết: [config MF/CDR](../src/training/config.py), `IDCF_CONFIG` 
 ## Kiểm chứng
 
 **199 test: 198 đạt, 1 CUDA skip** (log g?c l?u trong b? b?ng ch?ng n?i b?); smoke năm mô hình trên ba
-dataset, `cf-dl` và `mrdr-cal` ([k?t qu? ki?m ch?ng](../results/mrdr_topk_validation_20261108.json)); CDR validation ba seed khớp chính xác mốc
+dataset, `cf-dl` và `mrdr-cal` ([log smoke](archive/2026-11-08/mrdr_topk/smoke.log), [k?t qu? ki?m ch?ng](../results/mrdr_topk_validation_20261108.json)); CDR validation ba seed khớp chính xác mốc
 trước ([validation](../results/docstring_cleanup_validation_20261205.json)); `ruff check src experiments tests` sạch. `clev` không
 đổi mã từ mốc 04/11 nên không chạy lại smoke. MRDR-CAL Coat chạy lại khớp tuyệt đối lượt 04/11. MF Coat trong `cf-dl` ra lại .5476 ở seed 42 (mốc 04/11); LCDR Coat 10 seed
 ([file](../results/lcdr_coat_20261104_001633_38fc69d6.json)) ra lại .5629 ở seed 42.
