@@ -1,0 +1,204 @@
+{
+  "schema_version": "vf-v2-003-frozen-config-v1",
+  "frozen_at_utc": "2026-12-18T15:08:58Z",
+  "freeze_policy": "LOCKED_ON_VALIDATION_BEFORE_SINGLE_SHOT_FINAL_TEST",
+  "git_provenance": {
+    "branch": "research/vf-v2-002",
+    "head_commit": "24df31145915f47045561b0c44c0980c41aeb9fb"
+  },
+  "algorithm_version": "vf-hybrid-local-v2.0-frozen-rc1",
+  "v1_baseline_version": "vf-hybrid-union-1fps-v1",
+  "selected_validation_variant": "SW2s_086_082_floor_035",
+  "model_weights_sha256": "b938bf1bc15cd2ec0feacfe3a1bb553fe8ea9ca46a7e1d8d00217f29aef60cd9",
+  "sampling_rate_fps": 1.0,
+  "fps_decision_from_validation": {
+    "val_2s_cases_tested": 5,
+    "extraction_mean_ms_1fps": 1451.23,
+    "extraction_mean_ms_2fps": 2802.85,
+    "extraction_cost_multiplier": 1.931,
+    "cache_size_multiplier": 2.0,
+    "matching_mean_ms_1fps_per_pair": 2.004,
+    "matching_mean_ms_2fps_per_pair": 4.324,
+    "recall_1fps_strict2f": 0.8,
+    "recall_2fps_min3f": 0.8,
+    "mean_tiou_1fps": 0.64,
+    "mean_tiou_2fps": 0.8,
+    "decision": "KEEP_1FPS_DEFAULT"
+  },
+  "v1_thresholds_unchanged": {
+    "exact": 1.0,
+    "phash": 0.6825396825396827,
+    "dinov2": 0.7462902665138245
+  },
+  "local_matching_parameters": {
+    "local_engine": "sliding_window",
+    "window_size_seconds": 2.0,
+    "local_score_threshold": 0.86,
+    "frame_floor": 0.82,
+    "speed_hypotheses": [
+      0.5,
+      0.67,
+      0.8,
+      1.0,
+      1.25,
+      1.5,
+      2.0
+    ],
+    "sanity_floor_phash_only": 0.35,
+    "use_local_dinov2": true,
+    "use_local_phash": false,
+    "full_variant_config": {
+      "variant_name": "SW2s_086_082_floor_035",
+      "local_engine": "sliding_window",
+      "use_local_dinov2": true,
+      "use_local_phash": false,
+      "sliding_window_dino": {
+        "window_seconds": 2.0,
+        "stride_frames": 1,
+        "speeds": [
+          0.5,
+          0.67,
+          0.8,
+          1.0,
+          1.25,
+          1.5,
+          2.0
+        ],
+        "score_threshold": 0.86,
+        "frame_floor": 0.82,
+        "min_strong_ratio": 1.0,
+        "min_matched_frames": 2,
+        "max_gap_merge_sec": 1.0,
+        "nms_iou_threshold": 0.5,
+        "apply_merge_and_nms": true
+      },
+      "sliding_window_phash": {
+        "window_seconds": 3.0,
+        "stride_frames": 1,
+        "speeds": [
+          0.5,
+          0.67,
+          0.8,
+          1.0,
+          1.25,
+          1.5,
+          2.0
+        ],
+        "score_threshold": 0.82,
+        "frame_floor": 0.75,
+        "min_strong_ratio": 0.67,
+        "min_matched_frames": 2,
+        "max_gap_merge_sec": 1.0,
+        "nms_iou_threshold": 0.5,
+        "apply_merge_and_nms": true
+      },
+      "diagonal_dino": {
+        "speeds": [
+          0.5,
+          0.67,
+          0.8,
+          1.0,
+          1.25,
+          1.5,
+          2.0
+        ],
+        "frame_threshold": 0.78,
+        "edge_threshold": 0.72,
+        "score_threshold": 0.8,
+        "short_2frame_threshold": 0.9,
+        "short_2frame_min_frame": 0.85,
+        "min_frames": 2,
+        "max_gap_frames": 1,
+        "ref_jitter": 1,
+        "max_gap_merge_sec": 1.0,
+        "nms_iou_threshold": 0.5
+      },
+      "diagonal_phash": {
+        "speeds": [
+          0.5,
+          0.67,
+          0.8,
+          1.0,
+          1.25,
+          1.5,
+          2.0
+        ],
+        "frame_threshold": 0.8,
+        "edge_threshold": 0.75,
+        "score_threshold": 0.84,
+        "short_2frame_threshold": 0.92,
+        "short_2frame_min_frame": 0.88,
+        "min_frames": 2,
+        "max_gap_frames": 1,
+        "ref_jitter": 1,
+        "max_gap_merge_sec": 1.0,
+        "nms_iou_threshold": 0.5
+      },
+      "dp_dino": {
+        "mu_penalty": 0.68,
+        "frame_threshold": 0.76,
+        "edge_threshold": 0.7,
+        "score_threshold": 0.8,
+        "short_2frame_threshold": 0.9,
+        "short_2frame_min_frame": 0.85,
+        "min_frames": 2,
+        "gap_penalty": 0.12,
+        "max_segments": 6,
+        "nms_iou_threshold": 0.5
+      },
+      "dp_phash": {
+        "mu_penalty": 0.72,
+        "frame_threshold": 0.8,
+        "edge_threshold": 0.75,
+        "score_threshold": 0.84,
+        "short_2frame_threshold": 0.92,
+        "short_2frame_min_frame": 0.88,
+        "min_frames": 2,
+        "gap_penalty": 0.12,
+        "max_segments": 6,
+        "nms_iou_threshold": 0.5
+      },
+      "phash_only_dino_sanity_floor": 0.35,
+      "min_dino_contrast_for_low_phash": null,
+      "low_phash_trigger": 0.65,
+      "prefer_local_localization": true,
+      "nms_iou_threshold": 0.5
+    }
+  },
+  "candidate_retrieval_configuration": {
+    "method": "frame_peak_top2_local_aware_plus_exact_sha256",
+    "top_k": 15,
+    "global_score_hard_gate": false
+  },
+  "segment_merging_configuration": {
+    "max_gap_sec": 1.0,
+    "speed_tol": 0.25,
+    "offset_tol_sec": 1.5
+  },
+  "temporal_nms_configuration": {
+    "iou_threshold": 0.5,
+    "containment_threshold": 0.85
+  },
+  "locked_artifact_hashes": {
+    "dinov2_weights": "b938bf1bc15cd2ec0feacfe3a1bb553fe8ea9ca46a7e1d8d00217f29aef60cd9",
+    "V2_SOURCE_MANIFEST.csv": "962d95046f1d26a9090a22e92264c4bb7cab12a8d109a041cd728b87a9911df0",
+    "V2_VAL_MANIFEST.json": "8138fe70ebd02eff1ebfa0306516ebd17dc280ee0d6297047c84e6176186b255",
+    "V2_TEST_MANIFEST.json": "9a3c9c0b73661d6d69e4ea08f47ec72a17212cb5487070e8c2bfef447d4d058a",
+    "V2_GROUND_TRUTH.csv": "9a78c3fda9d4e8f4ec328da63a508babcf84f5323901f5088f774d9340a98067",
+    "V2_LEAKAGE_AUDIT.json": "27a4b84507d3b5e59429651fee1f2dd9ab5733d1e7692f22e9bfa6846f96769b",
+    "V2_VALIDATION_RESULTS.csv": "ca6e8b5dbe88601b8d3fbcab7a0e132ef86161c5078265c9796424a3fa686fa9",
+    "metrics_py": "666c070661286cd641fa8b39a7f7babcff6fdfac3a9f47cd7e1b48e1a7e16a5e",
+    "extended_eval_py": "81b0acc55365c737a07cf47a6ffbf0b9eb5bdbc974e426ef99cd2439a05cf423",
+    "hybrid_matcher_py": "3c1d01145121d63b8b24847d8f3caf4c1e48d6fe5900cb52d265c5554544e5d9",
+    "sliding_window_py": "657f6c8937550dcd1cbed455af1f945229ab59268368c12b092ccd9c07c63750",
+    "local_alignment_py": "bb4099f19192f4382c0976dcb3f8f0c787b3b928efb8271e527dec70c011ece2",
+    "localization_py": "7533fc7e2681b814cc6039153b2f785631b8df04a4606fc51695d5bdfa5da413"
+  },
+  "pre_registered_go_no_go_criteria": {
+    "short_insert_3_to_10s_recall_target": 0.8,
+    "local_temporal_recall_at_iou_05_target": 0.7,
+    "matching_latency_ms_per_query_100_gallery_max": 500.0,
+    "global_detection_must_not_degrade_significantly": true,
+    "fp_control_hard_neg_and_openset": true
+  }
+}

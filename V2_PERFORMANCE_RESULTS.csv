@@ -1,0 +1,15 @@
+section,metric_name,data_type,mean_ms,p50_ms,p95_ms,min_ms,max_ms,process_rss_mb,peak_rss_mb,python_heap_peak_mb
+stage_breakdown_100_gallery,A_feature_extraction_1fps_per_video,real_valid_videos_20,1701.629,1605.702,2295.279,884.347,2311.095,351.45,445.81,0.267
+stage_breakdown_100_gallery,B_candidate_retrieval_top15,real_valid_gallery_100,7.677,7.445,11.585,4.202,12.214,351.45,445.81,0.267
+stage_breakdown_100_gallery,C_matching_top15_candidates,real_valid_gallery_100,110.924,100.021,169.002,52.526,204.179,351.45,445.81,0.267
+stage_breakdown_100_gallery,D_temporal_localization_top15,real_valid_gallery_100,0.052,0.037,0.109,0.018,0.173,351.45,445.81,0.267
+stage_breakdown_100_gallery,C_matching_exhaustive_100_gallery,real_valid_gallery_100,526.962,528.134,588.196,412.568,696.983,351.45,445.81,0.267
+stage_breakdown_100_gallery,E_total_analysis_with_retrieval_top15,real_valid_gallery_100,1719.621,1613.54,2398.192,975.153,2527.597,351.45,445.81,0.267
+stage_breakdown_100_gallery,E_total_analysis_exhaustive_100,real_valid_gallery_100,2127.931,2048.762,2849.794,1296.914,2880.62,351.45,445.81,0.267
+gallery_scaling,retrieval_plus_match_G25_top15,real_valid_gallery,30.352,29.388,52.596,,,353.22,445.81,0.267
+gallery_scaling,retrieval_plus_match_G50_top15,real_valid_gallery,29.08,31.535,40.884,,,354.98,445.81,0.267
+gallery_scaling,retrieval_plus_match_G100_top15,real_valid_gallery,35.736,33.932,68.335,,,357.07,445.81,0.267
+gallery_scaling,retrieval_plus_match_G116_top15,real_valid_gallery,50.546,51.394,66.53,,,358.47,445.81,0.267
+gallery_scaling,retrieval_plus_match_G250_top15,LOAD_STRESS_CLONED_ONLY_NOT_ACCURACY,62.002,66.459,86.273,,,363.54,445.81,0.267
+gallery_scaling,retrieval_plus_match_G500_top15,LOAD_STRESS_CLONED_ONLY_NOT_ACCURACY,102.862,106.608,124.374,,,376.03,445.81,0.267
+gallery_scaling,retrieval_plus_match_G1000_top15,LOAD_STRESS_CLONED_ONLY_NOT_ACCURACY,142.455,152.222,170.039,,,398.59,455.36,0.267

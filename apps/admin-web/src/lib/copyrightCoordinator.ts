@@ -109,6 +109,8 @@ export interface CopyrightModerationItem {
   } | null;
 }
 
+export type ProtectedSourceIndexingStatus = 'registered' | 'indexed' | 'indexing_failed' | 'unsupported';
+
 export interface DynamicProtectedSource {
   index_version: string;
   source_video_id: string;
@@ -121,6 +123,10 @@ export interface DynamicProtectedSource {
   duration_seconds: number;
   sampled_frame_count: number;
   status: 'active' | 'revoked' | string;
+  indexing_status?: ProtectedSourceIndexingStatus;
+  indexing_reason?: string | null;
+  protected_in_matcher?: boolean;
+  max_supported_duration_seconds?: number;
   rights_verified?: boolean;
   approved_by: string;
   created_at: string;

@@ -81,6 +81,7 @@ class FirebaseCopyrightWorker:
         health = self.adapter.check_health()
         dynamic = self.adapter.sync_dynamic_protected_sources(self.model_loader)
         health["dynamicProtectedCount"] = len(dynamic)
+        health["dynamicProtectedCoverage"] = dict(self.adapter._dynamic_coverage_summary)
         return health
 
     def process_one(

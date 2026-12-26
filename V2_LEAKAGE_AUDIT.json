@@ -1,0 +1,168 @@
+{
+  "schema_version": "vf-v2-003-r1-leakage-audit-v2",
+  "generated_at_utc": "2026-12-18T15:22:05Z",
+  "reconciliation_version": "VF-V2-003-R1",
+  "leakage_gate_status": "PASS_ZERO_LEAKAGE_WITH_HELD_OUT_DISCLOSURE",
+  "regime_gate_verdicts": {
+    "unseen_source_regime": "PASS_STRICT_ZERO_LEAKAGE",
+    "val_vs_test_all_selected": "PASS_STRICT_ZERO_LEAKAGE",
+    "held_out_transformation_regime": "PASS_WITH_DISCLOSURE (0 overlap vs V1 Dev queries/Demo Kit/Val-vs-Test; all 10+10 held-out sources were V1 Gallery distractors, and 5 of 10 Test held-out sources appeared as clean TN pairs in V1 HARD_NEGATIVES.json \u2014 disclosed transparently; NEVER treated as unseen_source)"
+  },
+  "r02_specific_author_check": {
+    "andre_gotzmann_106642893_in_val_selected": false,
+    "andre_gotzmann_106642893_in_test_selected": false,
+    "sju_46927553_in_val_selected": false,
+    "sju_46927553_in_test_selected": false,
+    "reconciled_role_106642893": "dev_author_excluded_from_held_out",
+    "reconciled_role_46927553": "dev_author_excluded_from_held_out",
+    "held_out_test_v1_hard_negative_overlap_disclosed": [
+      "139883023",
+      "151657926",
+      "151913260",
+      "198897197",
+      "202926181"
+    ]
+  },
+  "intersections": {
+    "unseen_val_vs_dev_all_110": {
+      "source_ids": [],
+      "normalized_authors": [],
+      "source_groups": [],
+      "sha256s": [],
+      "backgrounds": []
+    },
+    "unseen_test_vs_dev_all_110": {
+      "source_ids": [],
+      "normalized_authors": [],
+      "source_groups": [],
+      "sha256s": [],
+      "backgrounds": []
+    },
+    "val_selected_all_vs_test_selected_all": {
+      "source_ids": [],
+      "normalized_authors": [],
+      "source_groups": [],
+      "sha256s": [],
+      "backgrounds": []
+    },
+    "held_out_val_selected_vs_dev_queries_and_demo": {
+      "source_ids": [],
+      "normalized_authors": [],
+      "source_groups": [],
+      "sha256s": [],
+      "backgrounds": []
+    },
+    "held_out_test_selected_vs_dev_queries_and_demo": {
+      "source_ids": [],
+      "normalized_authors": [],
+      "source_groups": [],
+      "sha256s": [],
+      "backgrounds": []
+    },
+    "held_out_val_selected_vs_v1_hard_negatives": {
+      "source_ids": [],
+      "normalized_authors": [],
+      "source_groups": [],
+      "sha256s": [],
+      "backgrounds": []
+    },
+    "held_out_test_selected_vs_v1_hard_negatives": {
+      "source_ids": [
+        "139883023",
+        "151657926",
+        "151913260",
+        "198897197",
+        "202926181"
+      ],
+      "normalized_authors": [
+        "acabashi",
+        "kaikemmann",
+        "muunaa-selva",
+        "nesnad",
+        "\u9a6d\u9f99\u98de\u8f66\u624b"
+      ],
+      "source_groups": [
+        "b06_author:Acabashi",
+        "sb_author:KaiKemmann",
+        "sb_author:Muunaa-Selva",
+        "sb_author:Nesnad",
+        "sb_author:\u9a6d\u9f99\u98de\u8f66\u624b"
+      ],
+      "sha256s": [
+        "1ddf562b0bc6ae78580b260caf43152ef8c4629ace11675d78c5539f7df8db1d",
+        "2919d71b565b04396669874f05fa842598c7eb794b62ff2ad007dcf034f49e5c",
+        "9336ed788364f740bb48158fe6aecd9a317126c0c7636417d9e19ea32109e744",
+        "a3b614ca64b50a7068527993c1ccf4a3d63c9826dd983a8ba9210e7e5ac88609",
+        "d8e9ed3da3ff8dacbca2d64467cf7fabfa437a38b352d46012141fb30dc643b5"
+      ],
+      "backgrounds": []
+    }
+  },
+  "near_duplicate_screening": {
+    "method": "Visual content comparison using 1 FPS DINOv2 ViT-S/14 cosine similarity matrix (top-3 query-frame row-max mean) combined with 63-bit DCT pHash max frame similarity.",
+    "thresholds": {
+      "joint_rule": "top3_dino >= 0.88 AND max_frame_phash >= 0.78",
+      "hard_dino_rule": "top3_dino >= 0.92",
+      "borderline_review_band": "top3_dino in [0.82, 0.92) visually inspected via contact sheet"
+    },
+    "groups": {
+      "unseen_val_vs_dev_gallery": {
+        "pairs_checked": 2100,
+        "max_top3_dino": 0.892,
+        "closest_pair": [
+          "wm_22754214",
+          "74932623"
+        ],
+        "near_duplicate_violations": []
+      },
+      "unseen_test_vs_dev_gallery": {
+        "pairs_checked": 2200,
+        "max_top3_dino": 0.8425,
+        "closest_pair": [
+          "wm_195840777",
+          "74932623"
+        ],
+        "near_duplicate_violations": []
+      },
+      "unseen_val_vs_unseen_test": {
+        "pairs_checked": 462,
+        "max_top3_dino": 0.7851,
+        "closest_pair": [
+          "wm_22754214",
+          "wm_195840777"
+        ],
+        "near_duplicate_violations": []
+      },
+      "unseen_val_intra_split": {
+        "pairs_checked": 210,
+        "max_top3_dino": 0.5958,
+        "closest_pair": [
+          "wm_25955667",
+          "wm_5590655"
+        ],
+        "near_duplicate_violations": []
+      },
+      "unseen_test_intra_split": {
+        "pairs_checked": 231,
+        "max_top3_dino": 0.6993,
+        "closest_pair": [
+          "wm_19085862",
+          "wm_2957142"
+        ],
+        "near_duplicate_violations": []
+      }
+    }
+  },
+  "immutable_frozen_manifest_sha256": {
+    "V2_VAL_MANIFEST.json": "8138fe70ebd02eff1ebfa0306516ebd17dc280ee0d6297047c84e6176186b255",
+    "V2_TEST_MANIFEST.json": "9a3c9c0b73661d6d69e4ea08f47ec72a17212cb5487070e8c2bfef447d4d058a",
+    "V2_GROUND_TRUTH.csv": "9a78c3fda9d4e8f4ec328da63a508babcf84f5323901f5088f774d9340a98067",
+    "V2_FROZEN_CONFIG.json": "374cbd4a50091171c23c4e4ca872fcaf5687b41e413f6a62cd2d63d2841cf3e4",
+    "V2_FINAL_METRICS.json": "7202e2fa86ad891a1061c68225e76ce14135531ce06a6069b5e7eb8b18bfc7a6"
+  },
+  "reconciled_audit_artifact_sha256": {
+    "pre_reconciliation_V2_SOURCE_MANIFEST.csv": "962d95046f1d26a9090a22e92264c4bb7cab12a8d109a041cd728b87a9911df0",
+    "V2_SOURCE_MANIFEST.csv": "885d30ef565ef8de14788d9f7ab0d431d661ef62358ea5206006b52cb499832f",
+    "V2_SELECTED_SOURCES.csv": "730967869e93aff8fa5eb95ea6a974d2a01ee735642a3e9e570219e4aab2b6ef"
+  }
+}

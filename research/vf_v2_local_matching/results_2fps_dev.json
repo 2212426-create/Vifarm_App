@@ -1,0 +1,322 @@
+{
+  "evaluation_label": "DEVELOPMENT_2FPS_EXPERIMENT_ISOLATED",
+  "model_load_once_ms": 307.96,
+  "videos_extracted": 10,
+  "total_extract_ms_1fps": 22247.37,
+  "total_extract_ms_2fps": 43296.27,
+  "mean_extract_ms_per_video_1fps": 2224.74,
+  "mean_extract_ms_per_video_2fps": 4329.63,
+  "overall_extraction_cost_multiplier": 1.946,
+  "detected_at_1fps_with_min3_frames_diag": 0,
+  "detected_at_2fps_with_min3_frames_diag": 5,
+  "mean_tiou_at_2fps_diag": 0.9862,
+  "extraction_costs": [
+    {
+      "video_id": "b06_49374604_148466901_insert2s",
+      "role": "query",
+      "duration_sec": 9.958,
+      "frames_1fps": 10,
+      "frames_2fps": 20,
+      "extract_ms_1fps": 899.93,
+      "extract_ms_2fps": 1908.28,
+      "cost_ratio_2fps_vs_1fps": 2.12
+    },
+    {
+      "video_id": "49374604",
+      "role": "reference",
+      "duration_sec": 16.483,
+      "frames_1fps": 17,
+      "frames_2fps": 33,
+      "extract_ms_1fps": 1749.01,
+      "extract_ms_2fps": 3385.92,
+      "cost_ratio_2fps_vs_1fps": 1.936
+    },
+    {
+      "video_id": "b06_19409755_161087167_insert2s",
+      "role": "query",
+      "duration_sec": 9.958,
+      "frames_1fps": 10,
+      "frames_2fps": 20,
+      "extract_ms_1fps": 720.0,
+      "extract_ms_2fps": 2037.01,
+      "cost_ratio_2fps_vs_1fps": 2.829
+    },
+    {
+      "video_id": "19409755",
+      "role": "reference",
+      "duration_sec": 27.967,
+      "frames_1fps": 28,
+      "frames_2fps": 56,
+      "extract_ms_1fps": 3101.48,
+      "extract_ms_2fps": 5939.34,
+      "cost_ratio_2fps_vs_1fps": 1.915
+    },
+    {
+      "video_id": "b06_106640528_92845368_insert2s",
+      "role": "query",
+      "duration_sec": 9.958,
+      "frames_1fps": 10,
+      "frames_2fps": 20,
+      "extract_ms_1fps": 1022.4,
+      "extract_ms_2fps": 2013.02,
+      "cost_ratio_2fps_vs_1fps": 1.969
+    },
+    {
+      "video_id": "106640528",
+      "role": "reference",
+      "duration_sec": 67.6,
+      "frames_1fps": 68,
+      "frames_2fps": 136,
+      "extract_ms_1fps": 7218.22,
+      "extract_ms_2fps": 13956.12,
+      "cost_ratio_2fps_vs_1fps": 1.933
+    },
+    {
+      "video_id": "b06_141162908_47235083_insert2s",
+      "role": "query",
+      "duration_sec": 9.958,
+      "frames_1fps": 10,
+      "frames_2fps": 20,
+      "extract_ms_1fps": 1051.24,
+      "extract_ms_2fps": 2004.05,
+      "cost_ratio_2fps_vs_1fps": 1.906
+    },
+    {
+      "video_id": "141162908",
+      "role": "reference",
+      "duration_sec": 10.052,
+      "frames_1fps": 11,
+      "frames_2fps": 21,
+      "extract_ms_1fps": 1208.69,
+      "extract_ms_2fps": 2161.09,
+      "cost_ratio_2fps_vs_1fps": 1.788
+    },
+    {
+      "video_id": "s_18663049_123585137_insert_2.5s",
+      "role": "query",
+      "duration_sec": 15.5,
+      "frames_1fps": 16,
+      "frames_2fps": 31,
+      "extract_ms_1fps": 1648.48,
+      "extract_ms_2fps": 3099.78,
+      "cost_ratio_2fps_vs_1fps": 1.88
+    },
+    {
+      "video_id": "18663049",
+      "role": "reference",
+      "duration_sec": 32.833,
+      "frames_1fps": 33,
+      "frames_2fps": 66,
+      "extract_ms_1fps": 3627.92,
+      "extract_ms_2fps": 6791.66,
+      "cost_ratio_2fps_vs_1fps": 1.872
+    }
+  ],
+  "pair_comparisons": [
+    {
+      "case_id": "b06_49374604_148466901_insert2s",
+      "reference_video_id": "49374604",
+      "gt_query_interval": [
+        4.0,
+        6.0
+      ],
+      "gt_ref_interval": [
+        1.0,
+        3.0
+      ],
+      "fps_1": {
+        "interior_gt_frames": 1,
+        "sw_2s_min3_detected": false,
+        "sw_2s_min3_score": 0.0,
+        "sw_2s_min3_query_tiou": 0.0,
+        "sw_2s_min3_matched_frames": 0,
+        "diag_min3_detected": false,
+        "diag_min3_score": 0.0,
+        "diag_min3_query_tiou": 0.0,
+        "diag_min3_matched_frames": 0,
+        "diag_min3_interval": null,
+        "matching_ms_both_engines": 5.514
+      },
+      "fps_2": {
+        "interior_gt_frames": 3,
+        "sw_2s_min3_detected": true,
+        "sw_2s_min3_score": 0.9934,
+        "sw_2s_min3_query_tiou": 0.9827,
+        "sw_2s_min3_matched_frames": 4,
+        "diag_min3_detected": true,
+        "diag_min3_score": 0.9934,
+        "diag_min3_query_tiou": 0.9827,
+        "diag_min3_matched_frames": 4,
+        "diag_min3_interval": [
+          3.98,
+          6.02
+        ],
+        "matching_ms_both_engines": 54.649
+      }
+    },
+    {
+      "case_id": "b06_19409755_161087167_insert2s",
+      "reference_video_id": "19409755",
+      "gt_query_interval": [
+        4.0,
+        6.0
+      ],
+      "gt_ref_interval": [
+        1.0,
+        3.0
+      ],
+      "fps_1": {
+        "interior_gt_frames": 1,
+        "sw_2s_min3_detected": false,
+        "sw_2s_min3_score": 0.0,
+        "sw_2s_min3_query_tiou": 0.0,
+        "sw_2s_min3_matched_frames": 0,
+        "diag_min3_detected": false,
+        "diag_min3_score": 0.0,
+        "diag_min3_query_tiou": 0.0,
+        "diag_min3_matched_frames": 0,
+        "diag_min3_interval": null,
+        "matching_ms_both_engines": 0.1
+      },
+      "fps_2": {
+        "interior_gt_frames": 3,
+        "sw_2s_min3_detected": true,
+        "sw_2s_min3_score": 0.9606,
+        "sw_2s_min3_query_tiou": 0.9827,
+        "sw_2s_min3_matched_frames": 4,
+        "diag_min3_detected": true,
+        "diag_min3_score": 0.962,
+        "diag_min3_query_tiou": 0.9827,
+        "diag_min3_matched_frames": 4,
+        "diag_min3_interval": [
+          3.98,
+          6.02
+        ],
+        "matching_ms_both_engines": 85.029
+      }
+    },
+    {
+      "case_id": "b06_106640528_92845368_insert2s",
+      "reference_video_id": "106640528",
+      "gt_query_interval": [
+        4.0,
+        6.0
+      ],
+      "gt_ref_interval": [
+        1.0,
+        3.0
+      ],
+      "fps_1": {
+        "interior_gt_frames": 1,
+        "sw_2s_min3_detected": false,
+        "sw_2s_min3_score": 0.0,
+        "sw_2s_min3_query_tiou": 0.0,
+        "sw_2s_min3_matched_frames": 0,
+        "diag_min3_detected": false,
+        "diag_min3_score": 0.0,
+        "diag_min3_query_tiou": 0.0,
+        "diag_min3_matched_frames": 0,
+        "diag_min3_interval": null,
+        "matching_ms_both_engines": 0.114
+      },
+      "fps_2": {
+        "interior_gt_frames": 3,
+        "sw_2s_min3_detected": true,
+        "sw_2s_min3_score": 0.9918,
+        "sw_2s_min3_query_tiou": 0.9827,
+        "sw_2s_min3_matched_frames": 4,
+        "diag_min3_detected": true,
+        "diag_min3_score": 0.9918,
+        "diag_min3_query_tiou": 0.9827,
+        "diag_min3_matched_frames": 4,
+        "diag_min3_interval": [
+          3.98,
+          6.02
+        ],
+        "matching_ms_both_engines": 25.981
+      }
+    },
+    {
+      "case_id": "b06_141162908_47235083_insert2s",
+      "reference_video_id": "141162908",
+      "gt_query_interval": [
+        4.0,
+        6.0
+      ],
+      "gt_ref_interval": [
+        1.0,
+        3.0
+      ],
+      "fps_1": {
+        "interior_gt_frames": 1,
+        "sw_2s_min3_detected": false,
+        "sw_2s_min3_score": 0.0,
+        "sw_2s_min3_query_tiou": 0.0,
+        "sw_2s_min3_matched_frames": 0,
+        "diag_min3_detected": false,
+        "diag_min3_score": 0.0,
+        "diag_min3_query_tiou": 0.0,
+        "diag_min3_matched_frames": 0,
+        "diag_min3_interval": null,
+        "matching_ms_both_engines": 0.09
+      },
+      "fps_2": {
+        "interior_gt_frames": 3,
+        "sw_2s_min3_detected": true,
+        "sw_2s_min3_score": 0.9927,
+        "sw_2s_min3_query_tiou": 0.9827,
+        "sw_2s_min3_matched_frames": 4,
+        "diag_min3_detected": true,
+        "diag_min3_score": 0.9927,
+        "diag_min3_query_tiou": 0.9827,
+        "diag_min3_matched_frames": 4,
+        "diag_min3_interval": [
+          3.98,
+          6.02
+        ],
+        "matching_ms_both_engines": 31.835
+      }
+    },
+    {
+      "case_id": "s_18663049_123585137_insert_2.5s",
+      "reference_video_id": "18663049",
+      "gt_query_interval": [
+        6.5,
+        9.0
+      ],
+      "gt_ref_interval": [
+        1.0,
+        3.5
+      ],
+      "fps_1": {
+        "interior_gt_frames": 2,
+        "sw_2s_min3_detected": false,
+        "sw_2s_min3_score": 0.0,
+        "sw_2s_min3_query_tiou": 0.0,
+        "sw_2s_min3_matched_frames": 0,
+        "diag_min3_detected": false,
+        "diag_min3_score": 0.0,
+        "diag_min3_query_tiou": 0.0,
+        "diag_min3_matched_frames": 0,
+        "diag_min3_interval": null,
+        "matching_ms_both_engines": 0.145
+      },
+      "fps_2": {
+        "interior_gt_frames": 5,
+        "sw_2s_min3_detected": true,
+        "sw_2s_min3_score": 0.9787,
+        "sw_2s_min3_query_tiou": 1.0,
+        "sw_2s_min3_matched_frames": 5,
+        "diag_min3_detected": true,
+        "diag_min3_score": 0.9809,
+        "diag_min3_query_tiou": 1.0,
+        "diag_min3_matched_frames": 5,
+        "diag_min3_interval": [
+          6.5,
+          9.0
+        ],
+        "matching_ms_both_engines": 49.68
+      }
+    }
+  ]
+}

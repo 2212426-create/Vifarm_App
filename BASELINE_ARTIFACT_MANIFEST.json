@@ -1,0 +1,408 @@
+{
+  "schema_version": "vf-v2-001-artifact-manifest-v1",
+  "generated_at_utc": "2026-12-18T13:51:59Z",
+  "task_id": "VF-V2-001",
+  "reproduction_status": "FULL_EXACT_REPRODUCTION",
+  "git_state": {
+    "branch": "feat/copyright-firebase-integration",
+    "head_commit": "24df31145915f47045561b0c44c0980c41aeb9fb",
+    "release_tag": "vifarm-copyright-demo-v1.0",
+    "release_tag_commit": "3da6ad9f9bd2bef7a3e47d6755b7f02010b210e2",
+    "origin_master_commit": "1b6c583efc876bca4da4321e6089a10ff900ff4c",
+    "local_uncommitted_code_modifications_preexisting": [
+      "apps/mobile-flutter/lib/features/video_feed/repositories/video_repository.dart",
+      "firebase/firestore.rules",
+      "apps/mobile-flutter/macos/Flutter/GeneratedPluginRegistrant.swift",
+      "apps/mobile-flutter/windows/flutter/generated_plugin_registrant.cc",
+      "apps/mobile-flutter/windows/flutter/generated_plugins.cmake"
+    ],
+    "note_on_preexisting_modifications": "Pre-existing uncommitted changes from 2026-12-08 (mobile feed isPublic filter + Firestore rules); untouched during VF-V2-001."
+  },
+  "apk_artifacts": {
+    "latest_release_apk": {
+      "path": "d:\\Vifarm_App\\apps\\mobile-flutter\\build\\app\\outputs\\flutter-apk\\app-release.apk",
+      "exists": true,
+      "type": "file",
+      "bytes": 69756410,
+      "sha256": "b6309a39d6b9d712a9d8e76732730cf628fe6891c29f9326fcf85fde973af7ba",
+      "mtime_utc": "2026-12-08T10:46:32Z"
+    },
+    "profile_apk": {
+      "path": "d:\\Vifarm_App\\apps\\mobile-flutter\\build\\app\\outputs\\flutter-apk\\app-profile.apk",
+      "exists": true,
+      "type": "file",
+      "bytes": 126525311,
+      "sha256": "8caf248b5ae1dcb6219be57fb8c202c01e252c9c1d01933c28208cc98e5ade68",
+      "mtime_utc": "2026-12-05T04:33:38Z"
+    },
+    "debug_apk": {
+      "path": "d:\\Vifarm_App\\apps\\mobile-flutter\\build\\app\\outputs\\flutter-apk\\app-debug.apk",
+      "exists": true,
+      "type": "file",
+      "bytes": 203610572,
+      "sha256": "b8164e7ab0685d4e12c2cae240c39d7fcee0ae39b39a00e8421a330049d87702",
+      "mtime_utc": "2026-12-05T04:27:47Z"
+    },
+    "legacy_local_apk": {
+      "path": "d:\\Vifarm_App\\vifarm_local.apk",
+      "exists": true,
+      "type": "file",
+      "bytes": 176820480,
+      "sha256": "3db0f177dc24e07a5db880836afc9466a539ab6e102ae46a9296ca20ac0457ad",
+      "mtime_utc": "2026-11-07T16:55:38Z"
+    }
+  },
+  "v1_algorithm_source_code": {
+    "config.py": {
+      "path": "d:\\Vifarm_App\\services\\video-fingerprint\\config.py",
+      "exists": true,
+      "type": "file",
+      "bytes": 3218,
+      "sha256": "dbf90b32a41bbb4accf1593fc8837e26846d7f96a4a9b005aaf91798226640ed",
+      "mtime_utc": "2026-12-05T04:10:26Z"
+    },
+    "pipeline.py": {
+      "path": "d:\\Vifarm_App\\services\\video-fingerprint\\pipeline.py",
+      "exists": true,
+      "type": "file",
+      "bytes": 22296,
+      "sha256": "c30f2573c78cec6a23b3d308bdd13282bd0e0ad299a27f7187edb78c8e5d29f1",
+      "mtime_utc": "2026-12-04T17:13:35Z"
+    },
+    "store.py": {
+      "path": "d:\\Vifarm_App\\services\\video-fingerprint\\store.py",
+      "exists": true,
+      "type": "file",
+      "bytes": 91719,
+      "sha256": "d97b5746e92cfa9a707473d11a4c219bd74755e96765abc8dc72da60209cffd9",
+      "mtime_utc": "2026-12-04T18:32:40Z"
+    },
+    "worker.py": {
+      "path": "d:\\Vifarm_App\\services\\video-fingerprint\\worker.py",
+      "exists": true,
+      "type": "file",
+      "bytes": 11691,
+      "sha256": "29c11199c776925864e6eefaa1727584aeea6d6cb8227bd4a9648c23fad9dece",
+      "mtime_utc": "2026-12-04T18:32:40Z"
+    },
+    "firebase_worker.py": {
+      "path": "d:\\Vifarm_App\\services\\video-fingerprint\\firebase_worker.py",
+      "exists": true,
+      "type": "file",
+      "bytes": 11920,
+      "sha256": "9ee88fb85a5ce6e527d3085277b0b0a00cff143b2792f096cadf1e8f19167384",
+      "mtime_utc": "2026-12-05T04:10:26Z"
+    },
+    "firebase_adapter.py": {
+      "path": "d:\\Vifarm_App\\services\\video-fingerprint\\firebase_adapter.py",
+      "exists": true,
+      "type": "file",
+      "bytes": 64960,
+      "sha256": "e65af364877b03eb9d21c5572182b5daef32da9458f947c742ecb011813f0436",
+      "mtime_utc": "2026-12-05T04:10:26Z"
+    },
+    "gallery_indexer.py": {
+      "path": "d:\\Vifarm_App\\services\\video-fingerprint\\gallery_indexer.py",
+      "exists": true,
+      "type": "file",
+      "bytes": 12940,
+      "sha256": "e7ccd6ef826483097e280438293e01a0563d299c6b5979959b2b48bfc43bfe9e",
+      "mtime_utc": "2026-12-04T16:31:28Z"
+    },
+    "run_demo_and_benchmark.py": {
+      "path": "d:\\Vifarm_App\\services\\video-fingerprint\\run_demo_and_benchmark.py",
+      "exists": true,
+      "type": "file",
+      "bytes": 26263,
+      "sha256": "f25e496f9420689fe095de54fa10c86772169e8841eaa397a3008c70acdb85fc",
+      "mtime_utc": "2026-12-04T17:16:44Z"
+    },
+    "server.py": {
+      "path": "d:\\Vifarm_App\\services\\video-fingerprint\\server.py",
+      "exists": true,
+      "type": "file",
+      "bytes": 23811,
+      "sha256": "5c87bb81ad5d844935cb2cd74b50ba9f4183e28cbcab78e35bee426a4c74d848",
+      "mtime_utc": "2026-12-04T17:16:05Z"
+    }
+  },
+  "model_weights_and_hub": {
+    "dinov2_checkpoint": {
+      "path": "D:\\ViFarm-Research\\vf-data-006\\models\\checkpoints\\dinov2_vits14_pretrain.pth",
+      "exists": true,
+      "type": "file",
+      "bytes": 88283115,
+      "sha256": "b938bf1bc15cd2ec0feacfe3a1bb553fe8ea9ca46a7e1d8d00217f29aef60cd9",
+      "mtime_utc": "2026-12-03T15:46:55Z",
+      "expected_sha256": "b938bf1bc15cd2ec0feacfe3a1bb553fe8ea9ca46a7e1d8d00217f29aef60cd9",
+      "checksum_verified": true
+    },
+    "dinov2_hub_snapshot": {
+      "path": "D:\\ViFarm-Research\\vf-data-006\\models\\facebookresearch_dinov2_7764ea0f912e53c92e82eb78a2a1631e92725fc8",
+      "exists": true,
+      "type": "directory",
+      "file_count": 228,
+      "total_bytes": 4113620
+    },
+    "dinov2_hubconf": {
+      "path": "D:\\ViFarm-Research\\vf-data-006\\models\\facebookresearch_dinov2_7764ea0f912e53c92e82eb78a2a1631e92725fc8\\hubconf.py",
+      "exists": true,
+      "type": "file",
+      "bytes": 1126,
+      "sha256": "c1f5090e78ff940b72c076d2bf9c0310d1707c946b3d10e2d6f2b0bdf56a6f64",
+      "mtime_utc": "2026-12-03T15:46:44Z"
+    }
+  },
+  "datasets_and_manifests": {
+    "research_archives_root": "D:\\ViFarm-Research\\vf-data-006",
+    "archives": {
+      "ViFarm_Dataset_v1.0_Gallery.zip": {
+        "path": "D:\\ViFarm-Research\\vf-data-006\\ViFarm_Dataset_v1.0_Gallery.zip",
+        "bytes": 324058549,
+        "sha256": "317db53eead25ca2ba96c581a548b0bb7ff277653572142e3bdc850bbb6b38b5",
+        "expected_sha256": "317db53eead25ca2ba96c581a548b0bb7ff277653572142e3bdc850bbb6b38b5",
+        "verified": true
+      },
+      "ViFarm_Dataset_v1.0_StressTest.zip": {
+        "path": "D:\\ViFarm-Research\\vf-data-006\\ViFarm_Dataset_v1.0_StressTest.zip",
+        "bytes": 71964231,
+        "sha256": "7f3abd2b0974d620bc3767e9a4d81ed634f793b991b7cd655d2163b587999762",
+        "expected_sha256": "7f3abd2b0974d620bc3767e9a4d81ed634f793b991b7cd655d2163b587999762",
+        "verified": true
+      },
+      "ViFarm_Dataset_v1.0_OpenSet.zip": {
+        "path": "D:\\ViFarm-Research\\vf-data-006\\ViFarm_Dataset_v1.0_OpenSet.zip",
+        "bytes": 64454948,
+        "sha256": "cd5cbe167cbd0e88037a2f91450f9eab3ae2d6d65f1933cae517190c4080b753",
+        "expected_sha256": "cd5cbe167cbd0e88037a2f91450f9eab3ae2d6d65f1933cae517190c4080b753",
+        "verified": true
+      },
+      "ViFarm_Dataset_v1.0_Research_Results.zip": {
+        "path": "D:\\ViFarm-Research\\vf-data-006\\ViFarm_Dataset_v1.0_Research_Results.zip",
+        "bytes": 3813578,
+        "sha256": "5933fb0d5e6e3a18159da2f14295ff24385f440797af8c30967eafa73125b0d4",
+        "expected_sha256": "5933fb0d5e6e3a18159da2f14295ff24385f440797af8c30967eafa73125b0d4",
+        "verified": true
+      },
+      "DEMO_KIT.zip": {
+        "path": "D:\\ViFarm-Research\\vf-data-006\\DEMO_KIT.zip",
+        "bytes": 47938825,
+        "sha256": "f66797b3d3c0bf5181de8e6f41a5f2d2bc4924dde6327bdb41df9ee1bc113c1e",
+        "expected_sha256": "f66797b3d3c0bf5181de8e6f41a5f2d2bc4924dde6327bdb41df9ee1bc113c1e",
+        "verified": true
+      }
+    },
+    "research_manifests_and_results": {
+      "DATASET_MANIFEST.json": {
+        "path": "D:\\ViFarm-Research\\vf-data-006\\DATASET_MANIFEST.json",
+        "bytes": 117354,
+        "sha256": "f292fd6e25e147e9bf2423a114cf4237df972f0dfaa48799b4824bdb3262b45b",
+        "expected_sha256": "f292fd6e25e147e9bf2423a114cf4237df972f0dfaa48799b4824bdb3262b45b",
+        "verified": true
+      },
+      "STRESS_TEST_MANIFEST.json": {
+        "path": "D:\\ViFarm-Research\\vf-data-006\\STRESS_TEST_MANIFEST.json",
+        "bytes": 99966,
+        "sha256": "735409d66cf96c62b247ce32702bdb0ed143717d3ff436ad3f31007c62464ba3",
+        "expected_sha256": "735409d66cf96c62b247ce32702bdb0ed143717d3ff436ad3f31007c62464ba3",
+        "verified": true
+      },
+      "HARD_NEGATIVES.json": {
+        "path": "D:\\ViFarm-Research\\vf-data-006\\HARD_NEGATIVES.json",
+        "bytes": 24948,
+        "sha256": "b6b03b40841f12a7982ae2340aca0a67e96ba25c47636f5b854821cb245400cc",
+        "expected_sha256": "b6b03b40841f12a7982ae2340aca0a67e96ba25c47636f5b854821cb245400cc",
+        "verified": true
+      },
+      "EXTENDED_TEST_RESULTS.json": {
+        "path": "D:\\ViFarm-Research\\vf-data-006\\EXTENDED_TEST_RESULTS.json",
+        "bytes": 45359,
+        "sha256": "3118f9fc5e5f1608474f5e49771f4495c77a3147888c82592db6187304140c60",
+        "expected_sha256": "3118f9fc5e5f1608474f5e49771f4495c77a3147888c82592db6187304140c60",
+        "verified": true
+      },
+      "FAILURE_CASES.json": {
+        "path": "D:\\ViFarm-Research\\vf-data-006\\FAILURE_CASES.json",
+        "bytes": 126842,
+        "sha256": "27c7c5d578f88082c15d5b76e7a09c6ff099bdfd52a6aa2de3693b3f86f4bf94",
+        "expected_sha256": "27c7c5d578f88082c15d5b76e7a09c6ff099bdfd52a6aa2de3693b3f86f4bf94",
+        "verified": true
+      },
+      "SPLIT_MANIFEST.json": {
+        "path": "D:\\ViFarm-Research\\vf-data-006\\SPLIT_MANIFEST.json",
+        "bytes": 30899,
+        "sha256": "7688df27fe7d7cae111149fc46d91b939ba638ee82de6d334049f32a2d60c7fa",
+        "expected_sha256": "7688df27fe7d7cae111149fc46d91b939ba638ee82de6d334049f32a2d60c7fa",
+        "verified": true
+      }
+    },
+    "runtime_extracted_datasets": {
+      "gallery_v1": {
+        "path": "D:\\Vifarm_App\\services\\video-fingerprint\\runtime\\datasets\\gallery_v1",
+        "files_verified": 100,
+        "files_total": 100,
+        "mismatches": [],
+        "checksums_file_sha256": "4a3aecea1298a96cdb175bdf767af958e2d97b8c5f0e6b6ed32a81aa2ffef8da"
+      },
+      "stress_v1": {
+        "path": "D:\\Vifarm_App\\services\\video-fingerprint\\runtime\\datasets\\stress_v1",
+        "files_verified": 83,
+        "files_total": 83,
+        "mismatches": [],
+        "checksums_file_sha256": "6a82d9f41fe7200a0d512443a20ac6501097c4454801a612e1fed06589a38996"
+      },
+      "openset_v1": {
+        "path": "D:\\Vifarm_App\\services\\video-fingerprint\\runtime\\datasets\\openset_v1",
+        "files_verified": 30,
+        "files_total": 30,
+        "mismatches": [],
+        "checksums_file_sha256": "07845f2bc7b3f238111c059648d099fe401ab4f2571fa04295c8b66514813042"
+      }
+    }
+  },
+  "feature_caches": {
+    "worker_runtime_phash_blobs": {
+      "path": "D:\\Vifarm_App\\services\\video-fingerprint\\runtime\\blobs\\phash",
+      "exists": true,
+      "type": "directory",
+      "file_count": 100,
+      "total_bytes": 144109
+    },
+    "worker_runtime_dinov2_blobs": {
+      "path": "D:\\Vifarm_App\\services\\video-fingerprint\\runtime\\blobs\\dinov2",
+      "exists": true,
+      "type": "directory",
+      "file_count": 200,
+      "total_bytes": 4160503
+    },
+    "worker_firebase_dynamic_cache": {
+      "path": "D:\\Vifarm_App\\services\\video-fingerprint\\runtime\\firebase_cache\\blobs",
+      "exists": true,
+      "type": "directory",
+      "file_count": 3,
+      "total_bytes": 34069
+    },
+    "research_vf_data_006_phash_cache": {
+      "path": "D:\\ViFarm-Research\\vf-data-006\\cache\\phash",
+      "exists": true,
+      "type": "directory",
+      "file_count": 203,
+      "total_bytes": 278024
+    },
+    "research_vf_data_006_embedding_cache": {
+      "path": "D:\\ViFarm-Research\\vf-data-006\\cache\\embedding",
+      "exists": true,
+      "type": "directory",
+      "file_count": 203,
+      "total_bytes": 34705626
+    }
+  },
+  "historical_benchmark_artifacts_preserved_readonly": {
+    "worker_benchmark_results": {
+      "path": "d:\\Vifarm_App\\services\\video-fingerprint\\WORKER_BENCHMARK_RESULTS.json",
+      "exists": true,
+      "type": "file",
+      "bytes": 4365,
+      "sha256": "ac74df30f32574b25b198ff7a937179814986a7d8c943f8ac3db80cc9312b76d",
+      "mtime_utc": "2026-12-04T16:51:17Z"
+    },
+    "gallery_index_report": {
+      "path": "d:\\Vifarm_App\\services\\video-fingerprint\\GALLERY_INDEX_REPORT.json",
+      "exists": true,
+      "type": "file",
+      "bytes": 34625,
+      "sha256": "74630e0b9e1cc486896f0f138a9ef062eb832ace37075af35833e2d04935df36",
+      "mtime_utc": "2026-12-04T16:39:33Z"
+    },
+    "demo_case_results": {
+      "path": "d:\\Vifarm_App\\services\\video-fingerprint\\DEMO_CASE_RESULTS.csv",
+      "exists": true,
+      "type": "file",
+      "bytes": 3137,
+      "sha256": "26309fa48989e5f8db83b113102954ad276b8b203f95f9ff99549b2ec2704098",
+      "mtime_utc": "2026-12-04T16:47:16Z"
+    },
+    "research_raw_hybrid_pairs": {
+      "path": "D:\\ViFarm-Research\\vf-data-006\\logs\\raw_hybrid_pairs.json",
+      "exists": true,
+      "type": "file",
+      "bytes": 3484271,
+      "sha256": "f0cd1484d92404c768f9df2d2e2cbf3d1270100a98fc1a4d77a4aa334335f0bf",
+      "mtime_utc": "2026-12-04T15:51:55Z"
+    },
+    "research_raw_embedding_pairs": {
+      "path": "D:\\ViFarm-Research\\vf-data-006\\logs\\raw_embedding_pairs.json",
+      "exists": true,
+      "type": "file",
+      "bytes": 4553463,
+      "sha256": "90ce10c9e6fdb85a82ca47da5fa0525e72528abdb07beda53e3ad685fd748b1b",
+      "mtime_utc": "2026-12-04T15:51:55Z"
+    },
+    "research_raw_phash_pairs": {
+      "path": "D:\\ViFarm-Research\\vf-data-006\\logs\\raw_phash_pairs.json",
+      "exists": true,
+      "type": "file",
+      "bytes": 4647822,
+      "sha256": "580e5ac3fafb7ddd0078b754830c94ed050e42b604b1d0879293bc9393ff9df2",
+      "mtime_utc": "2026-12-04T15:51:44Z"
+    },
+    "research_raw_exact_pairs": {
+      "path": "D:\\ViFarm-Research\\vf-data-006\\logs\\raw_exact_pairs.json",
+      "exists": true,
+      "type": "file",
+      "bytes": 4170571,
+      "sha256": "5dfbc6ffba9a1b0d46fccac0d2e725b1e5d4050fb22a96113ea118ef2c14b080",
+      "mtime_utc": "2026-12-04T15:51:34Z"
+    }
+  },
+  "new_v2_001_reproduction_outputs": {
+    "baseline_raw_predictions_csv": {
+      "path": "d:\\Vifarm_App\\BASELINE_RAW_PREDICTIONS.csv",
+      "exists": true,
+      "type": "file",
+      "bytes": 2493372,
+      "sha256": "c4efda11597c506a26aa36f265fd7b1abb96f755fe848f9c1848d3ce03524271",
+      "mtime_utc": "2026-12-18T13:49:40Z"
+    },
+    "baseline_config_json": {
+      "path": "d:\\Vifarm_App\\BASELINE_CONFIG.json",
+      "exists": true,
+      "type": "file",
+      "bytes": 5609,
+      "sha256": "759d8be946def41b994feba83ac5d577a0cae62ffcf653c39c318e23b4f1f3a4",
+      "mtime_utc": "2026-12-18T13:51:59Z"
+    }
+  },
+  "missing_or_gap_artifacts": [
+    {
+      "artifact": "physical_screen_recording_dataset",
+      "status": "MISSING",
+      "impact": "Cannot evaluate real camera-of-screen capture robustness; previously reported honestly as NOT_RUN in VF-DATA-006-R1_REPORT.md.",
+      "blocks_v1_baseline_repro": false
+    },
+    {
+      "artifact": "v2_dedicated_validation_localization_split",
+      "status": "NOT_YET_CREATED",
+      "impact": "Before tuning V2 sliding-window / local-alignment thresholds, a dedicated validation set separate from the 83-query Stress Test must be prepared so the final test set is never used for threshold selection.",
+      "blocks_v1_baseline_repro": false
+    },
+    {
+      "artifact": "google_drive_v1_release_zip_upload",
+      "status": "LOCAL_ONLY",
+      "impact": "All 5 ZIP archives exist locally and checksum-verify at D:\\ViFarm-Research\\vf-data-006\\, but automated Drive upload was previously skipped per VF-DATA-006-R1_REPORT.md.",
+      "blocks_v1_baseline_repro": false
+    },
+    {
+      "artifact": "firebase_copyright_worker_live_process",
+      "status": "STOPPED_ON_LOCAL_HOST",
+      "impact": "Firebase Copyright Worker daemon is currently stopped (last heartbeat 2026-12-05T04:40:59Z); credentials (ADC) and DINOv2 weights are verified and ready.",
+      "blocks_v1_baseline_repro": false
+    },
+    {
+      "artifact": "dataset_inside_git_repository",
+      "status": "EXTERNAL_LOCAL_STORAGE",
+      "impact": "Raw MP4 datasets and DINOv2 weights are stored outside Git (D:\\ViFarm-Research\\vf-data-006\\ and gitignored services/video-fingerprint/runtime\\) for repo size hygiene; another machine needs the dataset archives + weights to reproduce.",
+      "blocks_v1_baseline_repro": false
+    }
+  ]
+}

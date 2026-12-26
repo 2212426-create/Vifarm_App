@@ -1,0 +1,143 @@
+{
+  "description": "Sample similarity matrices and expected outputs for sliding_window_best_match (WP5 - VF-V2-001).",
+  "note": "Sample synthetic test vectors created explicitly for student practice and unit testing.",
+  "cases": [
+    {
+      "id": "sw_01_short_insert_3s_speed_1x",
+      "description": "Video query 10s chứa đoạn chèn ngắn 3s tại q=[4,7] lấy từ ref=[1,4] của video nguồn 8s. Global mean thấp (~0.40) nhưng sliding window W=3 bắt đúng [4,7]->[1,4] với score=0.926667.",
+      "query_times": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0],
+      "ref_times": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0],
+      "sim_matrix": [
+        [0.12, 0.15, 0.18, 0.11, 0.14, 0.10, 0.13, 0.16],
+        [0.15, 0.14, 0.19, 0.12, 0.11, 0.17, 0.13, 0.10],
+        [0.18, 0.11, 0.13, 0.20, 0.15, 0.12, 0.14, 0.19],
+        [0.14, 0.16, 0.12, 0.15, 0.19, 0.13, 0.11, 0.17],
+        [0.20, 0.92, 0.25, 0.18, 0.14, 0.15, 0.12, 0.10],
+        [0.16, 0.22, 0.95, 0.24, 0.17, 0.13, 0.15, 0.11],
+        [0.13, 0.19, 0.21, 0.91, 0.20, 0.14, 0.16, 0.12],
+        [0.15, 0.13, 0.17, 0.14, 0.18, 0.12, 0.11, 0.16],
+        [0.11, 0.17, 0.15, 0.13, 0.12, 0.19, 0.14, 0.15],
+        [0.14, 0.12, 0.16, 0.18, 0.15, 0.11, 0.17, 0.13]
+      ],
+      "params": {
+        "window_size": 3,
+        "stride": 1,
+        "speeds": [1.0],
+        "min_score": 0.75,
+        "query_step_sec": 1.0,
+        "ref_step_sec": 1.0
+      },
+      "expected": {
+        "query_start": 4.0,
+        "query_end": 7.0,
+        "reference_start": 1.0,
+        "reference_end": 4.0,
+        "similarity_score": 0.9266666666666667,
+        "speed": 1.0,
+        "matched_frames": 3
+      }
+    },
+    {
+      "id": "sw_02_stride_2_steps",
+      "description": "Kiểm tra stride=2: q0 chỉ đi qua 0, 2, 4 (bỏ qua q0=1 dù q0=1 có thể cao hơn). Cửa sổ tốt nhất ở q0=2 -> q=[2,5], ref=[2,5].",
+      "query_times": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+      "ref_times": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
+      "sim_matrix": [
+        [0.10, 0.10, 0.10, 0.10, 0.10, 0.10],
+        [0.10, 0.99, 0.10, 0.10, 0.10, 0.10],
+        [0.10, 0.10, 0.98, 0.10, 0.10, 0.10],
+        [0.10, 0.10, 0.10, 0.97, 0.10, 0.10],
+        [0.10, 0.10, 0.10, 0.10, 0.80, 0.10],
+        [0.10, 0.10, 0.10, 0.10, 0.10, 0.20],
+        [0.10, 0.10, 0.10, 0.10, 0.10, 0.10]
+      ],
+      "params": {
+        "window_size": 3,
+        "stride": 2,
+        "speeds": [1.0],
+        "min_score": 0.5,
+        "query_step_sec": 1.0,
+        "ref_step_sec": 1.0
+      },
+      "expected": {
+        "query_start": 2.0,
+        "query_end": 5.0,
+        "reference_start": 2.0,
+        "reference_end": 5.0,
+        "similarity_score": 0.9166666666666666,
+        "speed": 1.0,
+        "matched_frames": 3
+      }
+    },
+    {
+      "id": "sw_03_speed_2x_alignment",
+      "description": "Video query tua nhanh 2x: q=[1,2,3] khớp với ref=[0,2,4] khi speed=2.0 (score = (0.90+0.93+0.96)/3 = 0.93).",
+      "query_times": [0.0, 1.0, 2.0, 3.0, 4.0],
+      "ref_times": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
+      "sim_matrix": [
+        [0.10, 0.10, 0.10, 0.10, 0.10, 0.10],
+        [0.90, 0.20, 0.10, 0.10, 0.10, 0.10],
+        [0.10, 0.20, 0.93, 0.20, 0.10, 0.10],
+        [0.10, 0.10, 0.20, 0.20, 0.96, 0.10],
+        [0.10, 0.10, 0.10, 0.10, 0.10, 0.10]
+      ],
+      "params": {
+        "window_size": 3,
+        "stride": 1,
+        "speeds": [1.0, 2.0],
+        "min_score": 0.75,
+        "query_step_sec": 1.0,
+        "ref_step_sec": 1.0
+      },
+      "expected": {
+        "query_start": 1.0,
+        "query_end": 4.0,
+        "reference_start": 0.0,
+        "reference_end": 5.0,
+        "similarity_score": 0.93,
+        "speed": 2.0,
+        "matched_frames": 3
+      }
+    },
+    {
+      "id": "sw_04_below_threshold_negative",
+      "description": "Video không liên quan: điểm tối đa 0.35 < min_score=0.75 -> trả về None.",
+      "query_times": [0.0, 1.0, 2.0, 3.0],
+      "ref_times": [0.0, 1.0, 2.0, 3.0],
+      "sim_matrix": [
+        [0.20, 0.30, 0.15, 0.10],
+        [0.12, 0.25, 0.35, 0.18],
+        [0.15, 0.18, 0.22, 0.30],
+        [0.10, 0.14, 0.19, 0.21]
+      ],
+      "params": {
+        "window_size": 3,
+        "stride": 1,
+        "speeds": [1.0],
+        "min_score": 0.75,
+        "query_step_sec": 1.0,
+        "ref_step_sec": 1.0
+      },
+      "expected": null
+    },
+    {
+      "id": "sw_05_query_shorter_than_window",
+      "description": "Query chỉ có 2 khung hình < window_size=3 -> trả về None an toàn.",
+      "query_times": [0.0, 1.0],
+      "ref_times": [0.0, 1.0, 2.0, 3.0],
+      "sim_matrix": [
+        [0.95, 0.10, 0.10, 0.10],
+        [0.10, 0.95, 0.10, 0.10]
+      ],
+      "params": {
+        "window_size": 3,
+        "stride": 1,
+        "speeds": [1.0],
+        "min_score": 0.5,
+        "query_step_sec": 1.0,
+        "ref_step_sec": 1.0
+      },
+      "expected": null
+    }
+  ]
+}

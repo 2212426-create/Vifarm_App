@@ -1,0 +1,5 @@
+run_id,source_group,source_video_id,asset_version,firestore_status,firestore_feature_sync_status,firestore_duration_sec,actual_media_duration_sec,media_size_bytes,max_supported_duration_sec,computed_indexing_status,protected_in_matcher,reason
+vf_v2_009_r1_20261218T162936Z,dynamic_protected_production,1796719243583,1,active,pending,0,72.4,26937943,60.0,unsupported,False,Video duration 72.40s exceeds limit 60.00s (no silent truncation)
+vf_v2_009_r1_20261218T162936Z,dynamic_protected_production,1796726846775,1,active,pending,0,135.23,37858218,60.0,unsupported,False,Video duration 135.23s exceeds limit 60.00s (no silent truncation)
+vf_v2_009_r1_20261218T162936Z,dynamic_protected_production,1796728343929,1,active,pending,0,27.13,6380010,60.0,indexed,True,eligible_for_full_sha256_phash_dinov2_indexing (27.13s <= 60.00s)
+vf_v2_009_r1_20261218T162936Z,static_gallery_v1,vf-gallery-v1.0-521bfa20896f (100 sources),1,active,indexed,<=60.0,<=60.0,,60.0,indexed,True,100/100 frozen baseline gallery sources pre-indexed and checksum-verified

@@ -1,0 +1,40 @@
+{
+  "artifact_name": "app-release-rc-vf-v2-009-r1.apk",
+  "relative_path": "apps/mobile-flutter/build/app/outputs/flutter-apk/app-release-rc-vf-v2-009-r1.apk",
+  "worktree_source_path": ".worktrees/rc-copyright-v2/apps/mobile-flutter/build/app/outputs/flutter-apk/app-release.apk",
+  "git_branch": "rc/copyright-v2-release",
+  "git_commit": "7ef66ffd8b9945706976eb66e5fd4a03a1e5db01",
+  "git_base_origin_master": "261cc3749dccbd3cae0107672b51394cd0bc72ef",
+  "git_tree_status_before_build": "CLEAN (0 modified or untracked files)",
+  "git_tree_status_after_build_note": "Flutter SDK pub/plugin generation touched pubspec.lock & desktop generated registrants during build (zero Dart/Android source changes); reverted cleanly post-build.",
+  "git_tree_status_post_cleanup": "CLEAN",
+  "app_version": "1.0.0+1",
+  "build_mode": "release",
+  "build_command": "flutter build apk --release",
+  "build_log": "logs/vf_v2_009_r1/rc_apk_build_vf_v2_009_r1_20261218T163717Z.log",
+  "build_duration_seconds": 661.5,
+  "build_timestamp_utc": "2026-12-18T16:48:16Z",
+  "size_bytes": 70115302,
+  "size_mb": 66.87,
+  "sha256": "99a2ab743cd7a5e5f27a44aab3f643ec4ce0e17cb4d7beade1e6a6545ccee71a",
+  "baseline_comparison": {
+    "baseline_apk_path": "apps/mobile-flutter/build/app/outputs/flutter-apk/app-release.apk",
+    "baseline_git_branch": "feat/copyright-v2-integration",
+    "baseline_git_commit": "d46fc9f51f370ab22be73feb0430ce7b560b2493",
+    "baseline_size_bytes": 69756410,
+    "baseline_sha256": "b6309a39d6b9d712a9d8e76732730cf628fe6891c29f9326fcf85fde973af7ba",
+    "checksum_changed": true,
+    "size_delta_bytes": 358892,
+    "change_explanation": "New RC APK genuinely rebuilt from synced rc/copyright-v2-release (7ef66ff) incorporating origin/master PR #28/#29 mobile fixes (publicVideoFeedQuery 3-filter Feed/Following/Profile/Search/Hashtag, delivery/marketplace stabilization) + restored Gradle 9.3.1 / AGP 9.1.1 / Kotlin 2.4.10 toolchain."
+  },
+  "build_configuration": {
+    "firebase_project": "mytiktokclone-f9789",
+    "use_firebase_storage": false,
+    "media_provider_default": "cloudinary_unsigned_spark",
+    "gradle_version": "9.3.1",
+    "agp_version": "9.1.1",
+    "kotlin_version": "2.4.10",
+    "target_platform": "android-arm,android-arm64,android-x64"
+  },
+  "real_device_verification_status": "DEVICE_TEST_PENDING"
+}

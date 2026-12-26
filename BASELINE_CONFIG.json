@@ -1,0 +1,169 @@
+{
+  "schema_version": "vf-v2-001-baseline-config-v1",
+  "generated_at_utc": "2026-12-18T13:51:59Z",
+  "task_id": "VF-V2-001",
+  "baseline_name": "Copyright Hybrid Union V1",
+  "pipeline_version": "vf-hybrid-union-1fps-v1",
+  "policy_version": "vf-copyright-policy-v1-candidate-only",
+  "index_version": "vf-gallery-v1.0-521bfa20896f",
+  "dynamic_index_version": "vf-protected-dynamic-v1",
+  "git_provenance": {
+    "repository": "https://github.com/2212426-create/Vifarm_App",
+    "active_branch": "feat/copyright-firebase-integration",
+    "head_commit": "24df31145915f47045561b0c44c0980c41aeb9fb",
+    "head_commit_date": "2026-12-05 11:52:01 +0700",
+    "head_commit_subject": "docs(vf-ai-006-r5): add regression test, baseline/after perf CSVs, appeal flow, and final report",
+    "release_tag": "vifarm-copyright-demo-v1.0",
+    "release_tag_commit": "3da6ad9f9bd2bef7a3e47d6755b7f02010b210e2",
+    "origin_master_commit": "1b6c583efc876bca4da4321e6089a10ff900ff4c",
+    "v1_code_modified": false
+  },
+  "algorithm_parameters": {
+    "sample_fps": 1.0,
+    "fusion_strategy": "union_independent_branches_no_phash_hard_gate",
+    "display_priority_order": [
+      "exact",
+      "dinov2",
+      "phash"
+    ],
+    "top_k_per_method": 5,
+    "branches": {
+      "exact": {
+        "algorithm": "SHA-256",
+        "threshold": 1.0,
+        "comparison": ">="
+      },
+      "phash": {
+        "version": "phash-dct63-v2",
+        "meaningful_bits": 63,
+        "resize": [
+          32,
+          32
+        ],
+        "interpolation": "cv2.INTER_AREA",
+        "dct_block": "8x8_excluding_DC",
+        "mirrored_query_enabled": true,
+        "threshold": 0.6825396825396827,
+        "comparison": ">="
+      },
+      "dinov2": {
+        "model_name": "dinov2_vits14",
+        "revision": "7764ea0f912e53c92e82eb78a2a1631e92725fc8",
+        "format_version": "dinov2-vits14-7764ea0f912e53c92e82eb78a2a1631e92725fc8-resize224-v2",
+        "weights_sha256": "b938bf1bc15cd2ec0feacfe3a1bb553fe8ea9ca46a7e1d8d00217f29aef60cd9",
+        "preprocessing": "rgb_resize224_inter_area_imagenet_norm_l2_cls",
+        "embed_dim": 384,
+        "mirrored_query_enabled": false,
+        "threshold": 0.7462902665138245,
+        "comparison": ">="
+      }
+    },
+    "temporal_alignment": {
+      "type": "global_affine_whole_query",
+      "equation": "t_source = offset + speed * t_query",
+      "align_speeds": [
+        0.5,
+        0.67,
+        0.8,
+        1.0,
+        1.25,
+        1.5,
+        2.0
+      ],
+      "min_matched_frames": 3,
+      "min_query_coverage": 0.8,
+      "score_denominator": "full_query_sampled_frame_count"
+    },
+    "required_limitations": [
+      "whole_query_affine_80pct",
+      "min_3_sampled_frames",
+      "short_insert_not_supported",
+      "no_audio",
+      "not_ownership_proof"
+    ],
+    "threshold_selection_provenance": {
+      "source": "D:\\ViFarm-Research\\VF-AI-001\\FROZEN_SELECTION.md",
+      "frozen_date": "2026-12-03",
+      "selection_split": "validation_only (runs/v2_validation_1fps)",
+      "test_split_used_for_tuning": false
+    }
+  },
+  "media_limits": {
+    "upload_max_duration_seconds": 60.0,
+    "gallery_max_duration_seconds": 90.0,
+    "upload_max_bytes": 104857600,
+    "max_width": 1920,
+    "max_height": 1920
+  },
+  "checksums": {
+    "dinov2_weights_sha256": "b938bf1bc15cd2ec0feacfe3a1bb553fe8ea9ca46a7e1d8d00217f29aef60cd9",
+    "dinov2_weights_verified": true,
+    "gallery_zip_sha256": "317db53eead25ca2ba96c581a548b0bb7ff277653572142e3bdc850bbb6b38b5",
+    "stress_zip_sha256": "7f3abd2b0974d620bc3767e9a4d81ed634f793b991b7cd655d2163b587999762",
+    "openset_zip_sha256": "cd5cbe167cbd0e88037a2f91450f9eab3ae2d6d65f1933cae517190c4080b753",
+    "demo_kit_zip_sha256": "f66797b3d3c0bf5181de8e6f41a5f2d2bc4924dde6327bdb41df9ee1bc113c1e",
+    "v1_config_py_sha256": "dbf90b32a41bbb4accf1593fc8837e26846d7f96a4a9b005aaf91798226640ed",
+    "v1_pipeline_py_sha256": "c30f2573c78cec6a23b3d308bdd13282bd0e0ad299a27f7187edb78c8e5d29f1"
+  },
+  "reproduction_verification": {
+    "status": "FULL_EXACT_REPRODUCTION",
+    "verified_at_utc": "2026-12-18T13:49:40Z",
+    "raw_predictions_csv": "BASELINE_RAW_PREDICTIONS.csv",
+    "raw_predictions_csv_sha256": "c4efda11597c506a26aa36f265fd7b1abb96f755fe848f9c1848d3ce03524271",
+    "raw_predictions_row_count": 10376,
+    "stress_8300_hybrid": {
+      "TP": 74,
+      "FP": 9,
+      "FN": 25,
+      "TN": 8192,
+      "precision": 0.891566,
+      "recall": 0.747475,
+      "f1": 0.813187
+    },
+    "stress_8300_phash": {
+      "TP": 56,
+      "FP": 9,
+      "FN": 43,
+      "TN": 8192,
+      "precision": 0.861538,
+      "recall": 0.565657,
+      "f1": 0.682927
+    },
+    "stress_8300_dinov2": {
+      "TP": 63,
+      "FP": 0,
+      "FN": 36,
+      "TN": 8201,
+      "precision": 1.0,
+      "recall": 0.636364,
+      "f1": 0.777778
+    },
+    "stress_8300_exact": {
+      "TP": 0,
+      "FP": 0,
+      "FN": 99,
+      "TN": 8201,
+      "precision": null,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "openset_2000": {
+      "query_false_accepts": 0,
+      "pair_fp_hybrid": 0,
+      "pair_fp_phash": 0,
+      "pair_fp_dinov2": 0
+    },
+    "hard_negative_76": {
+      "exact_fp": 0,
+      "phash_fp": 0,
+      "dinov2_fp": 2,
+      "hybrid_fp": 2
+    },
+    "max_abs_score_delta_vs_historical_vf_data_006_r1": {
+      "exact": 0.0,
+      "phash": 0.0,
+      "dinov2": 0.0
+    },
+    "historical_stress_metrics_exact_match": true
+  }
+}

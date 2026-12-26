@@ -141,6 +141,7 @@ class VideoRepository {
       Query<Map<String, dynamic>> query = _firestore
           .collection(AppConstants.videosCollection)
           .where('moderationStatus', isEqualTo: 'approved')
+          .where('isPublic', isEqualTo: true)
           .orderBy('timestamp', descending: true);
       if (cursor != null) {
         query = query.startAfterDocument(cursor);
@@ -243,6 +244,7 @@ class VideoRepository {
       Query<Map<String, dynamic>> query = _firestore
           .collection(AppConstants.videosCollection)
           .where('moderationStatus', isEqualTo: 'approved')
+          .where('isPublic', isEqualTo: true)
           .orderBy('timestamp', descending: true);
       if (cursor != null) {
         query = query.startAfterDocument(cursor);

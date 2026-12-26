@@ -1,0 +1,74 @@
+{
+  "description": "Sample inputs and expected outputs for compute_temporal_iou (WP5 - VF-V2-001).",
+  "note": "Sample synthetic test vectors created explicitly for student practice and unit testing.",
+  "cases": [
+    {
+      "id": "tiou_01_partial_overlap",
+      "description": "Hai khoảng giao nhau một phần: [2, 6] và [4, 8] -> inter=2, union=6",
+      "pred_interval": [2.0, 6.0],
+      "gt_interval": [4.0, 8.0],
+      "expected_tiou": 0.3333333333333333
+    },
+    {
+      "id": "tiou_02_exact_match",
+      "description": "Trùng khớp hoàn toàn: [3.0, 7.5] và [3.0, 7.5]",
+      "pred_interval": [3.0, 7.5],
+      "gt_interval": [3.0, 7.5],
+      "expected_tiou": 1.0
+    },
+    {
+      "id": "tiou_03_nested_short_insert_vs_global",
+      "description": "Minh họa V1: dự đoán toàn video [0, 12] so với đoạn chèn ngắn 3s [4, 7] -> tIoU = 3/12 = 0.25",
+      "pred_interval": [0.0, 12.0],
+      "gt_interval": [4.0, 7.0],
+      "expected_tiou": 0.25
+    },
+    {
+      "id": "tiou_04_disjoint",
+      "description": "Hai khoảng hoàn toàn rời nhau: [0, 3] và [5, 8]",
+      "pred_interval": [0.0, 3.0],
+      "gt_interval": [5.0, 8.0],
+      "expected_tiou": 0.0
+    },
+    {
+      "id": "tiou_05_touching_boundary",
+      "description": "Chỉ chạm tại biên t=4.0: [0, 4] và [4, 8]",
+      "pred_interval": [0.0, 4.0],
+      "gt_interval": [4.0, 8.0],
+      "expected_tiou": 0.0
+    },
+    {
+      "id": "tiou_06_zero_length_both",
+      "description": "Cả hai khoảng có độ dài 0 tại cùng điểm [4, 4] -> tránh chia cho 0, trả về 0.0",
+      "pred_interval": [4.0, 4.0],
+      "gt_interval": [4.0, 4.0],
+      "expected_tiou": 0.0
+    },
+    {
+      "id": "tiou_07_zero_length_inside",
+      "description": "Khoảng dự đoán độ dài 0 nằm trong GT: [5, 5] và [2, 8]",
+      "pred_interval": [5.0, 5.0],
+      "gt_interval": [2.0, 8.0],
+      "expected_tiou": 0.0
+    },
+    {
+      "id": "tiou_08_symmetric_check",
+      "description": "Tính đối xứng: đổi vị trí pred=[4, 7] và gt=[0, 12] vẫn ra 0.25",
+      "pred_interval": [4.0, 7.0],
+      "gt_interval": [0.0, 12.0],
+      "expected_tiou": 0.25
+    }
+  ],
+  "invalid_cases": [
+    {
+      "id": "tiou_err_01_pred_inverted",
+      "pred_interval": [6.0, 2.0],
+      "gt_interval": [1.0, 5.0]
+    },
+    {
+      "id": "tiou_err_02_gt_inverted",
+      "pred_interval": [1.0, 5.0],
+      "gt_interval": [8.0, 4.0]
+    }
+  ]
+}

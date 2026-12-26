@@ -52,3 +52,17 @@
   - Không sửa bất kỳ bài tập cá nhân nào trong `research/vf_v2_practice/`.
   - Không thay đổi cấu hình đã khóa (`V2_FROZEN_CONFIG.json`) hay trọng số DINOv2; không nhận công phần RecSys của nhóm khác.
   - Mọi mã nguồn do Agent tạo trong phiên này được ghi nhận minh bạch là sản phẩm có sự hỗ trợ của AI Agent theo quy chuẩn dự án.
+
+---
+
+## Phần 5 — Phiên Bổ Sung `VF-V2-009 / R1 / R2 / CLOSEOUT` (`2026-12-18 → 2026-12-19`)
+
+| Giai đoạn | Phần do AI Agent thực hiện | Phần do Sinh viên chỉ đạo, phản biện & nghiệm thu |
+|---|---|---|
+| **VF-V2-009 Phase 1 & R1 (Reconciliation & Security)** | Đồng bộ nhánh `rc/copyright-v2-release` lên `origin/master` (`261cc37`), đối chiếu 3 nguồn Rules và thu hẹp bản vá `+29` dòng (`42/42` test trên đủ `1,246` dòng), thực hiện Media Privacy Spike, thêm phân loại nguồn >60s (`unsupported`), build sạch RC APK từ `7ef66ff` (`SHA-256: 99a2ab74...`). | Kiểm soát phạm vi không sửa RecSys/master, rà soát từng phát hiện bảo mật (`SEC-08D`, `SEC-23`, Media Privacy, Rules diff), quyết định giữ trạng thái `CONDITIONAL_RELEASE_CANDIDATE` và lập cổng phê duyệt WP0. |
+| **VF-V2-009-R2 (Controlled Production Verification)** | Cài đặt cổng cô lập WP2 fail-closed (`allowed_video_ids`, `4/4` unit tests), deploy đúng `+29` dòng Rules (`64d1c281`, lưu rollback `80fef021`), thêm đăng nhập Email/Password cho Admin Web (`9eac795`), thực thi `13/13` Production Smoke Tests (`SMK-01..SMK-13`) + `8` ảnh chụp live Inspector (NO `?demo=1`), kiểm thử RC APK trên LDPlayer (`7 PASS / 2 PARTIAL / 3 NOT_EXECUTED`), chạy cleanup `87` docs & đối chiếu `0` diff trên 11 collections, push `origin/rc/copyright-v2-release`. | Cấp phê duyệt chính thức `APPROVAL TO EXECUTE`, yêu cầu đối chiếu trực tiếp trạng thái Firestore, yêu cầu tách bạch rõ kết quả Emulator LDPlayer với thiết bị vật lý, và nghiệm thu gói FINAL QA. |
+| **VF-V2-009-CLOSEOUT (Release Freeze & Defense Prep)** | Đóng băng phát hành, xuất `DEMO_DATA_MANIFEST.json`, viết script `scripts/defense_demo_seed.py` và `scripts/vifarm_demo_ops.ps1` (không hardcode credentials), biên soạn `FINAL_RELEASE_HANDOFF.md`, `FINAL_DEMO_CHECKLIST.md`, `STUDENT_LEARNING_ROADMAP.md` và cập nhật lại số dòng/giới hạn cho `CODE_WALKTHROUGH.md`, `DEFENSE_QA.md`, `AI_CONTRIBUTION_LOG.md`. | Mở Pull Request vào `master` qua URL GitHub (không tự merge), thực hiện bổ sung kiểm thử trên điện thoại vật lý khi kết nối, **tự lập trình bài tập cá nhân trong `research/vf_v2_practice/`**, tự ôn tập theo `STUDENT_LEARNING_ROADMAP.md` và trực tiếp bảo vệ trước hội đồng ngày 24/12/2026. |
+
+### Khẳng định cuối cùng về liêm chính học thuật (Release Freeze)
+- **Thư mục bài tập cá nhân [research/vf_v2_practice/](file:///d:/Vifarm_App/research/vf_v2_practice/):** Đã xác minh **NGUYÊN VẸN 100%** (lần chỉnh sửa cuối `2026-12-18 20:44` — trước toàn bộ các pha `VF-V2-003 → VF-V2-009-CLOSEOUT`).
+- **Tách bạch đóng góp:** AI Agent thực hiện phần mã nguồn, kiểm thử và công cụ vận hành; sinh viên thực hiện định hướng, phản biện, kiểm soát yêu cầu, phê duyệt triển khai và nghiệm thu. Không nhận công RecSys của thành viên khác.

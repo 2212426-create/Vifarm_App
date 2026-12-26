@@ -335,27 +335,65 @@ export function mapFirebaseRecordsToQueueItems(
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
 
+function resolveProtectedIndexingStatus(
+  data: Record<string, any>,
+): { status: 'registered' | 'indexed' | 'indexing_failed' | 'unsupported'; protectedInMatcher: boolean; reason: string | null } {
+  const raw = String(data.indexingStatus || data.featureSyncStatus || '').trim().toLowerCase();
+  const dur = Number(data.durationSeconds || 0);
+  const maxDur = Number(data.maxSupportedDurationSeconds || 60);
+  const reason = data.indexingReason ? String(data.indexingReason) : null;
+  if (raw === 'unsupported' || (dur > maxDur && dur > 0)) {
+    return {
+      status: 'unsupported',
+      protectedInMatcher: false,
+      reason: reason || `Thời lượng vượt ngưỡng hỗ trợ ${maxDur}s (không cắt ngắn ngầm).`,
+    };
+  }
+  if (raw === 'indexing_failed' || raw === 'failed' || raw === 'error') {
+    return {
+      status: 'indexing_failed',
+      protectedInMatcher: false,
+      reason: reason || 'Lỗi tải xuống hoặc trích xuất đặc trưng từ nguồn.',
+    };
+  }
+  if ((raw === 'indexed' || raw === 'synced') && Boolean(data.sha256) && data.protectedInMatcher !== false) {
+    return { status: 'indexed', protectedInMatcher: true, reason: null };
+  }
+  return {
+    status: 'registered',
+    protectedInMatcher: false,
+    reason: reason || 'Đã đăng ký trong Firestore, đang chờ Worker lập chỉ mục AI.',
+  };
+}
+
 export function mapFirebaseProtectedSources(
   docs: Array<{ id: string; data: Record<string, any> }>,
 ): DynamicProtectedSource[] {
   return docs
-    .map(({ id, data }) => ({
-      index_version: String(data.indexVersion || 'vf-protected-dynamic-v1'),
-      source_video_id: String(data.videoId || id),
-      source_asset_version: Number(data.assetVersion || 1),
-      owner_user_id: String(data.authorId || ''),
-      author_name: String(data.authorUsername || data.authorId || ''),
-      title: String(data.title || id),
-      source_sha256: String(data.sha256 || ''),
-      video_uri: String(data.videoUri || ''),
-      duration_seconds: Number(data.durationSeconds || 0),
-      sampled_frame_count: Number(data.sampledFrameCount || 0),
-      status: String(data.status || 'active'),
-      rights_verified: data.rightsVerified !== false,
-      approved_by: String(data.approvedBy || ''),
-      created_at: toIsoString(data.activatedAtMs || data.updatedAtMs),
-      updated_at: toIsoString(data.updatedAtMs),
-    }))
+    .map(({ id, data }) => {
+      const idx = resolveProtectedIndexingStatus(data);
+      return {
+        index_version: String(data.indexVersion || 'vf-protected-dynamic-v1'),
+        source_video_id: String(data.videoId || id),
+        source_asset_version: Number(data.assetVersion || 1),
+        owner_user_id: String(data.authorId || ''),
+        author_name: String(data.authorUsername || data.authorId || ''),
+        title: String(data.title || id),
+        source_sha256: String(data.sha256 || ''),
+        video_uri: String(data.videoUri || ''),
+        duration_seconds: Number(data.durationSeconds || 0),
+        sampled_frame_count: Number(data.sampledFrameCount || 0),
+        status: String(data.status || 'active'),
+        indexing_status: idx.status,
+        indexing_reason: idx.reason,
+        protected_in_matcher: idx.protectedInMatcher,
+        max_supported_duration_seconds: Number(data.maxSupportedDurationSeconds || 60),
+        rights_verified: data.rightsVerified !== false,
+        approved_by: String(data.approvedBy || ''),
+        created_at: toIsoString(data.activatedAtMs || data.updatedAtMs),
+        updated_at: toIsoString(data.updatedAtMs),
+      };
+    })
     .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
 }
 
