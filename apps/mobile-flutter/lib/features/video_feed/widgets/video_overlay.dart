@@ -73,8 +73,10 @@ class _VideoOverlayState extends ConsumerState<VideoOverlay>
             if (widget.video.taggedProductIds.isNotEmpty) ...[
               GestureDetector(
                 onTap: () {
-                  final productId = widget.video.taggedProductIds.first;
-                  ProductBottomSheet.show(context, productId: productId);
+                  ProductBottomSheet.showLinked(
+                    context,
+                    productIds: widget.video.taggedProductIds,
+                  );
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(

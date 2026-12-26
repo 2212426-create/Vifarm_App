@@ -1,0 +1,13 @@
+[
+  {"area":"Lâm Đồng", "province":"Tỉnh Lâm Đồng", "allowed":true},
+  {"area":"Lâm Đồng", "province":"  lam   dong  ", "allowed":true},
+  {"area":"Hải Phòng", "province":"Thành phố Hải Phòng", "allowed":true},
+  {"area":"Hải Phòng", "province":"TP. HẢI PHÒNG", "allowed":true},
+  {"area":"Hải Phòng", "province":"TP Hải Phòng", "allowed":true},
+  {"area":"Hải Phòng", "province":"Hải Phòng", "allowed":true},
+  {"area":"Lâm Đồng", "province":"Hải Phòng", "allowed":false},
+  {"area":"Hồ Chí Minh", "province":"Bình Dương", "allowed":false},
+  {"area":"*", "province":"Hải Phòng", "allowed":true},
+  {"area":"*", "province":"", "allowed":false},
+  {"area":"*", "province":null, "allowed":false}
+]

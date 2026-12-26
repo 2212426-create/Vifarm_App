@@ -10,9 +10,8 @@ arXiv v1 và source tác giả khóa commit. Không phải bản chép nguyên v
 - **RecSys 2026** (Minneapolis, 27/09–02/10/2026); DOI
   [10.1145/3773078.3831873](https://doi.org/10.1145/3773078.3831873);
   arXiv [2607.24092v1](https://arxiv.org/abs/2607.24092).
-- Source: [JcZhangzz/ConAlign](https://github.com/JcZhangzz/ConAlign), commit
-  `f6171bb5871025be2a77a37c4c9ab151cbaaab6f`, lưu đúng byte tại
-  [third_party/conalign](../../third_party/conalign/upstream_manifest.json).
+- Source: [JcZhangzz/ConAlign](https://github.com/JcZhangzz/ConAlign/tree/f6171bb5871025be2a77a37c4c9ab151cbaaab6f), commit
+  `f6171bb5871025be2a77a37c4c9ab151cbaaab6f`. Thuật toán đã được port thành module nội bộ tại `src/models/conalign/`.
   **Repo không có file LICENSE**: chỉ dùng để học tập/đối chiếu, giữ attribution.
 
 ## 2. Ý tưởng

@@ -1,0 +1,5 @@
+{
+    "VIFARM_API_URL":  "http://127.0.0.1:8081",
+    "ALLOW_LOCAL_API":  "true",
+    "USE_FIREBASE_EMULATORS":  "false"
+}

@@ -7,7 +7,7 @@ import './index.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeProvider defaultTheme="dark" storageKey="toptop-theme">
+  <ThemeProvider defaultTheme="dark" storageKey="toptop-theme">
       <AuthProvider>
         <App />
       </AuthProvider>

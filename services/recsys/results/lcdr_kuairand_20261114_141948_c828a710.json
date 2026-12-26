@@ -1,0 +1,123 @@
+{
+  "dataset": "kuairand",
+  "lcdr": [
+    {
+      "seed": 46,
+      "NDCG@5": 0.4126968317101652,
+      "Recall@5": 0.3527347194841361,
+      "Recall@5_bounded": 0.46177356441021083,
+      "Precision@5": 0.31285735446600504,
+      "HitRate@5": 0.7827729225299955,
+      "AUC": 0.6151395433488752,
+      "best_epoch": 7,
+      "best_val_ndcg": 0.41594313578281095,
+      "checkpoint_path": "D:\\University\\DoAnChuyenNganh\\ViFarm_App\\services\\recsys\\checkpoints\\lcdr\\kuairand_lcdr_full_e100_r2000_seed46_v4_de8e7e5128c7edee.pt",
+      "representation": {
+        "best_val_loss": 444.3035639464437,
+        "best_val_parts": {
+          "ivae": 210.26616947732458,
+          "lcvae": 234.03739446911914,
+          "constraint": 17.072118994281478
+        },
+        "best_epoch": 406,
+        "epochs_run": 411,
+        "selection": "post_warmup_full_beta",
+        "anneal_steps": 4000,
+        "first_full_beta_epoch": 401,
+        "selected_training_beta": 1.0,
+        "last_training_beta": 1.0,
+        "config": {
+          "constraint_weight": 0.9,
+          "latent_dim": 32,
+          "hidden_dim": 64,
+          "n_layers": 2,
+          "lr": 0.0005,
+          "weight_decay": 1e-06,
+          "l2_penalty": 0.01,
+          "batch_size": 2048,
+          "epochs": 2000,
+          "patience": 5,
+          "beta_max": 1.0,
+          "train_ratio": 0.8,
+          "split_seed": 1234,
+          "seed": 46,
+          "device": "cpu",
+          "validation_samples": 8,
+          "validation_seed": 1234,
+          "constraint_norm": "l2_not_squared_per_user_mean",
+          "z_gradient": "detached",
+          "validation_metric": "mc_ivae_plus_lcvae_common_noise_v1"
+        }
+      }
+    }
+  ],
+  "idcf": [
+    {
+      "seed": 46,
+      "NDCG@5": 0.40753415649781793,
+      "Recall@5": 0.3497636684934743,
+      "Recall@5_bounded": 0.45616451883671555,
+      "Precision@5": 0.30829506739742263,
+      "HitRate@5": 0.7796622722559621,
+      "AUC": 0.6177763985901911,
+      "best_epoch": 2,
+      "best_val_ndcg": 0.41059560541511636,
+      "checkpoint_path": "D:\\University\\DoAnChuyenNganh\\ViFarm_App\\services\\recsys\\checkpoints\\lcdr_idcf_reference\\kuairand_idcf_full_e100_r2000_seed46_v4_974f8ed40dafcf28.pt"
+    }
+  ],
+  "summary": {
+    "lcdr": {
+      "NDCG@5": {
+        "mean": 0.4126968317101652,
+        "std": null,
+        "n_seeds": 1
+      },
+      "Recall@5": {
+        "mean": 0.3527347194841361,
+        "std": null,
+        "n_seeds": 1
+      }
+    },
+    "idcf": {
+      "NDCG@5": {
+        "mean": 0.40753415649781793,
+        "std": null,
+        "n_seeds": 1
+      },
+      "Recall@5": {
+        "mean": 0.3497636684934743,
+        "std": null,
+        "n_seeds": 1
+      }
+    }
+  },
+  "model": "LCDR",
+  "run_id": "20261114_141948_c828a710",
+  "smoke": false,
+  "smoke_users": null,
+  "epochs": 100,
+  "representation_epochs": 2000,
+  "seeds": [
+    46
+  ],
+  "config": {
+    "representation": {
+      "latent_dim": 32,
+      "hidden_dim": 64,
+      "n_layers": 2,
+      "batch_size": 2048,
+      "patience": 5,
+      "constraint_weight": 0.9
+    },
+    "train": {
+      "lr": 0.0001,
+      "weight_decay": 1e-06,
+      "embedding_dim": 64,
+      "batch_size": 2048,
+      "patience": 5,
+      "init_scheme": "author_uniform"
+    }
+  },
+  "code_sha256": "97ca516a40dfbf2fdf854a444308ecd5bc773604788ff2bff0d126c5ef577e96",
+  "protocol": "iDCF H30 (same data and evaluator as iDCF); experimental re-implementation, not a paper reproduction"
+}

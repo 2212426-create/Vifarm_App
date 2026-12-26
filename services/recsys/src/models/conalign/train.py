@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Huấn luyện ConAlign hai giai đoạn, port từ third_party/conalign/mymodel.py::train_and_eval:
+Huấn luyện ConAlign hai giai đoạn, port từ JcZhangzz/ConAlign (`mymodel.py::train_and_eval`, commit f6171bb):
   1. Pretrain tháp biased trên dữ liệu biased: lặp block user × item (Block), BCE tổng +
      weight_decay_1 * L2 embedding của user/item trong block, SGD lr_1; early stop theo
      AUC validation biased (patience 60).
@@ -111,7 +111,8 @@ class EarlyStopping:
             if value >= self.remembered_val and self.remembered_val != value:
                 self.best_epoch = epoch
                 self.remembered_val = value
-                self.best_state = {key: tensor.cpu() for key, tensor in self.model.state_dict().items()}
+                # clone(): on CPU, .cpu() returns the same tensor, so the state would follow later updates.
+                self.best_state = {key: tensor.detach().cpu().clone() for key, tensor in self.model.state_dict().items()}
         else:
             self.patience -= 1
         return self.patience == 0

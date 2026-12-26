@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Metric của ConAlign, port từ third_party/conalign/utils/metrics.py (commit f6171bb).
+Metric của ConAlign, port từ JcZhangzz/ConAlign (`utils/metrics.py`, commit f6171bb).
 Định nghĩa giữ nguyên source, khác evaluator chung của project:
   - AUC/BCE toàn cục trên mọi cặp test; UAUC trung bình AUC của user có cả hai nhãn.
   - UNDCG@5: user có ít nhất một positive; Precision/Recall/NDCG@5 (`calc`): chỉ user có cả

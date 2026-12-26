@@ -1,0 +1,683 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasStaffRole(roles) {
+      return isSignedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', 'active') != 'banned' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'user') in roles;
+    }
+
+    function isAdmin() {
+      return hasStaffRole(['admin']);
+    }
+
+    function isAdminOrModerator() {
+      return hasStaffRole(['admin', 'moderator']);
+    }
+
+    // Social graph: relation documents are authoritative; never write profile counters.
+    function activeFollower() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', 'active') != 'banned';
+    }
+
+    function canReadConnections(userId) {
+      return isSignedIn() && (isOwner(userId) || (
+        exists(/databases/$(database)/documents/users/$(userId)) &&
+        exists(/databases/$(database)/documents/profiles/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.get('isPrivate', false) == false &&
+        get(/databases/$(database)/documents/profiles/$(userId)).data.get('isPrivate', false) == false
+      ));
+    }
+
+    function validFollowData(data, uid) {
+      return data.keys().hasOnly(['userID']) && data.userID == uid;
+    }
+
+    // 1. Users collection - protect PII (email, phone, birthdate)
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(userId) &&
+        request.resource.data.userId == userId &&
+        request.resource.data.role == 'user' &&
+        request.resource.data.status == 'active' &&
+        request.resource.data.get('followers', 0) == 0 &&
+        request.resource.data.get('following', 0) == 0 &&
+        request.resource.data.get('likes', 0) == 0 &&
+        request.resource.data.keys().hasOnly([
+          'userId', 'role', 'status', 'username', 'avatarUrl', 'email', 'phone',
+          'birthdate', 'isPrivate', 'followers', 'following', 'likes', 'createdAt'
+        ]);
+      function validAddressPointer() {
+        let id = request.resource.data.get('defaultDeliveryAddressId', null);
+        let previous = resource.data.get('defaultDeliveryAddressId', null);
+        return (id == null || (id is string && id.size() > 0 && id.size() <= 1500 && id.matches('^[^/]+$') &&
+          getAfter(/databases/$(database)/documents/users/$(userId)/addresses/$(id)).data.userId == userId &&
+          getAfter(/databases/$(database)/documents/users/$(userId)/addresses/$(id)).data.isDefault == true)) &&
+          (previous == null || previous == id ||
+            !existsAfter(/databases/$(database)/documents/users/$(userId)/addresses/$(previous)) ||
+            getAfter(/databases/$(database)/documents/users/$(userId)/addresses/$(previous)).data.isDefault == false);
+      }
+      allow update: if
+        (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'addressBookUpdatedAt', 'defaultDeliveryAddressId'
+        ]) && request.resource.data.addressBookUpdatedAt is int &&
+          request.resource.data.addressBookUpdatedAt >= 0 && validAddressPointer()) ||
+        (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'username', 'avatarUrl', 'email', 'phone', 'birthdate', 'isPrivate'
+        ])) ||
+        (isAdmin() && !isOwner(userId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status']) &&
+          request.resource.data.get('role', 'user') in ['user', 'viewer', 'moderator', 'admin'] &&
+          request.resource.data.get('status', 'active') in ['active', 'warned', 'banned']) ||
+        (isAdminOrModerator() && !isOwner(userId) &&
+          resource.data.get('role', 'user') == 'user' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+          request.resource.data.status in ['active', 'warned', 'banned']);
+      allow delete: if isAdmin() && !isOwner(userId);
+
+      match /addresses/{addressId} {
+        function validAddress() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['id', 'userId', 'recipientName', 'phone', 'province',
+            'district', 'ward', 'detailAddress', 'isDefault', 'latitude', 'longitude', 'createdAt', 'updatedAt']) &&
+            d.id == addressId && d.userId == userId &&
+            d.recipientName is string && d.recipientName.size() > 0 && d.recipientName.size() <= 120 &&
+            d.phone is string && d.phone.matches('^[+]?[0-9]{9,15}$') &&
+            d.province is string && d.province.size() > 0 && d.province.size() <= 120 &&
+            d.district is string && d.district.size() <= 120 &&
+            d.ward is string && d.ward.size() > 0 && d.ward.size() <= 120 &&
+            d.detailAddress is string && d.detailAddress.size() > 0 && d.detailAddress.size() <= 500 &&
+            d.isDefault is bool && d.createdAt is int && d.createdAt >= 0 &&
+            d.updatedAt is int && d.updatedAt >= d.createdAt &&
+            (d.get('latitude', null) == null || (d.latitude is number && d.latitude >= -90 && d.latitude <= 90)) &&
+            (d.get('longitude', null) == null || (d.longitude is number && d.longitude >= -180 && d.longitude <= 180)) &&
+            (d.isDefault == (getAfter(/databases/$(database)/documents/users/$(userId)).data.get('defaultDeliveryAddressId', null) == addressId));
+        }
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && validAddress();
+        allow update: if isOwner(userId) && validAddress() &&
+          request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId) &&
+          getAfter(/databases/$(database)/documents/users/$(userId)).data.get('defaultDeliveryAddressId', null) != addressId;
+      }
+
+      match /cart/{cartItemId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /saved_techniques/{videoId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    // 2. Stores collection (Gian hàng)
+    match /stores/{storeId} {
+      // Registration first checks whether its new document already exists.
+      allow get: if isSignedIn() && !exists(/databases/$(database)/documents/stores/$(storeId));
+      allow read: if true;
+      allow create: if isSignedIn() &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.storeId == storeId &&
+        request.resource.data.status in ['draft', 'pending'] &&
+        request.resource.data.get('operatingStatus', 'active') == 'active' &&
+        request.resource.data.get('reviewedBy', null) == null &&
+        request.resource.data.get('reviewedByName', null) == null &&
+        request.resource.data.get('reviewedAt', null) == null &&
+        request.resource.data.get('rejectionReason', null) == null &&
+        request.resource.data.get('auditHistory', []) == [];
+      allow update: if
+        (isOwner(resource.data.ownerId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'ownerName', 'storeType', 'businessSubtype', 'storeName', 'avatarUrl',
+            'coverUrl', 'description', 'contactName', 'phone', 'address', 'region',
+            'pickupLocation', 'targetCategories', 'fulfillmentMethods',
+            'verificationDocs', 'taxCode', 'representative', 'status',
+            'operatingStatus', 'version', 'submittedAt', 'updatedAt'
+          ]) &&
+          (request.resource.data.status == resource.data.status ||
+            (resource.data.status in ['draft', 'pending', 'needs_changes', 'rejected'] &&
+              request.resource.data.status in ['draft', 'pending'])) &&
+          (request.resource.data.get('operatingStatus', 'active') == resource.data.get('operatingStatus', 'active') ||
+            (resource.data.get('operatingStatus', 'active') in ['active', 'closed'] &&
+              request.resource.data.operatingStatus in ['active', 'closed']))) ||
+        (isAdminOrModerator() && !isOwner(resource.data.ownerId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'operatingStatus', 'rejectionReason', 'reviewedBy',
+            'reviewedByName', 'reviewedAt', 'updatedAt', 'auditHistory'
+          ]) &&
+          request.resource.data.status in ['draft', 'pending', 'approved', 'needs_changes', 'rejected'] &&
+          request.resource.data.get('operatingStatus', 'active') in ['active', 'suspended', 'closed']);
+      allow delete: if isAdminOrModerator();
+    }
+
+    // 3. Videos collection — strict moderation & copyright isolation
+    match /videos/{videoId} {
+      allow read: if
+        (resource.data.moderationStatus == 'approved' && resource.data.get('isPublic', false) == true &&
+          resource.data.get('status', '') == 'active') ||
+        isOwner(resource.data.authorId) ||
+        isAdminOrModerator();
+
+      allow create: if isSignedIn() &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.videoId == videoId &&
+        request.resource.data.moderationStatus in ['pending', 'pending_review'] &&
+        request.resource.data.isPublic == false &&
+        request.resource.data.get('mediaState', 'pending_analysis') in ['uploaded', 'pending_analysis'] &&
+        request.resource.data.get('analysisStatus', 'queued') == 'queued' &&
+        request.resource.data.get('copyrightProtectionStatus', 'none') in ['none', 'pending_approval'] &&
+        request.resource.data.get('appealStatus', 'none') == 'none' &&
+        request.resource.data.get('activeAppealId', null) == null &&
+        request.resource.data.get('copyrightExemptionGranted', false) == false &&
+        !request.resource.data.keys().hasAny([
+          'activeJobId', 'analysisSummary', 'reviewedBy', 'reviewedByUid',
+          'reviewedAt', 'rejectedReason', 'reviewNote', 'sha256',
+          'aiFlagged', 'aiConfidence', 'aiReviewed',
+          'decisionSource', 'autoDecisionReason', 'restrictedAtMs',
+          'autoMatchedSourceVideoId', 'autoMatchedSourceAuthorId',
+          'autoMatchedSourceTitle', 'autoMatchedSha256',
+          'copyrightExemptionSha256', 'copyrightExemptionNote'
+        ]);
+
+      allow update: if
+        isAdminOrModerator() ||
+        (isOwner(resource.data.authorId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'description', 'hashtags', 'title', 'topic', 'isSponsored',
+            'crop', 'growthStage', 'region', 'relatedJournalId',
+            'allowDownload', 'allowDuet', 'journalId', 'location',
+            'taggedProductIds', 'updatedAtMs'
+          ]) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'moderationStatus', 'isPublic', 'copyrightProtectionStatus',
+            'copyrightProtectionRequested', 'isCopyrightProtected',
+            'activeJobId', 'analysisSummary', 'aiFlagged', 'aiConfidence',
+            'aiReviewed', 'reviewedBy', 'reviewedByUid', 'reviewedAt',
+            'rejectedReason', 'reviewNote', 'sha256', 'mediaState',
+            'analysisStatus', 'authorId', 'videoId', 'assetVersion',
+            'decisionSource', 'autoDecisionReason', 'restrictedAtMs',
+            'copyrightExemptionGranted', 'copyrightExemptionSha256',
+            'copyrightExemptionNote'
+          ])) ||
+        (isOwner(resource.data.authorId) &&
+          resource.data.moderationStatus in ['copyright_restricted', 'rejected'] &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'appealStatus', 'activeAppealId', 'updatedAtMs'
+          ]) &&
+          request.resource.data.appealStatus == 'pending' &&
+          request.resource.data.activeAppealId is string &&
+          request.resource.data.activeAppealId.size() > 0) ||
+        (isOwner(resource.data.authorId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'videoUri', 'sourceVideoUri', 'playbackUrl', 'thumbnailUrl', 'thumbnailUri',
+            'storageObject', 'mediaProvider', 'durationSeconds',
+            'assetVersion', 'replacedFromVersion',
+            'mediaState', 'analysisStatus', 'moderationStatus', 'isPublic',
+            'activeJobId', 'autoDecisionReason', 'restrictedAtMs', 'decisionSource',
+            'autoMatchedSourceVideoId', 'autoMatchedSourceAuthorId',
+            'autoMatchedSourceTitle', 'autoMatchedSha256',
+            'rejectedReason', 'reviewNote', 'appealStatus', 'activeAppealId',
+            'safeError', 'updatedAtMs'
+          ]) &&
+          request.resource.data.assetVersion is int &&
+          request.resource.data.assetVersion == resource.data.get('assetVersion', 1) + 1 &&
+          request.resource.data.videoUri is string &&
+          request.resource.data.videoUri.size() > 0 &&
+          request.resource.data.moderationStatus == 'pending_review' &&
+          request.resource.data.isPublic == false &&
+          request.resource.data.mediaState == 'pending_analysis' &&
+          request.resource.data.analysisStatus == 'queued' &&
+          request.resource.data.get('activeJobId', null) == null &&
+          request.resource.data.get('decisionSource', null) == null &&
+          request.resource.data.get('autoDecisionReason', null) == null &&
+          request.resource.data.get('restrictedAtMs', null) == null &&
+          request.resource.data.get('rejectedReason', '') in ['', null] &&
+          request.resource.data.get('reviewNote', '') in ['', null] &&
+          request.resource.data.get('appealStatus', 'none') in ['none', resource.data.get('appealStatus', 'none')] &&
+          request.resource.data.get('activeAppealId', null) in [null, resource.data.get('activeAppealId', null)]) ||
+        (isSignedIn() &&
+          resource.data.moderationStatus == 'approved' &&
+          resource.data.get('isPublic', true) == true &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'totalLikes', 'totalComments', 'watchCount'
+          ]));
+
+      allow delete: if isOwner(resource.data.authorId) || isAdminOrModerator();
+    }
+
+    match /public_profiles/{userId} {
+      allow read: if isSignedIn();
+      allow create, update: if isOwner(userId) &&
+        request.resource.data.keys().hasOnly(['username', 'avatarUrl']) &&
+        request.resource.data.username is string &&
+        request.resource.data.username.size() > 0 &&
+        request.resource.data.username.size() <= 80 &&
+        request.resource.data.avatarUrl is string &&
+        request.resource.data.avatarUrl.size() <= 2048;
+    }
+
+    match /profiles/{userId} {
+      allow read: if true;
+      function validProfile() {
+        let d = request.resource.data;
+        return d.get('userId', userId) == userId && d.username is string && d.username.size() > 0 &&
+          d.username.size() <= 80 && d.get('fullname', '') is string && d.get('fullname', '').size() <= 160 &&
+          d.get('avatar', '') is string && d.get('avatar', '').size() <= 2048 &&
+          d.get('avatarUrl', '') is string && d.get('avatarUrl', '').size() <= 2048 &&
+          d.get('bio', '') is string && d.get('bio', '').size() <= 1000 && d.get('isPrivate', false) is bool &&
+          d.get('searchPrefixes', []) is list && d.get('searchPrefixes', []).size() <= 1000;
+      }
+      allow create: if isOwner(userId) &&
+        getAfter(/databases/$(database)/documents/users/$(userId)).data.get('status', 'active') != 'banned' && validProfile() &&
+        request.resource.data.keys().hasOnly(['userId', 'username', 'fullname', 'avatar',
+          'bio', 'followers', 'following', 'likes', 'isPrivate', 'birthdate', 'searchPrefixes']) &&
+        request.resource.data.userId == userId &&
+        request.resource.data.followers == 0 && request.resource.data.following == 0 &&
+        request.resource.data.likes == 0 && request.resource.data.get('birthdate', '') == '';
+      allow update: if (isOwner(userId) && activeFollower() && validProfile() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'username', 'fullname', 'avatar', 'avatarUrl', 'bio', 'isPrivate', 'searchPrefixes', 'birthdate'
+        ]) && request.resource.data.get('birthdate', '') == resource.data.get('birthdate', '')) ||
+        (isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes']) &&
+          request.resource.data.likes is int);
+
+      // Parent read permission does not apply to these subcollections.
+      match /following/{targetId} {
+        allow get, list: if canReadConnections(userId);
+        allow create, update: if activeFollower() && isOwner(userId) &&
+          targetId != userId && targetId != 'dump' && userId != 'dump' &&
+          exists(/databases/$(database)/documents/profiles/$(targetId)) &&
+          exists(/databases/$(database)/documents/users/$(targetId)) &&
+          get(/databases/$(database)/documents/users/$(targetId)).data.get('status', 'active') != 'banned' &&
+          validFollowData(request.resource.data, targetId) &&
+          validFollowData(getAfter(/databases/$(database)/documents/profiles/$(targetId)/followers/$(userId)).data, userId);
+        allow delete: if activeFollower() && isOwner(userId) &&
+          !existsAfter(/databases/$(database)/documents/profiles/$(targetId)/followers/$(userId));
+      }
+
+      match /followers/{actorId} {
+        allow get, list: if canReadConnections(userId);
+        allow create, update: if activeFollower() && isOwner(actorId) &&
+          actorId != userId && actorId != 'dump' && userId != 'dump' &&
+          exists(/databases/$(database)/documents/profiles/$(userId)) &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          get(/databases/$(database)/documents/users/$(userId)).data.get('status', 'active') != 'banned' &&
+          validFollowData(request.resource.data, actorId) &&
+          validFollowData(getAfter(/databases/$(database)/documents/profiles/$(actorId)/following/$(userId)).data, userId);
+        allow delete: if activeFollower() && isOwner(actorId) &&
+          !existsAfter(/databases/$(database)/documents/profiles/$(actorId)/following/$(userId));
+      }
+
+      match /watched_videos/{videoId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          request.resource.data.keys().hasOnly(['timestamp']) &&
+          request.resource.data.timestamp is int;
+      }
+
+      match /liked_videos/{videoId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          request.resource.data.keys().hasOnly(['timestamp', 'authorId']) &&
+          request.resource.data.timestamp is int &&
+          request.resource.data.authorId is string;
+      }
+
+      match /public_videos/{videoId} {
+        allow read: if true;
+        allow create: if isAdminOrModerator();
+        allow update: if isAdminOrModerator() ||
+          (isSignedIn() &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['watchCount'])) ||
+          (isOwner(userId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'description', 'hashtags', 'topic', 'isSponsored',
+              'crop', 'growthStage', 'region', 'relatedJournalId'
+            ]));
+        allow delete: if isAdminOrModerator() || isOwner(userId);
+      }
+    }
+
+    // 4. Journals collection
+    match /journals/{journalId} {
+      allow read: if resource.data.privacy == 'public' ||
+                  (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isSignedIn();
+      allow update, delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      match /entries/{entryId} {
+        allow read: if get(/databases/$(database)/documents/journals/$(journalId)).data.privacy == 'public' ||
+                    (isSignedIn() && get(/databases/$(database)/documents/journals/$(journalId)).data.ownerId == request.auth.uid);
+        allow create, update, delete: if isSignedIn() &&
+          get(/databases/$(database)/documents/journals/$(journalId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // 5. Products collection
+    match /products/{productId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update: if
+        ((isSignedIn() && resource.data.get('sellerId', '') == request.auth.uid) || isAdminOrModerator()) ||
+        (isSignedIn() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'variants']) &&
+          request.resource.data.get('sellerId', '') == resource.data.get('sellerId', '') &&
+          request.resource.data.get('listedPrice', 0) == resource.data.get('listedPrice', 0) &&
+          request.resource.data.get('status', 'active') == resource.data.get('status', 'active') &&
+          request.resource.data.stock is int &&
+          request.resource.data.stock >= 0);
+      allow delete: if (isSignedIn() && resource.data.get('sellerId', '') == request.auth.uid) || isAdminOrModerator();
+    }
+
+    // 6. Carts collection
+    match /carts/{userId} {
+      allow read, write: if isOwner(userId);
+      match /{allSubcollections=**} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    // 7. Quote Requests collection
+    match /quote_requests/{quoteId} {
+      allow read, write: if isSignedIn() &&
+        (resource.data.buyerId == request.auth.uid || resource.data.get('sellerId', '') == request.auth.uid);
+      allow create: if isSignedIn();
+    }
+
+    // 8. Orders collection
+    match /orders/{orderId} {
+      allow read: if isSignedIn() &&
+        (resource == null || resource.data.buyerId == request.auth.uid || resource.data.get('sellerId', '') == request.auth.uid || isAdminOrModerator());
+      allow create: if isSignedIn() && request.resource.data.buyerId == request.auth.uid;
+      allow update: if isSignedIn() &&
+        (resource.data.buyerId == request.auth.uid || resource.data.get('sellerId', '') == request.auth.uid || isAdminOrModerator());
+    }
+
+    // 9. Comments collection
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update: if (isSignedIn() && resource.data.authorId == request.auth.uid) || isAdminOrModerator();
+      allow delete: if (isSignedIn() &&
+        (resource.data.authorId == request.auth.uid ||
+         get(/databases/$(database)/documents/videos/$(resource.data.videoId)).data.authorId == request.auth.uid)) || isAdminOrModerator();
+    }
+
+    // 10. Reports collection
+    match /reports/{reportId} {
+      allow create: if isSignedIn();
+      allow read, update, delete: if isAdminOrModerator();
+    }
+
+    // 11. Chats & Direct Messages
+    match /chats/{chatId} {
+      function isMember() {
+        return isSignedIn() && request.auth.uid in resource.data.memberIds;
+      }
+      function activeGroup() {
+        return resource.data.get('closed', false) == false;
+      }
+      function validMembers() {
+        return request.resource.data.memberIds is list &&
+          request.resource.data.memberIds.size() > 0 &&
+          request.resource.data.memberIds.size() <= 50 &&
+          request.resource.data.memberIds.toSet().size() == request.resource.data.memberIds.size() &&
+          resource.data.createdBy in request.resource.data.memberIds;
+      }
+      allow read: if isMember();
+      allow create: if isSignedIn() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.isGroup == true &&
+        request.resource.data.memberIds is list &&
+        request.resource.data.memberIds.size() >= 2 &&
+        request.resource.data.memberIds.size() <= 50 &&
+        request.resource.data.memberIds.toSet().size() == request.resource.data.memberIds.size() &&
+        request.resource.data.get('closed', false) == false &&
+        request.resource.data.groupName is string &&
+        request.resource.data.groupName.size() > 0 && request.resource.data.groupName.size() <= 80 &&
+        request.auth.uid in request.resource.data.memberIds;
+      allow update: if isMember() && activeGroup() && (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage', 'lastMessageAt']) ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinnedBy']) &&
+          request.resource.data.pinnedBy.diff(resource.data.get('pinnedBy', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+          request.resource.data.pinnedBy[request.auth.uid] is bool) ||
+        (request.auth.uid == resource.data.createdBy && validMembers() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['groupName', 'avatarUrl', 'memberIds', 'closed']) &&
+          request.resource.data.groupName is string && request.resource.data.groupName.size() > 0 &&
+          request.resource.data.groupName.size() <= 80 && request.resource.data.get('closed', false) is bool) ||
+        (request.auth.uid != resource.data.createdBy && validMembers() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds']) &&
+          request.resource.data.memberIds.toSet() == resource.data.memberIds.toSet().difference([request.auth.uid].toSet()))
+      );
+
+      match /messages/{messageId} {
+        function belongsToGroup() {
+          return isSignedIn() && request.auth.uid in
+            get(/databases/$(database)/documents/chats/$(chatId)).data.memberIds;
+        }
+        allow read: if belongsToGroup();
+        allow create: if belongsToGroup() &&
+          get(/databases/$(database)/documents/chats/$(chatId)).data.get('closed', false) == false &&
+          request.resource.data.senderId == request.auth.uid &&
+          request.resource.data.type in ['text', 'image', 'sticker', 'video_share'] &&
+          request.resource.data.message is string &&
+          request.resource.data.message.size() > 0 &&
+          request.resource.data.message.size() <= 4000 &&
+          request.resource.data.get('seenBy', {}).keys().hasOnly([request.auth.uid]);
+        allow update: if belongsToGroup() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenBy']) &&
+          request.resource.data.seenBy.diff(resource.data.get('seenBy', {}))
+            .affectedKeys().hasOnly([request.auth.uid]);
+      }
+    }
+
+
+    match /user_interests/{userId} {
+      allow read, write: if isSignedIn();
+      match /{allSubcollections=**} {
+        allow read, write: if isSignedIn();
+      }
+    }
+
+    match /campaign_analytics/{id} {
+      allow read, write: if true;
+    }
+    // 12. Ads collection
+    match /ads/{adId} {
+      allow read: if true;
+      allow create, update, delete: if isAdminOrModerator();
+    }
+
+    // 13. Ad Metrics (Impressions, Views, Clicks)
+    match /ad_impressions/{id} {
+      allow read: if isAdminOrModerator();
+      allow create: if true;
+    }
+    match /ad_views/{id} {
+      allow read: if isAdminOrModerator();
+      allow create: if true;
+    }
+    match /ad_clicks/{id} {
+      allow read: if isAdminOrModerator();
+      allow create: if true;
+    }
+
+    // 14. Audit Logs
+    match /audit_logs/{logId} {
+      allow read, create: if isAdminOrModerator();
+      allow update, delete: if false; // Immutable audit log
+    }
+
+    // 15. Hashtags & Tags
+    match /hashtags/{tagId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+    match /tags/{tagId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    // 16. Likes collection
+    match /likes/{likeId} {
+      allow read: if true;
+
+      allow create: if isSignedIn() &&
+        request.resource.data.keys().hasOnly([request.auth.uid]) &&
+        request.resource.data[request.auth.uid] == true;
+
+      allow update: if isSignedIn() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([request.auth.uid]) &&
+        (
+          (request.resource.data.get(request.auth.uid, false) == true) ||
+          (!(request.auth.uid in request.resource.data) && resource.data.get(request.auth.uid, false) == true)
+        );
+
+      allow delete: if isSignedIn() &&
+        (
+          resource.data.keys().size() == 0 ||
+          resource.data.keys().hasOnly([request.auth.uid]) ||
+          isAdminOrModerator()
+        );
+    }
+
+    // 17. Video Summaries & Public Videos Cache (approved-only publication)
+    match /video_summaries/{videoId} {
+      allow read: if true;
+      allow create: if isAdminOrModerator();
+      allow update: if isAdminOrModerator() ||
+        (isSignedIn() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['watchCount'])) ||
+        (isSignedIn() &&
+          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'description', 'hashtags', 'topic', 'isSponsored',
+            'crop', 'growthStage', 'region', 'relatedJournalId'
+          ]));
+      allow delete: if isAdminOrModerator() ||
+        (isSignedIn() &&
+          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid);
+    }
+    match /public_videos/{videoId} {
+      allow read: if true;
+      allow create: if isAdminOrModerator();
+      allow update: if isAdminOrModerator() ||
+        (isSignedIn() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['watchCount']));
+      allow delete: if isAdminOrModerator();
+    }
+
+    // 18. Watched Videos History
+    match /watched_videos/{id} {
+      allow read, write: if isSignedIn() &&
+        (resource.data.userId == request.auth.uid || request.resource.data.userId == request.auth.uid);
+    }
+
+    // 19. Following relationship
+    match /following/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // 20. Copyright Analysis & Moderation (Server/Admin only)
+    match /analysis_requests/{requestId} {
+      allow read: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdminOrModerator());
+      allow create: if isSignedIn() &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.status == 'requested' &&
+        request.resource.data.videoId is string &&
+        request.resource.data.assetVersion is int &&
+        getAfter(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.authorId == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /analysis_jobs/{jobId} {
+      allow read: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdminOrModerator());
+      allow write: if false;
+    }
+    match /analysis_results/{jobId} {
+      allow read: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdminOrModerator());
+      allow write: if false;
+    }
+    match /copyright_moderation_queue/{id} {
+      allow read, write: if isAdminOrModerator();
+    }
+    match /protected_sources/{videoId} {
+      allow read: if isAdminOrModerator() || (isSignedIn() && resource.data.authorId == request.auth.uid);
+      allow write: if isAdminOrModerator();
+    }
+    match /video_fingerprints/{id} {
+      allow read: if isAdminOrModerator() || (isSignedIn() && resource.data.get('authorId', '') == request.auth.uid);
+      allow write: if false;
+    }
+
+    // 21. Copyright Appeals & Immutable Moderation Audit Logs (WP3/WP4)
+    match /copyright_appeals/{appealId} {
+      allow read: if isSignedIn() && (
+        resource.data.authorId == request.auth.uid || isAdminOrModerator()
+      );
+      allow create: if isSignedIn() &&
+        request.resource.data.appealId == appealId &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.videoId is string &&
+        request.resource.data.videoId.size() > 0 &&
+        get(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.authorId == request.auth.uid &&
+        get(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.moderationStatus in ['copyright_restricted', 'rejected'] &&
+        request.resource.data.assetVersion is int &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() > 0 &&
+        request.resource.data.reason.size() <= 2000 &&
+        request.resource.data.get('evidenceNote', '') is string &&
+        request.resource.data.get('evidenceNote', '').size() <= 2000 &&
+        request.resource.data.get('evidenceUrl', '') is string &&
+        request.resource.data.get('evidenceUrl', '').size() <= 2048 &&
+        request.resource.data.get('reviewedBy', null) == null &&
+        request.resource.data.get('reviewedByUid', null) == null &&
+        request.resource.data.get('reviewedAtMs', null) == null &&
+        request.resource.data.get('decisionReason', null) == null;
+      allow update: if isAdminOrModerator() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'decisionReason', 'exemptionNote',
+          'reviewedBy', 'reviewedByUid', 'reviewedAtMs', 'updatedAtMs'
+        ]) &&
+        request.resource.data.status in ['pending', 'approved', 'rejected'] &&
+        (request.resource.data.status == 'pending' || (
+          request.resource.data.reviewedByUid == request.auth.uid &&
+          request.resource.data.decisionReason is string &&
+          request.resource.data.decisionReason.size() > 0
+        ));
+      allow delete: if false;
+    }
+
+    match /moderation_audit_logs/{logId} {
+      allow read: if isAdminOrModerator() || (
+        isSignedIn() && resource.data.get('actorUid', '') == request.auth.uid
+      );
+      allow create: if (
+        isAdminOrModerator() &&
+        request.resource.data.actorUid == request.auth.uid &&
+        request.resource.data.videoId is string &&
+        request.resource.data.action is string
+      ) || (
+        isSignedIn() &&
+        request.resource.data.actorType == 'creator' &&
+        request.resource.data.actorUid == request.auth.uid &&
+        request.resource.data.action in ['APPEAL_SUBMITTED', 'VIDEO_REPLACED'] &&
+        request.resource.data.videoId is string &&
+        getAfter(/databases/$(database)/documents/videos/$(request.resource.data.videoId)).data.authorId == request.auth.uid
+      );
+      allow update, delete: if false;
+    }
+  }
+}

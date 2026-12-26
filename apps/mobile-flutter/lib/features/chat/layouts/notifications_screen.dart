@@ -1,8 +1,10 @@
+import '../../../core/router/detail_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/theme/app_theme.dart';
+import 'package:go_router/go_router.dart';
 import '../providers/chat_provider.dart';
 import '../widgets/notification_tile.dart';
+import '../../auth/providers/auth_provider.dart';
 
 /// Màn hình thông báo hoạt động (Follow, Like, Comment, Chat, Appeals)
 /// Port từ InboxActivity.java trong Android project
@@ -12,20 +14,24 @@ class NotificationsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notificationsAsync = ref.watch(notificationsProvider);
+    final ownerUid = ref.watch(currentUserProvider)?.uid;
+    final colors = Theme.of(context).colorScheme;
+    final background = Theme.of(context).scaffoldBackgroundColor;
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        backgroundColor: AppTheme.backgroundColor,
+      backgroundColor: background,
+      appBar: DetailAppBar(
+        backgroundColor: background,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
+        leading: BackButton(
+          color: colors.onSurface,
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go('/inbox'),
         ),
-        title: const Text(
+        title: Text(
           'Tất cả hoạt động',
           style: TextStyle(
-            color: Colors.white,
+            color: colors.onSurface,
             fontSize: 18,
             fontWeight: FontWeight.bold,
           ),
@@ -33,31 +39,33 @@ class NotificationsScreen extends ConsumerWidget {
         centerTitle: true,
       ),
       body: notificationsAsync.when(
+        skipLoadingOnRefresh: false,
+        skipError: false,
         data: (notifications) {
           if (notifications.isEmpty) {
-            return const Center(
+            return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(
                     Icons.notifications_none_rounded,
                     size: 64,
-                    color: AppTheme.textHint,
+                    color: colors.onSurfaceVariant,
                   ),
-                  SizedBox(height: 16),
+                  const SizedBox(height: 16),
                   Text(
                     'Chưa có hoạt động nào',
                     style: TextStyle(
-                      color: AppTheme.textSecondary,
+                      color: colors.onSurface,
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  SizedBox(height: 8),
+                  const SizedBox(height: 8),
                   Text(
-                    'Các tương tác với video của bạn sẽ xuất hiện ở đây',
+                    'Thông báo hoạt động của bạn sẽ xuất hiện ở đây',
                     style: TextStyle(
-                      color: AppTheme.textHint,
+                      color: colors.onSurfaceVariant,
                       fontSize: 13,
                     ),
                   ),
@@ -70,7 +78,26 @@ class NotificationsScreen extends ConsumerWidget {
             itemCount: notifications.length,
             itemBuilder: (context, index) {
               final notif = notifications[index];
-              return NotificationTile(notification: notif);
+              return NotificationTile(
+                key: ValueKey('$ownerUid:${notif.notificationId}'),
+                notification: notif,
+                canOpen: () =>
+                    ownerUid != null &&
+                    ref.read(currentUserProvider)?.uid == ownerUid,
+                onRead: () async {
+                  final uid = ownerUid;
+                  if (uid == null ||
+                      ref.read(currentUserProvider)?.uid != uid) {
+                    throw StateError('Phiên đăng nhập đã thay đổi.');
+                  }
+                  await ref
+                      .read(chatRepositoryProvider)
+                      .markNotificationRead(uid, notif.notificationId);
+                  if (ref.read(currentUserProvider)?.uid != uid) {
+                    throw StateError('Phiên đăng nhập đã thay đổi.');
+                  }
+                },
+              );
             },
           );
         },
@@ -80,9 +107,18 @@ class NotificationsScreen extends ConsumerWidget {
           ),
         ),
         error: (error, _) => Center(
-          child: Text(
-            'Lỗi: $error',
-            style: const TextStyle(color: Colors.red),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Không thể tải thông báo. Vui lòng kiểm tra kết nối và thử lại.',
+                style: TextStyle(color: colors.error),
+              ),
+              TextButton(
+                onPressed: () => ref.invalidate(notificationsProvider),
+                child: const Text('Thử lại'),
+              ),
+            ],
           ),
         ),
       ),

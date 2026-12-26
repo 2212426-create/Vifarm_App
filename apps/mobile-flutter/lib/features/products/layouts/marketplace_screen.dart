@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/safe_image.dart';
 import '../../cart/providers/cart_provider.dart';
 import '../models/product_model.dart';
-import '../repositories/product_repository.dart';
+import '../repositories/product_pager.dart';
 
 /// Màn hình Chợ Nông Sản & Vật Tư Nông Nghiệp
 class MarketplaceScreen extends ConsumerStatefulWidget {
@@ -16,8 +18,11 @@ class MarketplaceScreen extends ConsumerStatefulWidget {
 }
 
 class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
+  Timer? _searchDebounce;
+  String _debouncedQuery = '';
   String _selectedCategory = 'Tất cả';
-  String _selectedRegion = 'Tất cả';
+  String _selectedProvince = 'Tất cả';
+  String _selectedDistrict = 'Tất cả';
   String _selectedSaleType = 'Tất cả';
   final _searchController = TextEditingController();
 
@@ -30,7 +35,7 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
     'Thiết bị & Máy nông nghiệp',
   ];
 
-  final List<String> _regions = [
+  final List<String> _provinces = [
     'Tất cả',
     'Lâm Đồng',
     'Đắk Lắk',
@@ -40,8 +45,135 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
     'TP.HCM',
   ];
 
+  static const Map<String, List<String>> _provinceDistricts = {
+    'Lâm Đồng': [
+      'Tất cả',
+      'Đà Lạt',
+      'Bảo Lộc',
+      'Đức Trọng',
+      'Đơn Dương',
+      'Di Linh',
+      'Lạc Dương',
+      'Lâm Hà',
+      'Bảo Lâm',
+      'Đạ Huoai',
+      'Đạ Tẻh',
+      'Cát Tiên',
+    ],
+    'Đắk Lắk': [
+      'Tất cả',
+      'Buôn Ma Thuột',
+      'Buôn Hồ',
+      'Krông Pắc',
+      'Cư M\'gar',
+      'Ea Kar',
+      'Krông Năng',
+      'Krông Búk',
+    ],
+    'Gia Lai': [
+      'Tất cả',
+      'Pleiku',
+      'An Khê',
+      'Ayun Pa',
+      'Chư Sê',
+      'Đak Đoa',
+      'Ia Grai',
+    ],
+    'Đồng Nai': [
+      'Tất cả',
+      'Biên Hòa',
+      'Long Khánh',
+      'Long Thành',
+      'Nhơn Trạch',
+      'Định Quán',
+      'Xuân Lộc',
+    ],
+    'Cần Thơ': [
+      'Tất cả',
+      'Ninh Kiều',
+      'Cái Răng',
+      'Bình Thủy',
+      'Ô Môn',
+      'Thốt Nốt',
+      'Phong Điền',
+    ],
+    'TP.HCM': [
+      'Tất cả',
+      'Củ Chi',
+      'Hóc Môn',
+      'Bình Chánh',
+      'Cần Giờ',
+      'Thủ Đức',
+    ],
+  };
+
+  static const List<String> _popularSuggestions = [
+    'Lúa',
+    'Lúa giống',
+    'Lan hồ điệp',
+    'Lạc',
+    'Lê',
+    'Sầu riêng',
+    'Sầu riêng Ri6',
+    'Su su',
+    'Sâm ngọc linh',
+    'Phân bón',
+    'Phân NPK',
+    'Phân hữu cơ',
+    'Cà phê',
+    'Cà chua',
+    'Cây giống',
+    'Tiêu',
+    'Trà / Chè',
+    'Bơ 034',
+    'Bưởi da xanh',
+    'Rau củ sạch',
+    'Dưa lưới',
+    'Khoai lang',
+    'Ngô / Bắp',
+    'Thuốc BVTV',
+  ];
+
+  static String _removeAccents(String str) {
+    const withAccents =
+        'áàảãạăắằẳẵặâấầẩẫậéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ';
+    const withoutAccents =
+        'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd';
+    var out = str;
+    for (var i = 0; i < withAccents.length; i++) {
+      out = out.replaceAll(withAccents[i], withoutAccents[i]);
+    }
+    return out;
+  }
+
+  List<String> get _matchingSuggestions {
+    final text = _searchController.text.trim().toLowerCase();
+    if (text.isEmpty) return const [];
+    final unaccentedText = _removeAccents(text);
+
+    return _popularSuggestions
+        .where((item) {
+          final itemLower = item.toLowerCase();
+          final itemUnaccented = _removeAccents(itemLower);
+          return itemLower.startsWith(text) ||
+              itemUnaccented.startsWith(unaccentedText) ||
+              itemLower.contains(text) ||
+              itemUnaccented.contains(unaccentedText);
+        })
+        .take(6)
+        .toList();
+  }
+
+  String get _effectiveRegionFilter {
+    if (_selectedDistrict != 'Tất cả') {
+      return _selectedDistrict;
+    }
+    return _selectedProvince;
+  }
+
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -51,12 +183,18 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cartCount = ref.watch(cartItemCountProvider);
 
-    final productsAsync = ref.watch(marketplaceProductsStreamProvider((
+    final pageProvider = productPagerProvider((
+      seller: null,
+      owner: false,
+      status: null,
       category: _selectedCategory,
-      region: _selectedRegion,
+      region: _effectiveRegionFilter,
       saleType: _selectedSaleType,
-      query: _searchController.text,
-    )));
+      query: _debouncedQuery,
+    ));
+    final page = ref.watch(pageProvider);
+    final pager = ref.read(pageProvider.notifier);
+    final productsAsync = page.content;
 
     return Scaffold(
       appBar: AppBar(
@@ -127,15 +265,87 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                         ? IconButton(
                             icon: const Icon(Icons.clear),
                             onPressed: () {
+                              _searchDebounce?.cancel();
+                              _debouncedQuery = '';
                               _searchController.clear();
                               setState(() {});
                             },
                           )
                         : null,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                   ),
-                  onChanged: (val) => setState(() {}),
+                  onChanged: (val) {
+                    setState(() {});
+                    _searchDebounce?.cancel();
+                    _searchDebounce = Timer(
+                      const Duration(milliseconds: 350),
+                      () {
+                        if (mounted) setState(() => _debouncedQuery = val);
+                      },
+                    );
+                  },
                 ),
+
+                // Gợi ý tìm kiếm tức thì theo chữ cái đầu (VD: L -> Lúa, S -> Sầu riêng)
+                if (_matchingSuggestions.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    height: 28,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _matchingSuggestions.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 6),
+                      itemBuilder: (context, index) {
+                        final suggestion = _matchingSuggestions[index];
+                        return InkWell(
+                          onTap: () {
+                            _searchDebounce?.cancel();
+                            _debouncedQuery = suggestion;
+                            _searchController.text = suggestion;
+                            setState(() {});
+                          },
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withAlpha(25),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: AppColors.primary.withAlpha(80),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.search,
+                                  size: 12,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  suggestion,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
 
                 // Category Chips
@@ -144,7 +354,8 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: _categories.length,
-                    separatorBuilder: (context, index) => const SizedBox(width: 8),
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(width: 8),
                     itemBuilder: (context, index) {
                       final cat = _categories[index];
                       final isSelected = _selectedCategory == cat;
@@ -153,7 +364,9 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                           cat,
                           style: TextStyle(
                             fontSize: 12,
-                            color: isSelected ? Colors.white : (isDark ? Colors.white70 : Colors.black87),
+                            color: isSelected
+                                ? Colors.white
+                                : (isDark ? Colors.white70 : Colors.black87),
                           ),
                         ),
                         selected: isSelected,
@@ -167,50 +380,136 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                 ),
                 const SizedBox(height: 6),
 
-                // Filter row for Region & SaleType
+                // Filter row for Region (Province) & SaleType
                 Row(
                   children: [
-                    const Icon(Icons.location_on_outlined, size: 16, color: AppColors.primary),
+                    const Icon(
+                      Icons.location_on_outlined,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
                     const SizedBox(width: 4),
                     DropdownButton<String>(
-                      value: _selectedRegion,
+                      value: _selectedProvince,
                       underline: const SizedBox.shrink(),
                       isDense: true,
+                      menuMaxHeight: 250,
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                        color: isDark
+                            ? AppColors.darkTextPrimary
+                            : AppColors.lightTextPrimary,
                       ),
-                      items: _regions.map((r) {
+                      items: _provinces.map((r) {
                         return DropdownMenuItem(value: r, child: Text(r));
                       }).toList(),
                       onChanged: (val) {
-                        if (val != null) setState(() => _selectedRegion = val);
+                        if (val != null) {
+                          setState(() {
+                            _selectedProvince = val;
+                            _selectedDistrict = 'Tất cả';
+                          });
+                        }
                       },
                     ),
                     const Spacer(),
-                    const Icon(Icons.sell_outlined, size: 16, color: AppColors.accentBrown),
+                    const Icon(
+                      Icons.sell_outlined,
+                      size: 16,
+                      color: AppColors.accentBrown,
+                    ),
                     const SizedBox(width: 4),
                     DropdownButton<String>(
                       value: _selectedSaleType,
                       underline: const SizedBox.shrink(),
                       isDense: true,
+                      menuMaxHeight: 250,
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
+                        color: isDark
+                            ? AppColors.darkTextPrimary
+                            : AppColors.lightTextPrimary,
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'Tất cả', child: Text('Tất cả hình thức')),
-                        DropdownMenuItem(value: 'fixed_price', child: Text('Giá niêm yết')),
-                        DropdownMenuItem(value: 'quote_required', child: Text('Cần báo giá')),
+                        DropdownMenuItem(
+                          value: 'Tất cả',
+                          child: Text('Tất cả hình thức'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'fixed_price',
+                          child: Text('Giá niêm yết'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'quote_required',
+                          child: Text('Cần báo giá'),
+                        ),
                       ],
                       onChanged: (val) {
-                        if (val != null) setState(() => _selectedSaleType = val);
+                        if (val != null) {
+                          setState(() => _selectedSaleType = val);
+                        }
                       },
                     ),
                   ],
                 ),
+                // Thanh chọn thành phố / thị xã / thị trấn trong tỉnh
+                if (_selectedProvince != 'Tất cả' &&
+                    _provinceDistricts.containsKey(_selectedProvince)) ...[
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    height: 28,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _provinceDistricts[_selectedProvince]!.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 6),
+                      itemBuilder: (context, idx) {
+                        final d = _provinceDistricts[_selectedProvince]![idx];
+                        final isSel = _selectedDistrict == d;
+                        final label = d == 'Tất cả' ? 'Toàn tỉnh' : d;
+                        return InkWell(
+                          onTap: () => setState(() => _selectedDistrict = d),
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isSel
+                                  ? AppColors.primary
+                                  : AppColors.primary.withAlpha(20),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: isSel
+                                    ? AppColors.primary
+                                    : AppColors.primary.withAlpha(60),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Center(
+                              child: Text(
+                                label,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: isSel
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                  color: isSel
+                                      ? Colors.white
+                                      : (isDark
+                                            ? Colors.white70
+                                            : AppColors.primary),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -227,10 +526,16 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                         Icon(
                           Icons.storefront_outlined,
                           size: 64,
-                          color: isDark ? AppColors.darkTextHint : AppColors.lightTextHint,
+                          color: isDark
+                              ? AppColors.darkTextHint
+                              : AppColors.lightTextHint,
                         ),
                         const SizedBox(height: 12),
-                        const Text('Không tìm thấy sản phẩm phù hợp.'),
+                        Text(
+                          page.hasMore
+                              ? 'Chưa có kết quả trong các trang đã tải.'
+                              : 'Không tìm thấy sản phẩm phù hợp.',
+                        ),
                       ],
                     ),
                   );
@@ -252,9 +557,15 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, stack) => Center(child: Text('Lỗi: $err')),
+              error: (err, stack) => Center(
+                child: TextButton(
+                  onPressed: () => pager.refresh(),
+                  child: const Text('Không tải được sản phẩm. Thử lại'),
+                ),
+              ),
             ),
           ),
+          ProductPageControls(page: page, pager: pager),
         ],
       ),
     );
@@ -268,8 +579,6 @@ class _ProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Card(
       clipBehavior: Clip.antiAlias,
       elevation: 1,
@@ -284,24 +593,23 @@ class _ProductCard extends StatelessWidget {
             Expanded(
               child: Stack(
                 children: [
-                  Container(
-                    width: double.infinity,
-                    color: AppColors.primary.withAlpha(20),
-                    child: product.images.isNotEmpty
-                        ? Image.network(
-                            product.images.first,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) =>
-                                const Icon(Icons.image, size: 48, color: Colors.grey),
-                          )
-                        : const Icon(Icons.grass, size: 48, color: AppColors.primary),
+                  Positioned.fill(
+                    child: SafeImage(
+                      imageUrl: SafeImage.getFirstValidUrl(product.images),
+                      fit: BoxFit.cover,
+                      memCacheWidth: 480,
+                      placeholderIcon: Icons.grass,
+                    ),
                   ),
                   // SaleType Badge
                   Positioned(
                     top: 6,
                     left: 6,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: product.saleType == 'fixed_price'
                             ? AppColors.primary
@@ -309,7 +617,9 @@ class _ProductCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
-                        product.saleType == 'fixed_price' ? 'Giá niêm yết' : 'Báo giá',
+                        product.saleType == 'fixed_price'
+                            ? 'Giá niêm yết'
+                            : 'Báo giá',
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 10,
@@ -332,7 +642,10 @@ class _ProductCard extends StatelessWidget {
                     product.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
                   ),
                   const SizedBox(height: 4),
 
@@ -359,12 +672,21 @@ class _ProductCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(Icons.location_on, size: 12, color: Colors.grey),
+                      const Icon(
+                        Icons.location_on,
+                        size: 12,
+                        color: Colors.grey,
+                      ),
                       const SizedBox(width: 2),
                       Expanded(
                         child: Text(
-                          product.region.isNotEmpty ? product.region : 'Toàn quốc',
-                          style: const TextStyle(fontSize: 10, color: Colors.grey),
+                          product.region.isNotEmpty
+                              ? product.region
+                              : 'Toàn quốc',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: Colors.grey,
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

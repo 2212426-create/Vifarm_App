@@ -1,3 +1,4 @@
+import '../../../core/media/cloudinary_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -23,9 +24,9 @@ class SellerOverviewScreen extends ConsumerWidget {
     final storeAsync = ref.watch(userStoreStreamProvider(currentUser.uid));
     final ordersAsync = ref.watch(userOrdersStreamProvider(currentUser.uid));
     final quotesAsync = ref.watch(userQuotesStreamProvider(currentUser.uid));
-    final productsAsync = ref.watch(sellerProductsStreamProvider(currentUser.uid));
-
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final productsAsync = ref.watch(
+      sellerProductsStreamProvider(currentUser.uid),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -54,19 +55,23 @@ class SellerOverviewScreen extends ConsumerWidget {
                 if (store.status == 'pending') {
                   bannerBg = Colors.blue;
                   bannerIcon = Icons.hourglass_top;
-                  bannerText = 'Hồ sơ đăng ký v${store.version} đang chờ Ban quản trị xét duyệt.';
+                  bannerText =
+                      'Hồ sơ đăng ký v${store.version} đang chờ Ban quản trị xét duyệt.';
                 } else if (store.status == 'needs_changes') {
                   bannerBg = Colors.orange;
                   bannerIcon = Icons.warning_amber;
-                  bannerText = 'Yêu cầu bổ sung hồ sơ v${store.version}: ${store.rejectionReason ?? "Vui lòng cập nhật lại thông tin."}';
+                  bannerText =
+                      'Yêu cầu bổ sung hồ sơ v${store.version}: ${store.rejectionReason ?? "Vui lòng cập nhật lại thông tin."}';
                 } else if (store.status == 'rejected') {
                   bannerBg = Colors.red;
                   bannerIcon = Icons.cancel;
-                  bannerText = 'Hồ sơ v${store.version} bị từ chối: ${store.rejectionReason ?? "Không đạt tiêu chuẩn xác minh."}';
+                  bannerText =
+                      'Hồ sơ v${store.version} bị từ chối: ${store.rejectionReason ?? "Không đạt tiêu chuẩn xác minh."}';
                 } else {
                   bannerBg = Colors.green;
                   bannerIcon = Icons.verified;
-                  bannerText = 'Gian hàng v${store.version} đã được Ban quản trị xác minh chính thức.';
+                  bannerText =
+                      'Gian hàng v${store.version} đã được Ban quản trị xác minh chính thức.';
                 }
 
                 return Column(
@@ -86,12 +91,19 @@ class SellerOverviewScreen extends ConsumerWidget {
                           Expanded(
                             child: Text(
                               bannerText,
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: bannerBg),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: bannerBg,
+                              ),
                             ),
                           ),
-                          if (store.status == 'needs_changes' || store.status == 'rejected')
+                          if (store.status == 'needs_changes' ||
+                              store.status == 'rejected')
                             TextButton(
-                              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                              style: TextButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                              ),
                               onPressed: () => context.push('/store/register'),
                               child: const Text('Cập nhật'),
                             ),
@@ -107,30 +119,61 @@ class SellerOverviewScreen extends ConsumerWidget {
                             CircleAvatar(
                               radius: 28,
                               backgroundColor: AppColors.primary.withAlpha(30),
-                              backgroundImage: store.avatarUrl.isNotEmpty ? NetworkImage(store.avatarUrl) : null,
-                              child: store.avatarUrl.isEmpty ? const Icon(Icons.store, color: AppColors.primary) : null,
+                              backgroundImage: store.avatarUrl.isNotEmpty
+                                  ? NetworkImage(
+                                      cloudinaryImageDelivery(
+                                        store.avatarUrl,
+                                        displayWidth: 56,
+                                      ),
+                                    )
+                                  : null,
+                              child: store.avatarUrl.isEmpty
+                                  ? const Icon(
+                                      Icons.store,
+                                      color: AppColors.primary,
+                                    )
+                                  : null,
                             ),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(store.storeName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                                  Text(
+                                    store.storeName,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                    ),
+                                  ),
                                   const SizedBox(height: 2),
-                                  Text('${store.region} • ${store.storeType == "individual" ? "Cá nhân/Nhà vườn" : "Đơn vị kinh doanh"}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                                  Text(
+                                    '${store.region} • ${store.storeType == "individual" ? "Cá nhân/Nhà vườn" : "Đơn vị kinh doanh"}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
                               decoration: BoxDecoration(
-                                color: store.canSell ? AppColors.success.withAlpha(30) : AppColors.warning.withAlpha(30),
+                                color: store.canSell
+                                    ? AppColors.success.withAlpha(30)
+                                    : AppColors.warning.withAlpha(30),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 store.canSell ? 'Hoạt động' : 'Tạm ngưng',
                                 style: TextStyle(
-                                  color: store.canSell ? AppColors.success : AppColors.warning,
+                                  color: store.canSell
+                                      ? AppColors.success
+                                      : AppColors.warning,
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -148,6 +191,12 @@ class SellerOverviewScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
 
+            ListTile(
+              leading: const Icon(Icons.local_shipping_outlined),
+              title: const Text('Cài đặt vận chuyển'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/seller/shipping'),
+            ),
             // Quick Add Product Button
             SizedBox(
               width: double.infinity,
@@ -157,7 +206,13 @@ class SellerOverviewScreen extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 icon: const Icon(Icons.add_business, color: Colors.white),
-                label: const Text('Đăng Sản Phẩm Mới', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                label: const Text(
+                  'Đăng Sản Phẩm Mới',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
                 onPressed: () {
                   context.push('/marketplace/products/create');
                 },
@@ -166,7 +221,14 @@ class SellerOverviewScreen extends ConsumerWidget {
             const SizedBox(height: 20),
 
             // Metrics Section
-            const Text('Chỉ số vận hành', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.primary)),
+            const Text(
+              'Chỉ số vận hành',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+                color: AppColors.primary,
+              ),
+            ),
             const SizedBox(height: 12),
 
             Row(
@@ -175,7 +237,14 @@ class SellerOverviewScreen extends ConsumerWidget {
                 Expanded(
                   child: ordersAsync.when(
                     data: (orders) {
-                      final pendingCount = orders.where((o) => o.sellerId == currentUser.uid && (o.status == 'pending_seller_confirmation' || o.status == 'confirmed')).length;
+                      final pendingCount = orders
+                          .where(
+                            (o) =>
+                                o.sellerId == currentUser.uid &&
+                                (o.status == 'pending_seller_confirmation' ||
+                                    o.status == 'confirmed'),
+                          )
+                          .length;
                       return _MetricTile(
                         title: 'Đơn cần xử lý',
                         count: '$pendingCount',
@@ -184,8 +253,18 @@ class SellerOverviewScreen extends ConsumerWidget {
                         onTap: () => context.push('/seller/orders'),
                       );
                     },
-                    loading: () => _MetricTile(title: 'Đơn cần xử lý', count: '...', icon: Icons.receipt_long, color: AppColors.primary),
-                    error: (e, s) => _MetricTile(title: 'Đơn cần xử lý', count: '0', icon: Icons.receipt_long, color: AppColors.primary),
+                    loading: () => _MetricTile(
+                      title: 'Đơn cần xử lý',
+                      count: '...',
+                      icon: Icons.receipt_long,
+                      color: AppColors.primary,
+                    ),
+                    error: (e, s) => _MetricTile(
+                      title: 'Đơn cần xử lý',
+                      count: '—',
+                      icon: Icons.receipt_long,
+                      color: AppColors.primary,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -194,7 +273,13 @@ class SellerOverviewScreen extends ConsumerWidget {
                 Expanded(
                   child: quotesAsync.when(
                     data: (quotes) {
-                      final pendingCount = quotes.where((q) => q.sellerId == currentUser.uid && q.status == 'pending').length;
+                      final pendingCount = quotes
+                          .where(
+                            (q) =>
+                                q.sellerId == currentUser.uid &&
+                                q.status == 'pending',
+                          )
+                          .length;
                       return _MetricTile(
                         title: 'Báo giá mới',
                         count: '$pendingCount',
@@ -203,8 +288,18 @@ class SellerOverviewScreen extends ConsumerWidget {
                         onTap: () => context.push('/seller/orders'),
                       );
                     },
-                    loading: () => _MetricTile(title: 'Báo giá mới', count: '...', icon: Icons.sell_outlined, color: AppColors.accentBrown),
-                    error: (e, s) => _MetricTile(title: 'Báo giá mới', count: '0', icon: Icons.sell_outlined, color: AppColors.accentBrown),
+                    loading: () => _MetricTile(
+                      title: 'Báo giá mới',
+                      count: '...',
+                      icon: Icons.sell_outlined,
+                      color: AppColors.accentBrown,
+                    ),
+                    error: (e, s) => _MetricTile(
+                      title: 'Báo giá mới',
+                      count: '—',
+                      icon: Icons.sell_outlined,
+                      color: AppColors.accentBrown,
+                    ),
                   ),
                 ),
               ],
@@ -217,7 +312,9 @@ class SellerOverviewScreen extends ConsumerWidget {
                 Expanded(
                   child: productsAsync.when(
                     data: (products) {
-                      final lowStockCount = products.where((p) => p.stock <= 5).length;
+                      final lowStockCount = products
+                          .where((p) => p.stock <= 5)
+                          .length;
                       return _MetricTile(
                         title: 'Sắp hết hàng',
                         count: '$lowStockCount',
@@ -226,8 +323,18 @@ class SellerOverviewScreen extends ConsumerWidget {
                         onTap: () => context.push('/seller/products'),
                       );
                     },
-                    loading: () => _MetricTile(title: 'Sắp hết hàng', count: '...', icon: Icons.warning_amber, color: Colors.orange),
-                    error: (e, s) => _MetricTile(title: 'Sắp hết hàng', count: '0', icon: Icons.warning_amber, color: Colors.orange),
+                    loading: () => _MetricTile(
+                      title: 'Sắp hết hàng',
+                      count: '...',
+                      icon: Icons.warning_amber,
+                      color: Colors.orange,
+                    ),
+                    error: (e, s) => _MetricTile(
+                      title: 'Sắp hết hàng',
+                      count: '?',
+                      icon: Icons.warning_amber,
+                      color: Colors.orange,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -236,7 +343,9 @@ class SellerOverviewScreen extends ConsumerWidget {
                 Expanded(
                   child: productsAsync.when(
                     data: (products) {
-                      final activeCount = products.where((p) => p.status == 'active').length;
+                      final activeCount = products
+                          .where((p) => p.status == 'active')
+                          .length;
                       return _MetricTile(
                         title: 'SP đang bán',
                         count: '$activeCount',
@@ -245,8 +354,18 @@ class SellerOverviewScreen extends ConsumerWidget {
                         onTap: () => context.push('/seller/products'),
                       );
                     },
-                    loading: () => _MetricTile(title: 'SP đang bán', count: '...', icon: Icons.storefront, color: Colors.blue),
-                    error: (e, s) => _MetricTile(title: 'SP đang bán', count: '0', icon: Icons.storefront, color: Colors.blue),
+                    loading: () => _MetricTile(
+                      title: 'SP đang bán',
+                      count: '...',
+                      icon: Icons.storefront,
+                      color: Colors.blue,
+                    ),
+                    error: (e, s) => _MetricTile(
+                      title: 'SP đang bán',
+                      count: '?',
+                      icon: Icons.storefront,
+                      color: Colors.blue,
+                    ),
                   ),
                 ),
               ],
@@ -288,11 +407,24 @@ class _MetricTile extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Icon(icon, color: color, size: 22),
-                  Text(count, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: color)),
+                  Text(
+                    count,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: color,
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 8),
-              Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ],
           ),
         ),

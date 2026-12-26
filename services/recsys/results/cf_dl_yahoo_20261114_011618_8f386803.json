@@ -1,0 +1,134 @@
+{
+  "dataset": "yahoo",
+  "families": {
+    "MF": "CF, model-based",
+    "NeuMF": "NCF, deep"
+  },
+  "per_seed": {
+    "46": {
+      "MF": {
+        "NDCG@5": 0.5742024954398723,
+        "Recall@5": 0.7243235511258768,
+        "Recall@5_bounded": 0.7300193798449611,
+        "Precision@5": 0.26813953488372094,
+        "HitRate@5": 0.8633720930232558,
+        "AUC": 0.6952963796921765,
+        "best_epoch": 5,
+        "best_val_ndcg": 0.5820551848028384,
+        "checkpoint_path": "D:\\University\\DoAnChuyenNganh\\ViFarm_App\\services\\recsys\\checkpoints\\cf_dl\\yahoo_mf_cfdl_seed46_v4_59599ce6d2ca6cad.pt"
+      },
+      "NeuMF": {
+        "NDCG@5": 0.6370378105193875,
+        "Recall@5": 0.7733003414544113,
+        "Recall@5_bounded": 0.7791472868217053,
+        "Precision@5": 0.28627906976744194,
+        "HitRate@5": 0.8936046511627908,
+        "AUC": 0.7422574338161028,
+        "best_epoch": 14,
+        "best_val_ndcg": 0.6554862125928715,
+        "checkpoint_path": "D:\\University\\DoAnChuyenNganh\\ViFarm_App\\services\\recsys\\checkpoints\\cf_dl\\yahoo_neumf_cfdl_seed46_v4_4438ce1571f6d796.pt"
+      }
+    }
+  },
+  "user_paired": {
+    "46": {
+      "NeuMF vs MF": {
+        "mean_delta_ndcg": 0.0628353150795152,
+        "CI95_halfwidth": 0.016854192082754717,
+        "wilcoxon_p": 8.04648187359977e-14,
+        "users": 1720,
+        "users_changed": 1341,
+        "wins": 798,
+        "losses": 543
+      }
+    }
+  },
+  "seed_paired": {},
+  "summary": {
+    "MF": {
+      "NDCG@5": {
+        "mean": 0.5742024954398723,
+        "std": null,
+        "n": 1
+      },
+      "Recall@5": {
+        "mean": 0.7243235511258768,
+        "std": null,
+        "n": 1
+      },
+      "Recall@5_bounded": {
+        "mean": 0.7300193798449611,
+        "std": null,
+        "n": 1
+      },
+      "AUC": {
+        "mean": 0.6952963796921765,
+        "std": null,
+        "n": 1
+      }
+    },
+    "NeuMF": {
+      "NDCG@5": {
+        "mean": 0.6370378105193875,
+        "std": null,
+        "n": 1
+      },
+      "Recall@5": {
+        "mean": 0.7733003414544113,
+        "std": null,
+        "n": 1
+      },
+      "Recall@5_bounded": {
+        "mean": 0.7791472868217053,
+        "std": null,
+        "n": 1
+      },
+      "AUC": {
+        "mean": 0.7422574338161028,
+        "std": null,
+        "n": 1
+      }
+    }
+  },
+  "run_id": "20261114_011618_8f386803",
+  "smoke": false,
+  "smoke_users": null,
+  "seeds": [
+    46
+  ],
+  "models": [
+    "MF",
+    "NeuMF"
+  ],
+  "epochs_override": null,
+  "ncf_config": {
+    "embedding_dim": 8,
+    "layers": [
+      64,
+      32,
+      16,
+      8
+    ],
+    "num_negatives": 4,
+    "lr": 0.001,
+    "batch_size": 256,
+    "optimizer": "adam",
+    "epochs": 100,
+    "patience": null
+  },
+  "mf_config": {
+    "embedding_dim": 64,
+    "epochs": 100,
+    "lr": 0.0005,
+    "weight_decay": 1e-06,
+    "batch_size": 2048,
+    "patience": 5,
+    "loss_name": "mse",
+    "decay_scope": "all",
+    "scheduler_name": "none",
+    "train_global_bias": false,
+    "init_scheme": "author_uniform"
+  },
+  "code_sha256": "97ca516a40dfbf2fdf854a444308ecd5bc773604788ff2bff0d126c5ef577e96",
+  "protocol": "iDCF H30 (same data and evaluator as MF/iDCF); NCF follows the author code defaults, not a reproduction of the NCF paper experiments"
+}

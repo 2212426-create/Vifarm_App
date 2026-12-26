@@ -23,8 +23,8 @@ theo paper; bản theo chữ paper chạy bằng `ivae_overrides=dict(prior_mean
 | Eq. (15): C=.9 C1+.9 C2 | Mean và variance ghép theo hai draw Gaussian độc lập |
 | Eq. (23)–(25): MF và kỳ vọng dự đoán, BCE | Định nghĩa xác suất sigmoid(MF + latent score), lấy kỳ vọng xác suất trước BCE; phi=lambda=1 |
 
-Mã mới: [ividr_reference.py](../../src/models/ividr/ividr_reference.py).
-[Pipeline](../../src/models/ividr/train_ividr.py) gọi `implementation=reference_v2`.
+Mã mới: [ividr_reference.py](https://github.com/Trug-Kin/TikTokCloneProject/blob/3c27d136daec7bb809b00ba4dfbffe771f539bef/services/recsys/src/models/ividr/ividr_reference.py).
+[Pipeline](https://github.com/Trug-Kin/TikTokCloneProject/blob/3c27d136daec7bb809b00ba4dfbffe771f539bef/services/recsys/src/models/ividr/train_ividr.py) gọi `implementation=reference_v2`.
 Feedback có model identity `ividr_reference`, architecture `ividr_reference_bce_v2`;
 stage1 là `paper_ivae_learned_instruments_v2`. Tên trên bảng: IViDR (trước 28/10/2026 hiển thị IViDR-BCE).
 

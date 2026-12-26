@@ -6,8 +6,9 @@ class Validators {
   static final _emailRegex = RegExp(r'^[\w\-.]+@([\w\-]+\.)+[\w\-]{2,}$');
   static final _phoneRegex = RegExp(r'^(0|\+84)\d{9}$');
   static final _usernameRegex = RegExp(r'^[a-zA-Z_][a-zA-Z_0-9]{2,}$');
-  static final _dateRegex =
-      RegExp(r'^(0?[1-9]|1\d|2\d|3[01])/(0[1-9]|1[0-2])/(\d{4})$');
+  static final _dateRegex = RegExp(
+    r'^(0?[1-9]|1\d|2\d|3[01])/(0[1-9]|1[0-2])/(\d{4})$',
+  );
 
   /// Kiểm tra email hợp lệ
   static String? validateEmail(String? value) {
@@ -65,7 +66,7 @@ class Validators {
   }
 
   /// Kiểm tra ngày sinh (dd/MM/yyyy, tối thiểu 16 tuổi)
-  static String? validateBirthdate(String? value) {
+  static String? validateBirthdate(String? value, {DateTime? now}) {
     if (value == null || value.isEmpty) return null; // Không bắt buộc
     if (!_dateRegex.hasMatch(value)) {
       return 'Ngày sinh không hợp lệ (dd/MM/yyyy)';
@@ -76,8 +77,13 @@ class Validators {
       final month = int.parse(parts[1]);
       final year = int.parse(parts[2]);
       final date = DateTime(year, month, day);
-      final now = DateTime.now();
-      final age = now.year - date.year;
+      if (date.year != year || date.month != month || date.day != day) {
+        return 'Ngày sinh không hợp lệ';
+      }
+      final today = now ?? DateTime.now();
+      var age = today.year - date.year;
+      if (today.month < month || (today.month == month && today.day < day))
+        age--;
       if (age < 16) {
         return 'Bạn phải đủ 16 tuổi trở lên';
       }

@@ -1,8 +1,21 @@
+import '../../../core/utils/text_utils.dart';
+import '../../../core/media/media_thumbnail.dart';
+
 /// Model video - ánh xạ từ Firestore collection "videos"
 /// Bổ sung các trường dữ liệu nông nghiệp cho "Nông Video"
 class VideoModel {
   final String videoId;
   final String videoUri;
+  final String? playbackUrl;
+  final String? thumbnailUrl;
+  final String status;
+  final String? mediaState;
+  bool get isPubliclyApproved =>
+      isPublic &&
+      moderationStatus == 'approved' &&
+      status == 'active' &&
+      [null, 'validated', 'ready', 'published'].contains(mediaState);
+  final String thumbnailUri;
   final String authorId;
   final String username;
   final String description;
@@ -35,6 +48,11 @@ class VideoModel {
   VideoModel({
     required this.videoId,
     required this.videoUri,
+    this.playbackUrl,
+    this.thumbnailUrl,
+    this.status = 'active',
+    this.mediaState,
+    this.thumbnailUri = '',
     required this.authorId,
     this.username = '',
     this.description = '',
@@ -91,8 +109,21 @@ class VideoModel {
     }
 
     return VideoModel(
-      videoId: vId.isNotEmpty ? vId : (id ?? ''),
+      videoId: id ?? vId,
       videoUri: map['videoUri'] as String? ?? '',
+      playbackUrl: map['playbackUrl'] as String?,
+      thumbnailUrl: map['thumbnailUrl'] as String?,
+      status: map['status'] as String? ?? '',
+      mediaState: map['mediaState'] as String?,
+      thumbnailUri:
+          (map['thumbnailUri'] as String? ??
+                  map['thumbnailUrl'] as String? ??
+                  '')
+              .isNotEmpty
+          ? (map['thumbnailUri'] as String? ??
+                map['thumbnailUrl'] as String? ??
+                '')
+          : cloudinaryVideoThumbnail(map['videoUri'] as String? ?? ''),
       authorId: map['authorId'] as String? ?? '',
       username: map['username'] as String? ?? '',
       description: map['description'] as String? ?? '',
@@ -126,16 +157,28 @@ class VideoModel {
           const [],
       latitude: (map['latitude'] as num?)?.toDouble(),
       longitude: (map['longitude'] as num?)?.toDouble(),
-      isPublic: map['isPublic'] as bool? ?? true,
+      isPublic: map['isPublic'] as bool? ?? false,
     );
   }
 
   Map<String, dynamic> toMap() => {
     'videoId': videoId,
     'videoUri': videoUri,
+    if (playbackUrl != null) 'playbackUrl': playbackUrl,
+    if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
+    'status': status,
+    if (mediaState != null) 'mediaState': mediaState,
+    'thumbnailUri': thumbnailUri,
     'authorId': authorId,
     'username': username,
     'description': description,
+    'searchPrefixes': TextUtils.searchPrefixes([
+      description,
+      username,
+      ...hashtags,
+      crop ?? '',
+      technicalTopic ?? '',
+    ]),
     'moderationStatus': moderationStatus,
     'totalComments': totalComments,
     'totalLikes': totalLikes,
@@ -188,6 +231,11 @@ class VideoModel {
     return VideoModel(
       videoId: videoId ?? this.videoId,
       videoUri: videoUri ?? this.videoUri,
+      playbackUrl: playbackUrl,
+      thumbnailUrl: thumbnailUrl,
+      status: status,
+      mediaState: mediaState,
+      thumbnailUri: thumbnailUri,
       authorId: authorId ?? this.authorId,
       username: username ?? this.username,
       description: description ?? this.description,

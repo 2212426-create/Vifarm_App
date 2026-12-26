@@ -1,7 +1,9 @@
+> **ViFarm nhóm 32 — source chính thức trong Downloads.** Xem [báo cáo phục hồi và hướng dẫn chạy](docs/VIFARM_DATABASE_AND_FUNCTIONAL_RECOVERY.md) để biết cấu hình Firebase, kiểm thử thực tế và các chặn triển khai. Entry point Android/Web: `apps/mobile-flutter/lib/main.dart`. Gói hiện tại chưa đủ điều kiện publish production.
+
 # 📱 TopTop (TikTok Clone Ecosystem) - Hệ Sinh Thái Mạng Xã Hội Video Ngắn Tích Hợp AI
 
 [![Android Support](https://img.shields.io/badge/Android-SDK%2024%2B-brightgreen.svg?style=for-the-badge&logo=android)](https://developer.android.com/)
-[![React Version](https://img.shields.io/badge/React-18.x-blue.svg?style=for-the-badge&logo=react)](https://react.dev/)
+[![React Version](https://img.shields.io/badge/React-19.x-blue.svg?style=for-the-badge&logo=react)](https://react.dev/)
 [![Firebase Integration](https://img.shields.io/badge/Backend-Firebase-orange.svg?style=for-the-badge&logo=firebase)](https://firebase.google.com/)
 [![Gemini AI](https://img.shields.io/badge/AI-Gemini%20Flash-blueviolet.svg?style=for-the-badge&logo=google-gemini)](https://deepmind.google/technologies/gemini/)
 [![Cloudinary](https://img.shields.io/badge/Storage-Cloudinary-blue.svg?style=for-the-badge&logo=cloudinary)](https://cloudinary.com/)
@@ -108,7 +110,7 @@ ViFarm_App/
 │   └── share-page/              # Trang mở video từ link chia sẻ — repo riêng trên GitHub Pages
 │                                #   (HubertPhung/vifarm-share-page), không nằm trong repo này
 ├── services/
-│   ├── recsys/                  # Gợi ý video khử thiên lệch (MF, iDCF, IViDR, CDR) + REST API cho app
+│   ├── recsys/                  # Dịch vụ gợi ý video khử thiên lệch & NCF (100% PyTorch Native), phục vụ FastAPI + Cloudflare Tunnel cho app di động
 │   └── video-fingerprint/       # Worker tạo dấu vân tay video phục vụ kiểm tra bản quyền
 ├── firebase/firestore.rules     # Luật bảo mật Firestore
 ├── scripts/export_firebase_all.py  # Xuất Firestore / Realtime DB / Auth ra data/firebase_export
@@ -195,15 +197,27 @@ Hệ thống lưu trữ trên **Google Cloud Firestore** theo cấu trúc các D
    ```bash
    npm run dev
    ```
-5. Mở trình duyệt web và truy cập địa chỉ được hiển thị trên Terminal (mặc định là `http://localhost:5173`) để sử dụng trang quản trị.
+5. Mở trình duyệt web và truy cập địa chỉ được hiển thị trên Terminal (mặc định là `http://localhost:3000`) để sử dụng trang quản trị.
 
 ---
 
-### 4. App Flutter (`apps/mobile-flutter`) và dịch vụ gợi ý (`services/recsys`)
+### 4. App Flutter (`apps/mobile-flutter`) và Dịch vụ Gợi ý Khử Thiên Lệch (`services/recsys`)
+
+#### Chạy App Mobile Flutter:
 ```bash
-cd apps/mobile-flutter && flutter pub get && flutter run
+cd apps/mobile-flutter
+flutter pub get
+flutter run
 ```
-Dịch vụ gợi ý video: xem [services/recsys/README.md](services/recsys/README.md).
+
+#### Khởi chạy Recommendation Serving API:
+```powershell
+cd services/recsys
+.\venv\Scripts\python.exe -m uvicorn src.api.app:app --host 0.0.0.0 --port 8000 --reload
+# Hoặc khởi chạy kèm Cloudflare Tunnel để kết nối trực tiếp với thiết bị di động:
+.\venv\Scripts\python.exe -m src.api.tunnel --port 8000
+```
+Chi tiết cấu hình thuật toán, benchmark và kiểm thử: xem [services/recsys/README.md](services/recsys/README.md).
 
 ---
 

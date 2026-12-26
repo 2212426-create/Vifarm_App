@@ -1,3 +1,4 @@
+import '../../../core/router/detail_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/store_model.dart';
+import '../widgets/private_store_documents.dart';
 import '../repositories/store_repository.dart';
 
 /// Trang Quản trị Danh sách Hồ sơ Gian hàng chờ Xét duyệt
@@ -12,7 +14,8 @@ class AdminStoreListScreen extends ConsumerStatefulWidget {
   const AdminStoreListScreen({super.key});
 
   @override
-  ConsumerState<AdminStoreListScreen> createState() => _AdminStoreListScreenState();
+  ConsumerState<AdminStoreListScreen> createState() =>
+      _AdminStoreListScreenState();
 }
 
 class _AdminStoreListScreenState extends ConsumerState<AdminStoreListScreen> {
@@ -20,12 +23,14 @@ class _AdminStoreListScreenState extends ConsumerState<AdminStoreListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final storesAsync = ref.watch(adminStoresStreamProvider(_selectedFilter.isEmpty ? null : _selectedFilter));
+    final storesAsync = ref.watch(
+      adminStoresStreamProvider(
+        _selectedFilter.isEmpty ? null : _selectedFilter,
+      ),
+    );
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Quản Trị Xét Duyệt Gian Hàng'),
-      ),
+      appBar: DetailAppBar(title: const Text('Quản Trị Xét Duyệt Gian Hàng')),
       body: Column(
         children: [
           // Filter Bar
@@ -53,18 +58,23 @@ class _AdminStoreListScreenState extends ConsumerState<AdminStoreListScreen> {
               data: (stores) {
                 if (stores.isEmpty) {
                   return const Center(
-                    child: Text('Không có hồ sơ gian hàng nào trong danh mục này.'),
+                    child: Text(
+                      'Không có hồ sơ gian hàng nào trong danh mục này.',
+                    ),
                   );
                 }
 
                 return ListView.separated(
                   padding: const EdgeInsets.all(16),
                   itemCount: stores.length,
-                  separatorBuilder: (context, index) => const SizedBox(height: 12),
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final store = stores[index];
                     final submittedDate = store.submittedAt != null
-                        ? DateTime.fromMillisecondsSinceEpoch(store.submittedAt!)
+                        ? DateTime.fromMillisecondsSinceEpoch(
+                            store.submittedAt!,
+                          )
                         : DateTime.fromMillisecondsSinceEpoch(store.updatedAt);
 
                     return Card(
@@ -77,18 +87,31 @@ class _AdminStoreListScreenState extends ConsumerState<AdminStoreListScreen> {
                             Expanded(
                               child: Text(
                                 store.storeName,
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
                                 color: AppColors.primary.withAlpha(30),
                                 borderRadius: BorderRadius.circular(4),
                               ),
-                              child: Text('v${store.version}', style: const TextStyle(fontSize: 10, color: AppColors.primary, fontWeight: FontWeight.bold)),
+                              child: Text(
+                                'v${store.version}',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -96,11 +119,18 @@ class _AdminStoreListScreenState extends ConsumerState<AdminStoreListScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const SizedBox(height: 4),
-                            Text('Chủ gian hàng: ${store.contactName} (${store.ownerName})'),
-                            Text('Khu vực: ${store.region} • Loại: ${store.storeType == "individual" ? "Cá nhân" : "Doanh nghiệp"}'),
+                            Text(
+                              'Chủ gian hàng: ${store.contactName} (${store.ownerName})',
+                            ),
+                            Text(
+                              'Khu vực: ${store.region} • Loại: ${store.storeType == "individual" ? "Cá nhân" : "Doanh nghiệp"}',
+                            ),
                             Text(
                               'Thời điểm gửi: ${submittedDate.day.toString().padLeft(2, '0')}/${submittedDate.month.toString().padLeft(2, '0')}/${submittedDate.year} ${submittedDate.hour.toString().padLeft(2, '0')}:${submittedDate.minute.toString().padLeft(2, '0')}',
-                              style: const TextStyle(fontSize: 11, color: Colors.grey),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Colors.grey,
+                              ),
                             ),
                           ],
                         ),
@@ -162,8 +192,14 @@ class _AdminStoreListScreenState extends ConsumerState<AdminStoreListScreen> {
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
-      child: Text(label, style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.bold)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.bold),
+      ),
     );
   }
 }
@@ -172,16 +208,15 @@ class _AdminStoreListScreenState extends ConsumerState<AdminStoreListScreen> {
 class AdminStoreReviewDetailScreen extends ConsumerStatefulWidget {
   final String storeId;
 
-  const AdminStoreReviewDetailScreen({
-    super.key,
-    required this.storeId,
-  });
+  const AdminStoreReviewDetailScreen({super.key, required this.storeId});
 
   @override
-  ConsumerState<AdminStoreReviewDetailScreen> createState() => _AdminStoreReviewDetailScreenState();
+  ConsumerState<AdminStoreReviewDetailScreen> createState() =>
+      _AdminStoreReviewDetailScreenState();
 }
 
-class _AdminStoreReviewDetailScreenState extends ConsumerState<AdminStoreReviewDetailScreen> {
+class _AdminStoreReviewDetailScreenState
+    extends ConsumerState<AdminStoreReviewDetailScreen> {
   final _reasonController = TextEditingController();
   final _internalNoteController = TextEditingController();
 
@@ -200,7 +235,10 @@ class _AdminStoreReviewDetailScreenState extends ConsumerState<AdminStoreReviewD
   }
 
   bool get _allChecklistPassed =>
-      _checkLegible && _checkCorrectType && _checkInfoMatches && _checkNoDiscrepancies;
+      _checkLegible &&
+      _checkCorrectType &&
+      _checkInfoMatches &&
+      _checkNoDiscrepancies;
 
   Future<void> _processReview(StoreModel store, String action) async {
     final currentUser = ref.read(currentUserProvider);
@@ -214,7 +252,9 @@ class _AdminStoreReviewDetailScreenState extends ConsumerState<AdminStoreReviewD
     if (currentUser.uid == store.ownerId) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Quản trị viên không thể tự phê duyệt hồ sơ gian hàng của chính mình.'),
+          content: Text(
+            'Quản trị viên không thể tự phê duyệt hồ sơ gian hàng của chính mình.',
+          ),
           backgroundColor: Colors.red,
         ),
       );
@@ -235,15 +275,19 @@ class _AdminStoreReviewDetailScreenState extends ConsumerState<AdminStoreReviewD
     setState(() => _isSubmitting = true);
 
     try {
-      await ref.read(storeRepositoryProvider).reviewStoreRegistration(
-        storeId: store.storeId,
-        expectedVersion: store.version,
-        action: action,
-        reviewerId: currentUser.uid,
-        reviewerName: currentUser.email?.split('@')[0] ?? 'Admin',
-        reason: action == 'approved' ? 'Hồ sơ đạt yêu cầu xác minh' : reason,
-        internalNote: _internalNoteController.text.trim(),
-      );
+      await ref
+          .read(storeRepositoryProvider)
+          .reviewStoreRegistration(
+            storeId: store.storeId,
+            expectedVersion: store.version,
+            action: action,
+            reviewerId: currentUser.uid,
+            reviewerName: currentUser.email?.split('@')[0] ?? 'Admin',
+            reason: action == 'approved'
+                ? 'Hồ sơ đạt yêu cầu xác minh'
+                : reason,
+            internalNote: _internalNoteController.text.trim(),
+          );
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -252,8 +296,8 @@ class _AdminStoreReviewDetailScreenState extends ConsumerState<AdminStoreReviewD
               action == 'approved'
                   ? 'Đã duyệt hồ sơ gian hàng "${store.storeName}"!'
                   : (action == 'needs_changes'
-                      ? 'Đã gửi yêu cầu bổ sung hồ sơ v${store.version}.'
-                      : 'Đã từ chối hồ sơ gian hàng.'),
+                        ? 'Đã gửi yêu cầu bổ sung hồ sơ v${store.version}.'
+                        : 'Đã từ chối hồ sơ gian hàng.'),
             ),
           ),
         );
@@ -263,7 +307,9 @@ class _AdminStoreReviewDetailScreenState extends ConsumerState<AdminStoreReviewD
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Lỗi khi xét duyệt: ${e.toString().replaceAll("Exception: ", "")}'),
+            content: Text(
+              'Lỗi khi xét duyệt: ${e.toString().replaceAll("Exception: ", "")}',
+            ),
             backgroundColor: Colors.red,
           ),
         );
@@ -273,35 +319,20 @@ class _AdminStoreReviewDetailScreenState extends ConsumerState<AdminStoreReviewD
     }
   }
 
-  void _showImageZoom(BuildContext context, String url) {
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppBar(title: const Text('Xem ảnh giấy tờ'), leading: const CloseButton()),
-            InteractiveViewer(
-              child: Image.network(url, fit: BoxFit.contain),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final storeAsync = ref.watch(publicStoreStreamProvider(widget.storeId));
+    final storeAsync = ref.watch(
+      storeRegistrationDetailProvider(widget.storeId),
+    );
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Xét Duyệt Hồ Sơ Gian Hàng'),
-      ),
+      appBar: DetailAppBar(title: const Text('Xét Duyệt Hồ Sơ Gian Hàng')),
       body: storeAsync.when(
         data: (store) {
           if (store == null) {
-            return const Center(child: Text('Không tìm thấy thông tin hồ sơ này.'));
+            return const Center(
+              child: Text('Không tìm thấy thông tin hồ sơ này.'),
+            );
           }
 
           return SingleChildScrollView(
@@ -319,62 +350,51 @@ class _AdminStoreReviewDetailScreenState extends ConsumerState<AdminStoreReviewD
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('Hồ sơ v${store.version}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.primary)),
-                            Chip(label: Text(store.status, style: const TextStyle(fontSize: 11))),
+                            Text(
+                              'Hồ sơ v${store.version}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            Chip(
+                              label: Text(
+                                store.status,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
                           ],
                         ),
                         const Divider(),
-                        Text('Tên gian hàng: ${store.storeName}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                        Text('Loại hình: ${store.storeType == "individual" ? "Cá nhân / Nhà vườn" : "Đơn vị kinh doanh (${store.businessSubtype ?? ""})"}' ),
+                        Text(
+                          'Tên gian hàng: ${store.storeName}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                        Text(
+                          'Loại hình: ${store.storeType == "individual" ? "Cá nhân / Nhà vườn" : "Đơn vị kinh doanh (${store.businessSubtype ?? ""})"}',
+                        ),
                         Text('Người đại diện: ${store.contactName}'),
                         Text('SĐT liên hệ: ${store.phone}'),
                         Text('Khu vực: ${store.region}'),
                         Text('Địa chỉ chi tiết: ${store.address}'),
-                        if (store.taxCode != null) Text('Mã số thuế / ĐKKD: ${store.taxCode}'),
-                        if (store.representative != null) Text('Đại diện pháp luật: ${store.representative}'),
+                        if (store.taxCode != null)
+                          Text('Mã số thuế / ĐKKD: ${store.taxCode}'),
+                        if (store.representative != null)
+                          Text('Đại diện pháp luật: ${store.representative}'),
                         Text('Danh mục: ${store.targetCategories.join(", ")}'),
-                        if (store.description.isNotEmpty) Text('Mô tả: ${store.description}'),
+                        if (store.description.isNotEmpty)
+                          Text('Mô tả: ${store.description}'),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
 
-                // Verification Documents Viewer
-                const Text('Tài liệu & Giấy tờ xác minh:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                const SizedBox(height: 8),
-                if (store.verificationDocs.isEmpty)
-                  const Text('Người đăng ký chưa tải lên tệp tài liệu xác minh nào.', style: TextStyle(color: Colors.red, fontSize: 13))
-                else
-                  SizedBox(
-                    height: 120,
-                    child: ListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: store.verificationDocs.length,
-                      itemBuilder: (context, index) {
-                        final url = store.verificationDocs[index];
-                        return InkWell(
-                          onTap: () => _showImageZoom(context, url),
-                          child: Container(
-                            margin: const EdgeInsets.only(right: 12),
-                            width: 100,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: Colors.grey),
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: Image.network(
-                                url,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Icon(Icons.insert_drive_file, size: 36),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
+                PrivateStoreDocuments(storeId: store.storeId),
                 const SizedBox(height: 16),
 
                 // Review Checklist
@@ -385,30 +405,49 @@ class _AdminStoreReviewDetailScreenState extends ConsumerState<AdminStoreReviewD
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Checklist kiểm tra của BQT:', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
+                        const Text(
+                          'Checklist kiểm tra của BQT:',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
+                        ),
                         CheckboxListTile(
                           dense: true,
-                          title: const Text('1. Tài liệu mở được, đủ mặt và rõ chữ'),
+                          title: const Text(
+                            '1. Tài liệu mở được, đủ mặt và rõ chữ',
+                          ),
                           value: _checkLegible,
-                          onChanged: (v) => setState(() => _checkLegible = v ?? false),
+                          onChanged: (v) =>
+                              setState(() => _checkLegible = v ?? false),
                         ),
                         CheckboxListTile(
                           dense: true,
-                          title: const Text('2. Đúng loại tài liệu theo loại gian hàng'),
+                          title: const Text(
+                            '2. Đúng loại tài liệu theo loại gian hàng',
+                          ),
                           value: _checkCorrectType,
-                          onChanged: (v) => setState(() => _checkCorrectType = v ?? false),
+                          onChanged: (v) =>
+                              setState(() => _checkCorrectType = v ?? false),
                         ),
                         CheckboxListTile(
                           dense: true,
-                          title: const Text('3. Khớp tên người đại diện & thông tin khai báo'),
+                          title: const Text(
+                            '3. Khớp tên người đại diện & thông tin khai báo',
+                          ),
                           value: _checkInfoMatches,
-                          onChanged: (v) => setState(() => _checkInfoMatches = v ?? false),
+                          onChanged: (v) =>
+                              setState(() => _checkInfoMatches = v ?? false),
                         ),
                         CheckboxListTile(
                           dense: true,
-                          title: const Text('4. Không có dấu hiệu bất thường hay mâu thuẫn'),
+                          title: const Text(
+                            '4. Không có dấu hiệu bất thường hay mâu thuẫn',
+                          ),
                           value: _checkNoDiscrepancies,
-                          onChanged: (v) => setState(() => _checkNoDiscrepancies = v ?? false),
+                          onChanged: (v) => setState(
+                            () => _checkNoDiscrepancies = v ?? false,
+                          ),
                         ),
                       ],
                     ),
@@ -440,16 +479,24 @@ class _AdminStoreReviewDetailScreenState extends ConsumerState<AdminStoreReviewD
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(foregroundColor: Colors.orange),
-                        onPressed: _isSubmitting ? null : () => _processReview(store, 'needs_changes'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.orange,
+                        ),
+                        onPressed: _isSubmitting
+                            ? null
+                            : () => _processReview(store, 'needs_changes'),
                         child: const Text('Bổ sung'),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
-                        onPressed: _isSubmitting ? null : () => _processReview(store, 'rejected'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.red,
+                        ),
+                        onPressed: _isSubmitting
+                            ? null
+                            : () => _processReview(store, 'rejected'),
                         child: const Text('Từ chối'),
                       ),
                     ),
@@ -464,7 +511,10 @@ class _AdminStoreReviewDetailScreenState extends ConsumerState<AdminStoreReviewD
                         onPressed: (_isSubmitting || !_allChecklistPassed)
                             ? null
                             : () => _processReview(store, 'approved'),
-                        child: const Text('Duyệt hồ sơ', style: TextStyle(fontWeight: FontWeight.bold)),
+                        child: const Text(
+                          'Duyệt hồ sơ',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
                   ],

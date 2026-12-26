@@ -1,3 +1,4 @@
+import '../../../core/router/detail_navigation.dart';
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -100,7 +101,7 @@ class _CameraScreenState extends State<CameraScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.close, color: Colors.white, size: 28),
-          onPressed: () => context.pop(),
+          onPressed: () => leaveDetail(context),
         ),
         title: const Text(
           'Đăng video',

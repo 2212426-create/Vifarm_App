@@ -1,0 +1,13 @@
+{
+  "name": "vifarm-nhom32",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Official Downloads source; deploy configuration is firebase.json",
+  "scripts": {
+    "test:domain": "node --test services/application-api/test/domain.test.cjs",
+    "test:emulator": "firebase emulators:exec --project demo-vifarm-recovery --only auth,firestore,database \"node services/application-api/test/emulator.cjs\""
+  },
+  "dependencies": {
+    "firebase-admin": "^14.7.0"
+  }
+}

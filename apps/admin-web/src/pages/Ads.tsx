@@ -1,5 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { adLocalDate, adTimestamp } from '../lib/adForm';
 import { useAuth } from '../components/auth-provider';
+import {runTransaction} from 'firebase/firestore';
+import {applyAdAction} from '../lib/adActions';
 import {
   Megaphone,
   Plus,
@@ -10,13 +13,13 @@ import {
   RefreshCw,
   TrendingUp,
   Eye,
-  CursorClick,
+  MousePointerClick,
   Percent,
   X,
   ExternalLink,
   DollarSign
 } from 'lucide-react';
-import { db, collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc, query, where, getCountFromServer } from '../lib/firebase';
+import { db, collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc, query, where, getCountFromServer, useFirebaseEmulators } from '../lib/firebase';
 import type { Ad, AdStatus } from '../types';
 import { clsx } from 'clsx';
 
@@ -24,8 +27,9 @@ export function Ads() {
   const { user: authUser } = useAuth();
 
   // Cloudinary settings
-  const [cloudName, setCloudName] = useState(() => localStorage.getItem('cloudinary_cloud_name') || (import.meta.env.VITE_CLOUDINARY_CLOUD_NAME as string) || '');
-  const [uploadPreset, setUploadPreset] = useState(() => localStorage.getItem('cloudinary_upload_preset') || (import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET as string) || '');
+  const environmentCloud = (import.meta.env.VITE_CLOUDINARY_CLOUD_NAME as string || '').trim();
+  const [cloudName, setCloudName] = useState(() => environmentCloud || localStorage.getItem('cloudinary_cloud_name') || '');
+  const [uploadPreset, setUploadPreset] = useState(() => (import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET as string) || (environmentCloud ? '' : localStorage.getItem('cloudinary_upload_preset')) || '');
   const [showCloudinaryConfig, setShowCloudinaryConfig] = useState(false);
 
   // Upload progress states
@@ -42,7 +46,12 @@ export function Ads() {
   };
 
   const handleUploadFile = async (file: File, type: 'video' | 'image') => {
-    if (!cloudName || !uploadPreset) {
+    if (useFirebaseEmulators) {
+      alert('Môi trường QA chưa cấu hình dịch vụ media thử nghiệm. Không tải lên Cloudinary bên ngoài.');
+      return;
+    }
+    const preset = (type === 'video' ? import.meta.env.VITE_CLOUDINARY_VIDEO_UPLOAD_PRESET : import.meta.env.VITE_CLOUDINARY_IMAGE_UPLOAD_PRESET) || uploadPreset;
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(cloudName) || !preset?.trim()) {
       alert("Vui lòng cấu hình Cloudinary Cloud Name và Upload Preset trước!");
       setShowCloudinaryConfig(true);
       return;
@@ -57,7 +66,7 @@ export function Ads() {
 
     const formData = new FormData();
     formData.append('file', file);
-    formData.append('upload_preset', uploadPreset);
+    formData.append('upload_preset', preset.trim());
 
     try {
       const xhr = new XMLHttpRequest();
@@ -99,7 +108,17 @@ export function Ads() {
   };
   const [ads, setAds] = useState<Ad[]>([]);
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState<Record<string, { impressions: number; views: number; clicks: number }>>({});
+  const [stats, setStats] = useState<Record<string, { impressions: number | null; views: number | null; clicks: number | null }>>({});
+  const [loadError, setLoadError] = useState('');
+  const [metricsError, setMetricsError] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   
   // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -120,12 +139,17 @@ export function Ads() {
   const [targetUrl, setTargetUrl] = useState('');
 
   useEffect(() => {
+    let active = true;
+    setLoading(true); setLoadError('');
     // Listen to active/paused ads
     const unsubAds = onSnapshot(collection(db, 'ads'), (snapshot) => {
+      if (!active) return;
+      setLoadError('');
       const adList: Ad[] = [];
       snapshot.forEach((doc) => {
         const data = doc.data();
         adList.push({
+          source: data,
           id: doc.id,
           title: data.title || '',
           description: data.description || '',
@@ -133,11 +157,11 @@ export function Ads() {
           thumbnail: data.thumbnail || data.thumbnailUri || '',
           advertiserName: data.advertiserName || data.sponsorName || 'Tài trợ',
           advertiserId: data.advertiserId || 'admin',
-          startDate: data.startDate || Date.now(),
-          endDate: data.endDate || (Date.now() + 30 * 24 * 60 * 60 * 1000),
+          startDate: Number.isSafeInteger(data.startDate) && data.startDate >= 0 && data.startDate <= 8640000000000000 ? data.startDate : Number.NaN,
+          endDate: Number.isSafeInteger(data.endDate) && data.endDate >= 0 && data.endDate <= 8640000000000000 ? data.endDate : Number.NaN,
           budget: data.budget || 0,
           priority: data.priority || 1,
-          status: data.status || 'active',
+          status: data.status || 'pending',
           ctaText: data.ctaText || 'Tìm hiểu thêm',
           targetUrl: data.targetUrl || '',
         });
@@ -145,23 +169,28 @@ export function Ads() {
       setAds(adList);
       setLoading(false);
     }, (error) => {
+      if (!active) return;
       console.error("Error fetching ads: ", error);
+      setLoadError('Không tải được danh sách quảng cáo.');
       setLoading(false);
     });
 
-    return () => unsubAds();
-  }, []);
+    return () => { active = false; unsubAds(); };
+  }, [authUser?.uid, refresh]);
 
   // Listen to counts from server in real-time when ads list changes
   useEffect(() => {
+    let active = true;
+    setMetricsError(false);
+    setStats({});
     if (ads.length === 0) return;
 
     const unsubs: (() => void)[] = [];
 
-    // Initialize metrics state for all ads to prevent blank states
-    const initialMetrics: Record<string, { impressions: number; views: number; clicks: number }> = {};
+    // Null is unconfirmed; zero is shown only after a successful empty query.
+    const initialMetrics: Record<string, { impressions: number | null; views: number | null; clicks: number | null }> = {};
     ads.forEach(ad => {
-      initialMetrics[ad.id] = stats[ad.id] || { impressions: 0, views: 0, clicks: 0 };
+      initialMetrics[ad.id] = { impressions: null, views: null, clicks: null };
     });
     setStats(initialMetrics);
 
@@ -171,6 +200,7 @@ export function Ads() {
       const qClick = query(collection(db, 'ad_clicks'), where('adId', '==', ad.id));
 
       const unsubImp = onSnapshot(qImp, (snap) => {
+        if (!active) return;
         setStats(prev => ({
           ...prev,
           [ad.id]: {
@@ -179,10 +209,12 @@ export function Ads() {
           }
         }));
       }, (err) => {
+        if (active) { setMetricsError(true); setStats(prev => ({...prev, [ad.id]: {...prev[ad.id], impressions: null}})); }
         console.error(`Error listening to impressions for ${ad.id}:`, err);
       });
 
       const unsubView = onSnapshot(qView, (snap) => {
+        if (!active) return;
         setStats(prev => ({
           ...prev,
           [ad.id]: {
@@ -191,10 +223,12 @@ export function Ads() {
           }
         }));
       }, (err) => {
+        if (active) { setMetricsError(true); setStats(prev => ({...prev, [ad.id]: {...prev[ad.id], views: null}})); }
         console.error(`Error listening to views for ${ad.id}:`, err);
       });
 
       const unsubClick = onSnapshot(qClick, (snap) => {
+        if (!active) return;
         setStats(prev => ({
           ...prev,
           [ad.id]: {
@@ -203,6 +237,7 @@ export function Ads() {
           }
         }));
       }, (err) => {
+        if (active) { setMetricsError(true); setStats(prev => ({...prev, [ad.id]: {...prev[ad.id], clicks: null}})); }
         console.error(`Error listening to clicks for ${ad.id}:`, err);
       });
 
@@ -210,9 +245,10 @@ export function Ads() {
     });
 
     return () => {
+      active = false;
       unsubs.forEach(unsub => unsub());
     };
-  }, [ads]);
+  }, [ads, refresh, authUser?.uid]);
 
   const openAddModal = () => {
     setEditingAd(null);
@@ -221,8 +257,8 @@ export function Ads() {
     setVideoUrl('');
     setThumbnail('');
     setAdvertiserName('');
-    setStartDate(new Date().toISOString().slice(0, 10));
-    setEndDate(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
+    setStartDate(adLocalDate(Date.now()));
+    setEndDate(adLocalDate(Date.now() + 7 * 24 * 60 * 60 * 1000));
     setBudget(10000000);
     setPriority(3);
     setStatus('active');
@@ -238,8 +274,8 @@ export function Ads() {
     setVideoUrl(ad.videoUrl);
     setThumbnail(ad.thumbnail);
     setAdvertiserName(ad.advertiserName);
-    setStartDate(new Date(ad.startDate).toISOString().slice(0, 10));
-    setEndDate(new Date(ad.endDate).toISOString().slice(0, 10));
+    setStartDate(adLocalDate(ad.startDate));
+    setEndDate(adLocalDate(ad.endDate));
     setBudget(ad.budget);
     setPriority(ad.priority);
     setStatus(ad.status);
@@ -249,9 +285,13 @@ export function Ads() {
   };
 
   const handleDelete = async (adId: string) => {
+    if(authUser?.role!=='admin')return;
     if (!window.confirm("Bạn có chắc chắn muốn xóa quảng cáo này? Dữ liệu thống kê vẫn sẽ được lưu trữ.")) return;
     try {
-      await deleteDoc(doc(db, 'ads', adId));
+      const ad=ads.find(row=>row.id===adId);
+      if(!ad?.source)throw Error('Reload ad');
+      const audit=doc(collection(db,'audit_logs'));
+      await runTransaction(db,tx=>applyAdAction(tx,doc(db,'ads',adId),ad.source!,'delete',null,authUser,audit));
     } catch (err) {
       console.error("Error deleting ad:", err);
       alert("Lỗi khi xóa quảng cáo!");
@@ -259,9 +299,11 @@ export function Ads() {
   };
 
   const handleToggleStatus = async (ad: Ad) => {
-    const newStatus = ad.status === 'active' ? 'paused' : 'active';
+    if(authUser?.role!=='admin')return;
     try {
-      await updateDoc(doc(db, 'ads', ad.id), { status: newStatus });
+      if(!ad.source)throw Error('Reload ad');
+      const audit=doc(collection(db,'audit_logs'));
+      await runTransaction(db,tx=>applyAdAction(tx,doc(db,'ads',ad.id),ad.source!,'toggle',null,authUser,audit));
     } catch (err) {
       console.error("Error toggling status:", err);
     }
@@ -269,6 +311,7 @@ export function Ads() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(authUser?.role!=='admin' || saveLock.current)return;
     if (!title || !videoUrl || !targetUrl || !advertiserName) {
       alert("Vui lòng điền đầy đủ các trường thông tin bắt buộc!");
       return;
@@ -278,11 +321,12 @@ export function Ads() {
       title,
       description,
       videoUrl,
-      thumbnail: thumbnail || 'https://picsum.photos/200/300',
+      thumbnail,
       advertiserName,
       advertiserId: editingAd?.advertiserId || 'admin',
-      startDate: new Date(startDate).getTime(),
-      endDate: new Date(endDate).getTime(),
+      // Preserve the original milliseconds if this field was not edited.
+      startDate: adTimestamp(startDate, editingAd?.startDate),
+      endDate: adTimestamp(endDate, editingAd?.endDate),
       budget: Number(budget),
       priority: Number(priority),
       status,
@@ -290,36 +334,39 @@ export function Ads() {
       targetUrl,
     };
 
+    saveLock.current = true; setSaving(true);
     try {
-      if (editingAd) {
-        await updateDoc(doc(db, 'ads', editingAd.id), adData);
-      } else {
-        await addDoc(collection(db, 'ads'), adData);
-      }
+      if(editingAd && !editingAd.source)throw Error('Reload ad');
+      const ref=editingAd?doc(db,'ads',editingAd.id):doc(collection(db,'ads'));
+      const audit=doc(collection(db,'audit_logs'));
+      await runTransaction(db,tx=>applyAdAction(tx,ref,editingAd?.source??null,'save',adData,authUser,audit));
       setIsModalOpen(false);
     } catch (err) {
       console.error("Error saving ad:", err);
       alert("Có lỗi xảy ra khi lưu quảng cáo!");
+    } finally {
+      saveLock.current = false; setSaving(false);
     }
   };
 
   // Aggregate stats across all ads
-  const statsList = Object.values(stats) as { impressions: number; views: number; clicks: number }[];
-  const totalImpressions = statsList.reduce((sum, s) => sum + (s.impressions || 0), 0);
-  const totalViews = statsList.reduce((sum, s) => sum + (s.views || 0), 0);
-  const totalClicks = statsList.reduce((sum, s) => sum + (s.clicks || 0), 0);
+  const statsReady = !loading && !loadError && !metricsError && ads.every(ad => {
+    const s = stats[ad.id]; return s && [s.impressions, s.views, s.clicks].every(n => typeof n === 'number');
+  });
+  const statsList = Object.values(stats);
+  const totalImpressions = statsList.reduce((sum, s) => sum + s.impressions, 0);
+  const totalViews = statsList.reduce((sum, s) => sum + s.views, 0);
+  const totalClicks = statsList.reduce((sum, s) => sum + s.clicks, 0);
   const totalCtr = totalImpressions > 0 ? (totalClicks / totalImpressions) * 100 : 0;
   
-  // Total cost (approximate budget usage based on 500đ / impression)
-  const totalSpent = totalImpressions * 500;
-
   return (
     <div className="space-y-6">
+      {(loadError || metricsError) && <p role="alert" className="text-error">{loadError || 'Chưa tải được đầy đủ số liệu quảng cáo.'} <button className="underline" onClick={() => setRefresh(n => n + 1)}>Thử lại</button></p>}
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h2 className="font-headline text-3xl font-bold text-on-surface mb-2">Quản lý Quảng cáo</h2>
-          <p className="text-on-surface-variant font-body text-base">Tạo mới, chỉnh sửa, giám sát hiển thị và tối ưu hóa phân phối quảng cáo ngắn.</p>
+          <p className="text-on-surface-variant font-body text-base">Quảng cáo video được chèn luân phiên sau mỗi 5 video trên bảng tin. Ngân sách và mức ưu tiên hiện chỉ lưu thông tin, chưa dùng để tính phí hoặc phân phối.</p>
         </div>
         <div className="flex items-center gap-3">
           <button 
@@ -329,7 +376,7 @@ export function Ads() {
             <Megaphone className="w-4 h-4 text-secondary" />
             Cấu hình Cloudinary
           </button>
-          {authUser?.role !== 'viewer' && (
+          {authUser?.role === 'admin' && (
             <button 
               onClick={openAddModal}
               className="flex items-center gap-2 px-4 py-2 bg-primary text-on-primary rounded-lg font-label text-sm hover:bg-primary/90 transition-colors shadow-md"
@@ -395,7 +442,7 @@ export function Ads() {
         <div className="glass-panel rounded-xl p-6 flex items-center justify-between">
           <div>
             <h3 className="font-label text-xs text-on-surface-variant uppercase tracking-wider">Tổng Lượt hiển thị</h3>
-            <span className="font-headline text-3xl font-bold text-on-surface mt-2 block">{loading ? '...' : totalImpressions.toLocaleString()}</span>
+            <span className="font-headline text-3xl font-bold text-on-surface mt-2 block">{statsReady ? totalImpressions.toLocaleString() : '—'}</span>
           </div>
           <div className="p-3 bg-primary/10 rounded-lg text-primary">
             <TrendingUp className="w-6 h-6" />
@@ -404,8 +451,8 @@ export function Ads() {
 
         <div className="glass-panel rounded-xl p-6 flex items-center justify-between">
           <div>
-            <h3 className="font-label text-xs text-on-surface-variant uppercase tracking-wider">Lượt Xem ( $\ge 2s$)</h3>
-            <span className="font-headline text-3xl font-bold text-on-surface mt-2 block">{loading ? '...' : totalViews.toLocaleString()}</span>
+            <h3 className="font-label text-xs text-on-surface-variant uppercase tracking-wider">Lượt xem (từ 2 giây)</h3>
+            <span className="font-headline text-3xl font-bold text-on-surface mt-2 block">{statsReady ? totalViews.toLocaleString() : '—'}</span>
           </div>
           <div className="p-3 bg-secondary/10 rounded-lg text-secondary">
             <Eye className="w-6 h-6" />
@@ -415,7 +462,7 @@ export function Ads() {
         <div className="glass-panel rounded-xl p-6 flex items-center justify-between">
           <div>
             <h3 className="font-label text-xs text-on-surface-variant uppercase tracking-wider">Số Lượt Nhấp (Click)</h3>
-            <span className="font-headline text-3xl font-bold text-on-surface mt-2 block">{loading ? '...' : totalClicks.toLocaleString()}</span>
+            <span className="font-headline text-3xl font-bold text-on-surface mt-2 block">{statsReady ? totalClicks.toLocaleString() : '—'}</span>
           </div>
           <div className="p-3 bg-tertiary/10 rounded-lg text-tertiary">
             <Megaphone className="w-6 h-6" />
@@ -425,7 +472,7 @@ export function Ads() {
         <div className="glass-panel rounded-xl p-6 flex items-center justify-between">
           <div>
             <h3 className="font-label text-xs text-on-surface-variant uppercase tracking-wider">Tỷ lệ CTR Trung bình</h3>
-            <span className="font-headline text-3xl font-bold text-primary mt-2 block">{loading ? '...' : `${totalCtr.toFixed(2)}%`}</span>
+            <span className="font-headline text-3xl font-bold text-primary mt-2 block">{statsReady ? `${totalCtr.toFixed(2)}%` : '—'}</span>
           </div>
           <div className="p-3 bg-primary/10 rounded-lg text-primary">
             <Percent className="w-6 h-6" />
@@ -458,17 +505,15 @@ export function Ads() {
                     Đang tải danh sách quảng cáo...
                   </td>
                 </tr>
-              ) : ads.length === 0 ? (
+              ) : loadError ? <tr><td colSpan={7} className="p-6 text-error text-center">Danh sách chưa tải thành công.</td></tr> : ads.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-on-surface-variant">Không có quảng cáo nào được cấu hình.</td>
                 </tr>
               ) : ads.map((ad) => {
-                const adMetrics = stats[ad.id] || { impressions: 0, views: 0, clicks: 0 };
+                const adMetrics = stats[ad.id] || { impressions: null, views: null, clicks: null };
+                const adReady = [adMetrics.impressions, adMetrics.views, adMetrics.clicks].every(n => typeof n === 'number');
                 const adCtr = adMetrics.impressions > 0 ? (adMetrics.clicks / adMetrics.impressions) * 100 : 0;
                 
-                // CPC = spent / clicks
-                const spent = adMetrics.impressions * 500;
-                const adCpc = adMetrics.clicks > 0 ? spent / adMetrics.clicks : 0;
 
                 return (
                   <tr key={ad.id} className="hover:bg-surface-high/30 transition-colors group">
@@ -488,24 +533,31 @@ export function Ads() {
                         'badge-pending'
                       }`}>
                         <span className={`w-1.5 h-1.5 rounded-full bg-current ${ad.status === 'active' ? 'animate-pulse' : ''}`}></span>
-                        {ad.status === 'active' ? 'Đang chạy' : ad.status === 'paused' ? 'Tạm dừng' : ad.status === 'expired' ? 'Hết hạn' : 'Chờ duyệt'}
+                        {ad.status === 'active'
+                          ? !Number.isFinite(ad.startDate) || !Number.isFinite(ad.endDate) || ad.endDate <= ad.startDate
+                            ? 'Thiếu lịch hợp lệ'
+                            : now < ad.startDate ? 'Chưa đến lịch' : now >= ad.endDate ? 'Đã hết lịch' : 'Đang chạy'
+                          : ad.status === 'paused' ? 'Tạm dừng' : ad.status === 'expired' ? 'Hết hạn' : 'Chờ duyệt'}
                       </span>
                     </td>
                     <td className="py-4 px-6 text-sm text-on-surface font-medium">
-                      {ad.budget.toLocaleString('vi-VN')} đ
+                      {typeof ad.source?.budget === 'number' && Number.isFinite(ad.source.budget)
+                        ? `${ad.budget.toLocaleString('vi-VN')} đ`
+                        : 'Chưa có dữ liệu'}
                     </td>
                     <td className="py-4 px-6">
-                      <div className="text-sm text-on-surface">{adMetrics.impressions.toLocaleString()} imp</div>
-                      <div className="text-xs text-on-surface-variant">{adMetrics.views.toLocaleString()} views / {adMetrics.clicks.toLocaleString()} clicks</div>
+                      <div className="text-sm text-on-surface">{adMetrics.impressions?.toLocaleString() ?? '—'} imp</div>
+                      <div className="text-xs text-on-surface-variant">{adMetrics.views?.toLocaleString() ?? '—'} views / {adMetrics.clicks?.toLocaleString() ?? '—'} clicks</div>
                     </td>
                     <td className="py-4 px-6">
-                      <div className="text-sm text-primary font-bold">{adCtr.toFixed(2)}% CTR</div>
-                      <div className="text-xs text-on-surface-variant">{adCpc > 0 ? `${Math.round(adCpc).toLocaleString()}đ CPC` : '0đ CPC'}</div>
+                      <div className="text-sm text-primary font-bold">{adReady ? `${adCtr.toFixed(2)}% CTR` : '— CTR'}</div>
+                      <div className="text-xs text-on-surface-variant">Chưa có dữ liệu chi phí thực tế</div>
                     </td>
                     <td className="py-4 px-6 text-right">
-                      <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => handleToggleStatus(ad)}
+                          disabled={authUser?.role !== 'admin' || !['active', 'paused'].includes(ad.status)}
                           className={`p-1.5 rounded transition-colors ${
                             ad.status === 'active' 
                               ? 'text-on-surface-variant hover:text-tertiary hover:bg-tertiary/10' 
@@ -759,18 +811,22 @@ export function Ads() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <label className="font-label text-sm text-on-surface-variant">Ngày bắt đầu</label>
+                  <label className="font-label text-sm text-on-surface-variant">Ngày giờ bắt đầu (giờ máy)</label>
                   <input
-                    type="date"
+                    type="datetime-local"
+                    step={1}
+                    required
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
                     className="w-full bg-surface border border-outline-variant/30 text-on-surface rounded-lg px-4 py-2 outline-none focus:border-primary transition-all font-body"
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="font-label text-sm text-on-surface-variant">Ngày kết thúc</label>
+                  <label className="font-label text-sm text-on-surface-variant">Ngày giờ kết thúc (giờ máy)</label>
                   <input
-                    type="date"
+                    type="datetime-local"
+                    step={1}
+                    required
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
                     className="w-full bg-surface border border-outline-variant/30 text-on-surface rounded-lg px-4 py-2 outline-none focus:border-primary transition-all font-body"
@@ -789,9 +845,10 @@ export function Ads() {
                 </button>
                 <button
                   type="submit"
+                  disabled={saving || uploadingVideo || uploadingThumb}
                   className="px-6 py-2 bg-primary text-on-primary rounded-lg font-label text-sm hover:bg-primary/90 transition-colors shadow-md"
                 >
-                  {editingAd ? "Lưu thay đổi" : "Tạo mới"}
+                  {saving ? "Đang lưu…" : editingAd ? "Lưu thay đổi" : "Tạo mới"}
                 </button>
               </div>
             </form>

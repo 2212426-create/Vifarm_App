@@ -13,8 +13,8 @@ Bản v3 (`eq10_bridge='tied_item_lift_rownorm'`) giữ phép cộng hệ số 1
 hóa $P=(A\,T^{re})\,T_0^\top/\sqrt d$ theo từng user: $X^{re}_u=A_u+P_u\,\lVert A_u\rVert/\lVert P_u\rVert$.
 Gate chỉ còn quyết định hướng, không xóa được phần cộng. Tùy chọn `reconstruction` chạy các
 ablation của Table 4: `treatment` (IViDR-T), `fitted` (IViDR-F), `residual` (IViDR-R), `full`.
-Mã: [ividr_reference.py](../../src/models/ividr/ividr_reference.py),
-[train_ividr.py](../../src/models/ividr/train_ividr.py); test: `tests/test_ividr_v3.py`.
+Mã: [ividr_reference.py](https://github.com/Trug-Kin/TikTokCloneProject/blob/3c27d136daec7bb809b00ba4dfbffe771f539bef/services/recsys/src/models/ividr/ividr_reference.py),
+[train_ividr.py](https://github.com/Trug-Kin/TikTokCloneProject/blob/3c27d136daec7bb809b00ba4dfbffe771f539bef/services/recsys/src/models/ividr/train_ividr.py); test: `tests/test_ividr_v3.py`.
 
 ## 2. Thí nghiệm
 

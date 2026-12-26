@@ -1,7 +1,7 @@
 # LCDR: Latent Causality Constraints for Debiasing Recommendation
 
 **Bản tổng hợp có dẫn nguồn**, lập ngày 27/10/2026 từ [PDF](../papers/LCDR.pdf) và
-[mã LaTeX](../papers/LCDR_arxiv_v1_source.tex) arXiv v1. Không phải bản chép nguyên văn.
+mã LaTeX arXiv v1. Không phải bản chép nguyên văn.
 
 ## 1. Thông tin tài liệu
 
@@ -11,7 +11,6 @@
 - arXiv [2505.16708v1](https://arxiv.org/abs/2505.16708), 22/05/2025, 11 trang; chưa ghi nơi xuất bản.
 - **Không có mã nguồn công khai**: abstract, HTML và LaTeX không có link; tìm GitHub theo tên
   không thấy; repo `hfutmars/ACD` xuất hiện trong kết quả tìm kiếm là dự án khác.
-  [Manifest tải và SHA-256](../papers/lcdr_conalign_downloads_20261027.json).
 
 ## 2. Ý tưởng
 

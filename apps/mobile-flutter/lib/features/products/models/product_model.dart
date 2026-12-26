@@ -1,10 +1,28 @@
+import '../../../core/utils/text_utils.dart';
+import '../../../core/utils/data_value.dart';
+
+int _productPrice(dynamic value) {
+  if (value == null) return 0;
+  final number = dataNumber(value);
+  if (number == null ||
+      number < 0 ||
+      number % 1 != 0 ||
+      number > 9007199254740991) {
+    throw StateError(
+      'Giá sản phẩm không hợp lệ. Cần kiểm tra lại dữ liệu gốc.',
+    );
+  }
+  return number.toInt();
+}
+
 /// Model quy cách / biến thể sản phẩm nông nghiệp
 class ProductVariantModel {
   final String variantId;
   final String name;
   final int price;
-  final int stock;
+  final num stock;
   final double? weightKg;
+  final Map<String, dynamic>? originalData;
 
   ProductVariantModel({
     required this.variantId,
@@ -12,25 +30,28 @@ class ProductVariantModel {
     required this.price,
     required this.stock,
     this.weightKg,
+    this.originalData,
   });
 
-  factory ProductVariantModel.fromMap(Map<String, dynamic> map) {
+  factory ProductVariantModel.fromMap(Map<dynamic, dynamic> map) {
     return ProductVariantModel(
-      variantId: map['variantId'] as String? ?? '',
-      name: map['name'] as String? ?? '',
-      price: (map['price'] as num?)?.toInt() ?? 0,
-      stock: (map['stock'] as num?)?.toInt() ?? 0,
-      weightKg: (map['weightKg'] as num?)?.toDouble(),
+      originalData: Map<String, dynamic>.from(map),
+      variantId: map['variantId']?.toString() ?? '',
+      name: map['name']?.toString() ?? '',
+      price: _productPrice(map['price']),
+      stock: dataNumber(map['stock']) ?? 0,
+      weightKg: dataNumber(map['weightKg'])?.toDouble(),
     );
   }
 
   Map<String, dynamic> toMap() => {
-        'variantId': variantId,
-        'name': name,
-        'price': price,
-        'stock': stock,
-        'weightKg': weightKg,
-      };
+    ...?originalData,
+    'variantId': variantId,
+    'name': name,
+    'price': price,
+    'stock': stock,
+    'weightKg': weightKg,
+  };
 }
 
 /// Model sản phẩm nông nghiệp trên Chợ & Gắn video (Lưu cả storeId và sellerId)
@@ -45,21 +66,23 @@ class ProductModel {
   final List<String> images;
   final String category;
   final List<ProductVariantModel> variants;
+  final bool requiresVariantReconciliation;
   final String unit;
   final bool isDecimalAllowed;
   final String saleType; // 'fixed_price' | 'quote_required'
   final int listedPrice;
   final int referencePrice;
-  final int stock;
+  final num stock;
   final double minOrderQuantity;
   final double quantityStep;
   final String region;
   final List<String> fulfillmentTypes;
   final String deliveryScope;
-  final String status;          // 'active' | 'hidden'
-  final String moderationStatus;// 'pending' | 'approved' | 'rejected'
+  final String status; // 'active' | 'hidden'
+  final String moderationStatus; // 'pending' | 'approved' | 'rejected'
   final String? rejectionReason;
   final int createdAt;
+  final Map<String, dynamic>? provenance;
 
   ProductModel({
     required this.id,
@@ -72,6 +95,7 @@ class ProductModel {
     this.images = const [],
     required this.category,
     this.variants = const [],
+    this.requiresVariantReconciliation = false,
     this.unit = 'kg',
     this.isDecimalAllowed = false,
     this.saleType = 'fixed_price',
@@ -87,73 +111,151 @@ class ProductModel {
     this.moderationStatus = 'approved',
     this.rejectionReason,
     required this.createdAt,
+    this.provenance,
   });
 
   factory ProductModel.fromMap(Map<String, dynamic> map, [String? docId]) {
-    final sellerIdVal = map['sellerId'] as String? ?? '';
+    final rawVariants = map['variants'];
+    final malformedVariants =
+        rawVariants != null &&
+        (rawVariants is! List ||
+            rawVariants.any(
+              (entry) =>
+                  entry is! Map || entry.keys.any((key) => key is! String),
+            ));
+    final sellerIdVal =
+        map['sellerId']?.toString() ??
+        map['seller_id']?.toString() ??
+        map['ownerId']?.toString() ??
+        map['userId']?.toString() ??
+        '';
+
+    // Parse images array or legacy single image string
+    List<String> parsedImages = [];
+    final imagesVal = map['images'];
+    if (imagesVal is List) {
+      parsedImages = imagesVal
+          .map((e) => e.toString())
+          .where((e) => e.trim().isNotEmpty)
+          .toList();
+    } else if (imagesVal is String && imagesVal.trim().isNotEmpty) {
+      parsedImages = [imagesVal.trim()];
+    }
+    final singleImage =
+        map['imageUrl'] ??
+        map['image'] ??
+        map['photoUrl'] ??
+        map['thumbnailUri'] ??
+        map['thumbnail'];
+    if (parsedImages.isEmpty &&
+        singleImage != null &&
+        singleImage.toString().trim().isNotEmpty) {
+      parsedImages = [singleImage.toString().trim()];
+    }
+
     return ProductModel(
-      id: docId ?? map['id'] as String? ?? '',
-      storeId: map['storeId'] as String? ?? sellerIdVal,
+      id: docId ?? map['id']?.toString() ?? '',
+      storeId: map['storeId']?.toString() ?? map['store_id']?.toString(),
       sellerId: sellerIdVal,
-      sellerName: map['sellerName'] as String? ?? '',
-      sellerPhone: map['sellerPhone'] as String? ?? '',
-      name: map['name'] as String? ?? '',
-      description: map['description'] as String? ?? '',
-      images: (map['images'] as List<dynamic>?)
-              ?.map((e) => e.toString())
+      sellerName:
+          map['sellerName']?.toString() ?? map['seller_name']?.toString() ?? '',
+      sellerPhone:
+          map['sellerPhone']?.toString() ??
+          map['seller_phone']?.toString() ??
+          '',
+      name:
+          map['name']?.toString() ??
+          map['productName']?.toString() ??
+          'Sản phẩm chưa đặt tên',
+      description:
+          map['description']?.toString() ?? map['desc']?.toString() ?? '',
+      images: parsedImages,
+      category:
+          map['category']?.toString() ??
+          map['categoryName']?.toString() ??
+          'Nông sản',
+      variants:
+          (map['variants'] is List ? map['variants'] as List : null)
+              ?.where((e) => e is Map && e.keys.every((key) => key is String))
+              .map(
+                (e) => ProductVariantModel.fromMap(
+                  Map<String, dynamic>.from(e as Map),
+                ),
+              )
               .toList() ??
           const [],
-      category: map['category'] as String? ?? 'Nông sản',
-      variants: (map['variants'] as List<dynamic>?)
-              ?.map((e) => ProductVariantModel.fromMap(e as Map<String, dynamic>))
-              .toList() ??
-          const [],
-      unit: map['unit'] as String? ?? 'kg',
-      isDecimalAllowed: map['isDecimalAllowed'] as bool? ?? false,
-      saleType: map['saleType'] as String? ?? 'fixed_price',
-      listedPrice: (map['listedPrice'] as num?)?.toInt() ?? 0,
-      referencePrice: (map['referencePrice'] as num?)?.toInt() ?? 0,
-      stock: (map['stock'] as num?)?.toInt() ?? 0,
-      minOrderQuantity: (map['minOrderQuantity'] as num?)?.toDouble() ?? 1.0,
-      quantityStep: (map['quantityStep'] as num?)?.toDouble() ?? 1.0,
-      region: map['region'] as String? ?? '',
-      fulfillmentTypes: (map['fulfillmentTypes'] as List<dynamic>?)
+      requiresVariantReconciliation: malformedVariants,
+      unit: map['unit']?.toString() ?? 'kg',
+      isDecimalAllowed:
+          map['isDecimalAllowed'] == true || map['is_decimal_allowed'] == true,
+      saleType:
+          map['saleType']?.toString() ??
+          map['sale_type']?.toString() ??
+          'fixed_price',
+      listedPrice: _productPrice(
+        map['listedPrice'] ?? map['listed_price'] ?? map['price'],
+      ),
+      referencePrice: _productPrice(
+        map['referencePrice'] ?? map['reference_price'] ?? map['price'],
+      ),
+      stock: dataNumber(map['stock']) ?? dataNumber(map['quantity']) ?? 0,
+      minOrderQuantity:
+          (dataNumber(map['minOrderQuantity'])?.toDouble() ?? 1.0) > 0
+          ? dataNumber(map['minOrderQuantity'])?.toDouble() ?? 1.0
+          : 1.0,
+      quantityStep: (dataNumber(map['quantityStep'])?.toDouble() ?? 1.0) > 0
+          ? dataNumber(map['quantityStep'])?.toDouble() ?? 1.0
+          : 1.0,
+      region:
+          map['region']?.toString() ??
+          map['province']?.toString() ??
+          map['location']?.toString() ??
+          '',
+      fulfillmentTypes:
+          (map['fulfillmentTypes'] is List
+                  ? map['fulfillmentTypes'] as List
+                  : null)
               ?.map((e) => e.toString())
               .toList() ??
           const ['pickup', 'agreed_delivery'],
-      deliveryScope: map['deliveryScope'] as String? ?? 'Toàn quốc',
-      status: map['status'] as String? ?? 'active',
-      moderationStatus: map['moderationStatus'] as String? ?? 'approved',
-      rejectionReason: map['rejectionReason'] as String?,
-      createdAt: (map['createdAt'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+      deliveryScope: map['deliveryScope']?.toString() ?? 'Toàn quốc',
+      status: map['status']?.toString() ?? 'active',
+      moderationStatus: map['moderationStatus']?.toString() ?? 'approved',
+      rejectionReason: map['rejectionReason']?.toString(),
+      createdAt: dataTimestamp(map['createdAt'] ?? map['created_at']),
+      provenance: map['provenance'] is Map
+          ? Map<String, dynamic>.from(map['provenance'] as Map)
+          : null,
     );
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'storeId': storeId ?? sellerId,
-        'sellerId': sellerId,
-        'sellerName': sellerName,
-        'sellerPhone': sellerPhone,
-        'name': name,
-        'description': description,
-        'images': images,
-        'category': category,
-        'variants': variants.map((v) => v.toMap()).toList(),
-        'unit': unit,
-        'isDecimalAllowed': isDecimalAllowed,
-        'saleType': saleType,
-        'listedPrice': listedPrice,
-        'referencePrice': referencePrice,
-        'stock': stock,
-        'minOrderQuantity': minOrderQuantity,
-        'quantityStep': quantityStep,
-        'region': region,
-        'fulfillmentTypes': fulfillmentTypes,
-        'deliveryScope': deliveryScope,
-        'status': status,
-        'moderationStatus': moderationStatus,
-        'rejectionReason': rejectionReason,
-        'createdAt': createdAt,
-      };
+    'id': id,
+    'storeId': storeId,
+    'sellerId': sellerId,
+    'searchPrefixes': TextUtils.searchPrefixes([name, category, region]),
+    'sellerName': sellerName,
+    'sellerPhone': sellerPhone,
+    'name': name,
+    'description': description,
+    'images': images,
+    'category': category,
+    'variants': variants.map((v) => v.toMap()).toList(),
+    'unit': unit,
+    'isDecimalAllowed': isDecimalAllowed,
+    'saleType': saleType,
+    'listedPrice': listedPrice,
+    'referencePrice': referencePrice,
+    'stock': stock,
+    'minOrderQuantity': minOrderQuantity,
+    'quantityStep': quantityStep,
+    'region': region,
+    'fulfillmentTypes': fulfillmentTypes,
+    'deliveryScope': deliveryScope,
+    'status': status,
+    'moderationStatus': moderationStatus,
+    'rejectionReason': rejectionReason,
+    'createdAt': createdAt,
+    if (provenance != null) 'provenance': provenance,
+  };
 }

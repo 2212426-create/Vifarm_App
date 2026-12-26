@@ -18,6 +18,14 @@ class SellerBottomNavShell extends ConsumerWidget {
     final currentIndex = navigationShell.currentIndex;
 
     return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Về ứng dụng chính',
+          icon: const Icon(Icons.home_outlined),
+          onPressed: () => context.go('/home'),
+        ),
+        title: const Text('Quản lý bán hàng'),
+      ),
       body: navigationShell,
       bottomNavigationBar: Container(
         color: isDark ? AppColors.darkBg : AppColors.lightBg,
@@ -89,6 +97,17 @@ class SellerBottomNavShell extends ConsumerWidget {
   }
 
   void _onTap(BuildContext context, int index) {
+    const roots = [
+      '/seller/overview',
+      '/seller/products',
+      '/seller/orders',
+      '/seller/messages',
+      '/seller/store',
+    ];
+    if (index == navigationShell.currentIndex &&
+        GoRouterState.of(context).uri.path == roots[index]) {
+      return;
+    }
     HapticFeedback.selectionClick();
     navigationShell.goBranch(
       index,
@@ -116,7 +135,9 @@ class _SellerNavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final activeColor = AppColors.primary;
-    final inactiveColor = isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final inactiveColor = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.lightTextSecondary;
 
     return GestureDetector(
       onTap: onTap,

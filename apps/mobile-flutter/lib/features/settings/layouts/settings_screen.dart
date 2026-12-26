@@ -1,3 +1,4 @@
+import '../../../core/router/detail_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -21,11 +22,9 @@ class SettingsScreen extends ConsumerWidget {
     final textColor = theme.colorScheme.onSurface;
     final hintColor = isDark ? Colors.grey[400]! : Colors.grey[600]!;
 
-    final currentUid = ref.watch(currentUserProvider)?.uid ?? '';
-
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: AppBar(
+      appBar: DetailAppBar(
         title: const Text('Cài đặt & Quyền riêng tư'),
       ),
       body: ListView(
@@ -158,7 +157,7 @@ class SettingsScreen extends ConsumerWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => leaveDetail(context),
             child: const Text('Hủy', style: TextStyle(color: Colors.grey)),
           ),
           ElevatedButton(

@@ -1,11 +1,10 @@
 {
   "schema_version": 1,
-  "source_sha256": "eaaa557ae302485a39c88caade79c246fe4efa791bc02870c8c9d0a04f7e5db1",
-  "scope": "benchmark --model all runs six models (user request 30/10): MF, iDCF, IViDR, LCDR (H30), DR-BIAS + CDR, ConAlign (C-src); ConAlign KuaiRand defaults to the paper train window 22/04-05/05",
+  "source_sha256": "0ff656a3f358aa0dd82159817e1938e96a27f324d4dcac6d8f282769728179f5",
+  "scope": "Docstring cleanup in src/api/service.py and src/models/conalign/ after removing third_party/conalign; executable logic, configs and all benchmark scores unchanged",
   "default_models": [
     "MF",
     "iDCF",
-    "IViDR",
     "LCDR",
     "DR-BIAS + CDR",
     "ConAlign"
@@ -159,16 +158,16 @@
     "cdr": "cdr_source_v1 / >=3 Coat/Yahoo / full random log / 5% calibration / train-loss last",
     "cross_protocol_paired_tests": false,
     "lcdr": "H30, iDCF data/evaluator",
-    "conalign": "conalign_source_protocol (C-src): source para(), seed 0, unbiased tower on unbiased test; KuaiRand window paper; NDCG column = source NDCG, AUC global"
+    "conalign": "conalign_source_protocol (ConAlign-src): source para(), seeds 0-2, unbiased tower on unbiased test; KuaiRand window paper; NDCG column = source NDCG, AUC global"
   },
   "test_suite": {
-    "total": 156,
-    "passed": 155,
+    "total": 199,
+    "passed": 198,
     "skipped": 1,
     "skip_reason": "CUDA unavailable",
-    "log": "docs/archive/2026-10-30/console_models/tests_final.log"
+    "log": "docs/archive/2026-11-08/mrdr_topk/tests.log"
   },
-  "validation_artifact": "results/console_models_validation_20261030.json",
+  "validation_artifact": "results/docstring_cleanup_validation_20261205.json",
   "independent_cdr_validation": [
     {
       "seed": 2020,
@@ -191,8 +190,7 @@
     "KuaiRand uses local preprocessing and array/bounded-memory sampling adaptations",
     "Tuning uses validation calibration/selection; separate from default source protocol",
     "API lacks randomized log; serving adaptation",
-    "CUDA unverified",
-    "IViDR validation on CUDA likely fails: no device passed to the evaluator (code reading, not run)"
+    "CUDA unverified: device fixes are covered by unit tests only, no GPU run"
   ],
   "cdr_implementation": {
     "coat": "released_source_protocol",
@@ -200,48 +198,47 @@
     "kuairand": "released_source_protocol"
   },
   "displayed_recall": "Recall@5_bounded",
-  "ividr_reference_defaults": {
-    "treatment_dimensions": {
-      "coat": 32,
-      "yahoo": 96,
-      "kuairand": 128
+  "reviewed_on": "2026-12-05",
+  "comparison_models": {
+    "workflow": "cf-dl",
+    "protocol": "H30",
+    "ncf_reference": "hexiangnan/neural_collaborative_filtering@4aab159"
+  },
+  "author_protocol_models": {
+    "MRDR-CAL": {
+      "command": "mrdr-cal",
+      "protocol": "MRDR-CAL-src",
+      "datasets": [
+        "coat",
+        "yahoo",
+        "kuairand"
+      ],
+      "sources": [
+        "sunxin000/uncertainty4recsys@36dc7c6",
+        "guosyjlu/MRDR-DL@a89d2aa"
+      ]
     },
-    "feature_embedding": "trainable_linear",
-    "feedback_loss": "bce",
-    "prediction": "E[sigmoid(score)]",
-    "train_mc_samples": 10,
-    "inference_quadrature_points": 32,
-    "phi": 1.0,
-    "lambda_mf": 1.0,
-    "rho": 0.9,
-    "tau": 0.9,
-    "eq10_adapter": "tied_item_lift",
-    "feedback_grid_size": 10,
-    "feedback_patience": 20,
-    "paper_reproduction": false
+    "CLEV-DR": {
+      "command": "clev",
+      "protocol": "CLEV-DR-src",
+      "datasets": [
+        "coat",
+        "yahoo",
+        "kuairand"
+      ],
+      "sources": [
+        "WallaceSUI/kdd25-background-variable@66a0e5f"
+      ],
+      "parity_max_abs_diff": 0.0
+    }
   },
-  "ividr_default": {
-    "display_name": "IViDR",
-    "ividr_version": "reference_v2_prior0_neg0.1",
-    "prior_mean": "zero",
-    "negative_weight": 0.1,
-    "eq10_bridge": "tied_item_lift",
-    "paper_literal_overrides": {
-      "ivae_overrides": {
-        "prior_mean": "learned"
-      },
-      "negative_weight": 1
-    },
-    "evidence": "results/ividr_ten_seed_summary_20261028.json",
-    "changed_on": "2026-10-28"
-  },
-  "ividr_root_cause": {
-    "guide": "docs/benchmarks/ividr_root_cause_20261027.md",
-    "main_cause": "BCE penalizes self-selected low-rated exposures",
-    "mf_bce_negative_weight_0.2_recovers_validation": true,
-    "ividr_gain_with_weighting": "within seed noise",
-    "default_changed": true,
-    "evidence": "results/ividr_ten_seed_summary_20261028.json"
-  },
-  "reviewed_on": "2026-11-02"
+  "api_integration_milestone": {
+    "date": "2026-12-24",
+    "source_sha256": "a10f938b77ab0b68f79d4fa15216ab2777c44040681f39cd79087dc4c2e5c704",
+    "scope": "HTTP visibility boundary and malformed-token rejection only; no training/scoring/model/dataset change",
+    "runtime": "Python 3.15 x64; existing dedicated RecSys venv",
+    "api_tests_pass": 40,
+    "flutter_live_integration_pass": 6,
+    "research_validation_reused_for_new_source": false
+  }
 }

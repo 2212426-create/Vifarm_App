@@ -1,4 +1,6 @@
+import '../../../core/router/detail_navigation.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -7,6 +9,7 @@ import '../../../shared/widgets/share_button.dart';
 import '../../../shared/widgets/universal_share_bottom_sheet.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/journal_model.dart';
+import '../models/journal_video_link.dart';
 import '../repositories/journal_repository.dart';
 
 /// Màn hình Chi tiết Nhật ký mùa vụ với Timeline sinh động
@@ -29,109 +32,135 @@ class _JournalDetailScreenState extends ConsumerState<JournalDetailScreen> {
     JournalModel journal,
     String currentUserId,
   ) async {
+    if (_isDeleting || ref.read(currentUserProvider)?.uid != currentUserId)
+      return;
     return showDialog(
       context: context,
       barrierDismissible: !_isDeleting,
       builder: (dialogContext) {
         return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: Text('Xóa nhật ký "${journal.name}"?'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Hành động này sẽ xóa vĩnh viễn nhật ký và tất cả các mục ghi chép thuộc nhật ký này.',
-                    style: TextStyle(height: 1.4),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Lưu ý: Các video đăng độc lập trên trang cá nhân sẽ không bị xóa mà chỉ gỡ liên kết với nhật ký này.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey,
-                      height: 1.3,
+          builder: (innerContext, setDialogState) {
+            return PopScope(
+              canPop: !_isDeleting,
+              child: AlertDialog(
+                title: Text('Xóa nhật ký "${journal.name}"?'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Hành động này sẽ xóa vĩnh viễn nhật ký và tất cả các mục ghi chép thuộc nhật ký này.',
+                      style: TextStyle(height: 1.4),
                     ),
-                  ),
-                  if (_isDeleting) ...[
-                    const SizedBox(height: 16),
-                    const Row(
-                      children: [
-                        SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.red,
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Lưu ý: Các video đăng độc lập trên trang cá nhân sẽ không bị xóa mà chỉ gỡ liên kết với nhật ký này.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey,
+                        height: 1.3,
+                      ),
+                    ),
+                    if (_isDeleting) ...[
+                      const SizedBox(height: 16),
+                      const Row(
+                        children: [
+                          SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.red,
+                            ),
                           ),
-                        ),
-                        SizedBox(width: 12),
-                        Text('Đang xóa nhật ký...'),
-                      ],
-                    ),
+                          SizedBox(width: 12),
+                          Text('Đang xóa nhật ký...'),
+                        ],
+                      ),
+                    ],
                   ],
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: _isDeleting
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(),
-                  child: const Text('Hủy'),
                 ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red,
-                    foregroundColor: Colors.white,
+                actions: [
+                  TextButton(
+                    onPressed: _isDeleting
+                        ? null
+                        : () => Navigator.of(dialogContext).pop(),
+                    child: const Text('Hủy'),
                   ),
-                  onPressed: _isDeleting
-                      ? null
-                      : () async {
-                          setDialogState(() => _isDeleting = true);
-                          try {
-                            await ref
-                                .read(journalRepositoryProvider)
-                                .deleteJournal(journal.id, currentUserId);
-                            if (mounted && dialogContext.mounted) {
-                              Navigator.of(dialogContext).pop();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Đã xóa nhật ký "${journal.name}" thành công!',
-                                  ),
-                                ),
-                              );
-                              context.pop();
-                            }
-                          } catch (e) {
-                            if (mounted && dialogContext.mounted) {
-                              Navigator.of(dialogContext).pop();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Xóa nhật ký thất bại: ${e.toString().replaceAll("Exception: ", "")}',
-                                  ),
-                                  action: SnackBarAction(
-                                    label: 'Thử lại',
-                                    onPressed: () => _confirmAndDelete(
-                                      context,
-                                      journal,
-                                      currentUserId,
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.red,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: _isDeleting
+                        ? null
+                        : () async {
+                            if (_isDeleting ||
+                                ref.read(currentUserProvider)?.uid !=
+                                    currentUserId)
+                              return;
+                            setDialogState(() => _isDeleting = true);
+                            try {
+                              await ref
+                                  .read(journalRepositoryProvider)
+                                  .deleteJournal(
+                                    journal.id,
+                                    currentUserId,
+                                    expected: journal,
+                                  );
+                              if (mounted &&
+                                  dialogContext.mounted &&
+                                  ref.read(currentUserProvider)?.uid ==
+                                      currentUserId) {
+                                // Permit the completed dialog to close.
+                                setDialogState(() => _isDeleting = false);
+                                Navigator.of(dialogContext).pop();
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Đã xóa nhật ký "${journal.name}" thành công!',
                                     ),
                                   ),
-                                ),
-                              );
+                                );
+                                if (context.canPop()) {
+                                  context.pop();
+                                } else {
+                                  context.go('/my-farm');
+                                }
+                              }
+                            } catch (e) {
+                              if (mounted &&
+                                  dialogContext.mounted &&
+                                  ref.read(currentUserProvider)?.uid ==
+                                      currentUserId) {
+                                setDialogState(() => _isDeleting = false);
+                                Navigator.of(dialogContext).pop();
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Xóa nhật ký thất bại: ${e.toString().replaceAll("Exception: ", "")}',
+                                    ),
+                                    action: SnackBarAction(
+                                      label: 'Thử lại',
+                                      onPressed: () => _confirmAndDelete(
+                                        context,
+                                        journal,
+                                        currentUserId,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }
+                            } finally {
+                              if (mounted) {
+                                setState(() => _isDeleting = false);
+                              }
                             }
-                          } finally {
-                            if (mounted) {
-                              setState(() => _isDeleting = false);
-                            }
-                          }
-                        },
-                  child: const Text('Xóa nhật ký'),
-                ),
-              ],
+                          },
+                    child: const Text('Xóa nhật ký'),
+                  ),
+                ],
+              ),
             );
           },
         );
@@ -151,10 +180,12 @@ class _JournalDetailScreenState extends ConsumerState<JournalDetailScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return journalAsync.when(
+      skipLoadingOnRefresh: false,
+      skipError: false,
       data: (journal) {
         if (journal == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Nhật ký mùa vụ')),
+            appBar: DetailAppBar(title: const Text('Nhật ký mùa vụ')),
             body: const Center(child: Text('Không tìm thấy nhật ký này!')),
           );
         }
@@ -165,7 +196,7 @@ class _JournalDetailScreenState extends ConsumerState<JournalDetailScreen> {
 
         if (isPrivate) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Nhật ký mùa vụ')),
+            appBar: DetailAppBar(title: const Text('Nhật ký mùa vụ')),
             body: const Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -184,7 +215,7 @@ class _JournalDetailScreenState extends ConsumerState<JournalDetailScreen> {
         );
 
         return Scaffold(
-          appBar: AppBar(
+          appBar: DetailAppBar(
             title: Text(journal.name),
             actions: [
               ShareButton(content: ShareContentModel.fromJournal(journal)),
@@ -348,7 +379,9 @@ class _JournalDetailScreenState extends ConsumerState<JournalDetailScreen> {
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(
-                                'Bắt đầu mùa vụ: ${seasonStartDate.day.toString().padLeft(2, '0')}/${seasonStartDate.month.toString().padLeft(2, '0')}/${seasonStartDate.year}',
+                                journal.startDate <= 0
+                                    ? 'Ngày bắt đầu mùa vụ chưa hợp lệ; chủ nhật ký cần kiểm tra lại.'
+                                    : 'Bắt đầu mùa vụ: ${seasonStartDate.day.toString().padLeft(2, '0')}/${seasonStartDate.month.toString().padLeft(2, '0')}/${seasonStartDate.year}',
                                 style: const TextStyle(
                                   color: Colors.grey,
                                   fontSize: 13,
@@ -600,6 +633,7 @@ class _JournalDetailScreenState extends ConsumerState<JournalDetailScreen> {
                                                           .deleteJournalEntry(
                                                             journal.id,
                                                             invEntry.id,
+                                                            expected: invEntry,
                                                           );
                                                     }
                                                   },
@@ -925,8 +959,24 @@ class _JournalDetailScreenState extends ConsumerState<JournalDetailScreen> {
                                                   'Xem video kỹ thuật',
                                                 ),
                                                 onPressed: () {
+                                                  final videoId =
+                                                      journalVideoId(
+                                                        entry.attachedVideoUrl,
+                                                      );
+                                                  if (videoId == null) {
+                                                    ScaffoldMessenger.of(
+                                                      context,
+                                                    ).showSnackBar(
+                                                      const SnackBar(
+                                                        content: Text(
+                                                          'Liên kết video không hợp lệ hoặc không còn được hỗ trợ.',
+                                                        ),
+                                                      ),
+                                                    );
+                                                    return;
+                                                  }
                                                   context.push(
-                                                    '/video/${entry.attachedVideoUrl}',
+                                                    '/video/${Uri.encodeComponent(videoId)}',
                                                   );
                                                 },
                                               ),
@@ -946,7 +996,24 @@ class _JournalDetailScreenState extends ConsumerState<JournalDetailScreen> {
                   },
                   loading: () =>
                       const Center(child: CircularProgressIndicator()),
-                  error: (err, stack) => Text('Lỗi: $err'),
+                  error: (err, stack) => Column(
+                    children: [
+                      const Text(
+                        'Chưa tải được ghi chép. Kiểm tra kết nối và quyền xem rồi thử lại.',
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          ref.invalidate(
+                            journalDetailStreamProvider(widget.journalId),
+                          );
+                          ref.invalidate(
+                            journalEntriesStreamProvider(widget.journalId),
+                          );
+                        },
+                        child: const Text('Thử lại'),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -955,7 +1022,48 @@ class _JournalDetailScreenState extends ConsumerState<JournalDetailScreen> {
       },
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (err, stack) => Scaffold(body: Center(child: Text('Lỗi: $err'))),
+      error: (err, stack) => Scaffold(
+        appBar: DetailAppBar(
+          title: const Text('Nhật ký mùa vụ'),
+          leading: BackButton(
+            onPressed: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/my-farm');
+              }
+            },
+          ),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  err is FirebaseException && err.code == 'permission-denied'
+                      ? 'Bạn không có quyền xem nhật ký này hoặc nhật ký không còn khả dụng.'
+                      : 'Chưa thể tải nhật ký. Vui lòng kiểm tra kết nối và thử lại.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () {
+                    ref.invalidate(
+                      journalDetailStreamProvider(widget.journalId),
+                    );
+                    ref.invalidate(
+                      journalEntriesStreamProvider(widget.journalId),
+                    );
+                  },
+                  child: const Text('Thử lại'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

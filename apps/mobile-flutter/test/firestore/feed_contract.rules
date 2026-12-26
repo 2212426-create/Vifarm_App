@@ -1,0 +1,31 @@
+// VF-21 read-policy contract fixture ONLY. Not deployed production Rules.
+// The full Published ruleset must be obtained before proposing a production diff.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function staff() {
+      return request.auth != null && request.auth.token.get('role', '') in ['admin', 'moderator'];
+    }
+    function publicVideo() {
+      return resource.data.isPublic == true && resource.data.moderationStatus == 'approved'
+        && resource.data.status == 'active';
+    }
+    match /videos/{id} {
+      allow get: if publicVideo() || owner(resource.data.authorId) || staff();
+      allow list: if request.query.limit != null && request.query.limit <= 50
+        && (publicVideo() || owner(resource.data.authorId) || staff());
+      allow update: if owner(resource.data.authorId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['description']);
+    }
+    match /profiles/{uid}/following/{other} {
+      allow read: if owner(uid);
+    }
+    match /profiles/{uid}/watched_videos/{id} {
+      allow read: if owner(uid);
+    }
+    match /user_interests/{uid}/tags/{id} {
+      allow read: if owner(uid);
+    }
+  }
+}

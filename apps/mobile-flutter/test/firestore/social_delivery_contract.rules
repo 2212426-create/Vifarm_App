@@ -1,0 +1,61 @@
+// Review fragment/contract ONLY. Merge against exported Published Rules before
+// approval. Never deploy this standalone fixture over the application policy.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) { return request.auth != null && request.auth.uid == uid; }
+    match /profiles/{uid} {
+      allow get: if resource.data.get('isPrivate', false) == false || owner(uid);
+      // No cross-user profile/counter mutation permission.
+      match /following/{target} {
+        allow get, list: if owner(uid);
+        allow create, update: if owner(uid) && target != uid
+          && exists(/databases/$(database)/documents/profiles/$(target))
+          && request.resource.data.keys().hasOnly(['userID'])
+          && request.resource.data.userID == target
+          && getAfter(/databases/$(database)/documents/profiles/$(target)/followers/$(uid)).data.userID == uid;
+        allow delete: if owner(uid)
+          && !existsAfter(/databases/$(database)/documents/profiles/$(target)/followers/$(uid));
+      }
+      match /followers/{actor} {
+        allow get, list: if owner(uid);
+        allow create, update: if owner(actor) && actor != uid
+          && request.resource.data.keys().hasOnly(['userID'])
+          && request.resource.data.userID == actor
+          && getAfter(/databases/$(database)/documents/profiles/$(actor)/following/$(uid)).data.userID == uid;
+        allow delete: if owner(actor)
+          && !existsAfter(/databases/$(database)/documents/profiles/$(actor)/following/$(uid));
+      }
+    }
+    match /users/{uid} {
+      allow get: if owner(uid);
+      // Parent serialization fields only; never role/status or other users.
+      allow update: if owner(uid) && request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['defaultDeliveryAddressId', 'addressBookUpdatedAt']);
+      match /addresses/{id} {
+        allow get, list, delete: if owner(uid);
+        allow create, update: if owner(uid) && request.resource.data.userId == uid
+          && request.resource.data.id == id
+          && request.resource.data.recipientName is string
+          && request.resource.data.phone is string
+          && request.resource.data.province is string
+          && request.resource.data.ward is string
+          && request.resource.data.detailAddress is string
+          && request.resource.data.isDefault is bool;
+      }
+    }
+    match /stores/{id} {
+      allow get, list: if resource.data.status == 'approved' || owner(resource.data.ownerId);
+      // Configuration remains seller-supplied, never a trusted order price.
+      allow update: if owner(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['shippingConfiguration'])
+        && request.resource.data.shippingConfiguration.methods is list
+        && request.resource.data.shippingConfiguration.methods.size() <= 4;
+    }
+    match /orders/{id} {
+      allow get, list: if owner(resource.data.buyerId) || owner(resource.data.sellerId);
+      // Trusted transaction backend missing: no new client write grant.
+    }
+  }
+}

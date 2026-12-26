@@ -10,21 +10,39 @@ Biến môi trường:
     RECSYS_DATA_SOURCE      auto | live | export   (mặc định auto)
     RECSYS_EXPORT_DIR       thư mục chứa toptop_interactions.csv (mặc định data/firebase_export ở gốc repo)
     RECSYS_INTERACTION_LOG  CSV ghi nối tương tác từ app (mặc định data/api/interactions_log.csv)
+    RECSYS_AUTH_MODE        firebase (mặc định) | off — xem src/api/auth.py
+    RECSYS_ADMIN_KEY        khóa X-Admin-Key cho /api/v1/sync
 Project: ViFarm (services/recsys)
 """
 
 import json
+import logging
 import os
+import threading
 import urllib.error
 import urllib.request
 from functools import partial
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from typing import Optional
+
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from src.api.auth import ApiAuth
 from src.api.firebase_bridge import InteractionLog, load_snapshot
 from src.api.schemas import CompareRequest, InteractionRequest, RecommendRequest, RecommendResponse
+
+logger = logging.getLogger(__name__)
+
+
+def public_response_videos(recommendations):
+    """HTTP access policy, independent of scoring/training and debug filters."""
+    return [video for video in recommendations
+            if video.get('isPublic') is True and video.get('status') == 'active'
+            and video.get('moderationStatus') == 'approved'
+            and video.get('mediaState') in (None, 'validated', 'ready', 'published')]
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -39,7 +57,7 @@ def build_engine_from_env():
         return RecEngine(loader, interaction_log=InteractionLog(log_path))
     except Exception as e:
         err_msg = str(e)
-        print(f"[Warning] RecEngine build skipped/failed: {err_msg}")
+        logger.warning("RecEngine build skipped/failed: %s", err_msg)
         class DummyEngine:
             def health(self):
                 return {"status": "recsys_disabled", "models_available": [], "reason": err_msg}
@@ -52,14 +70,28 @@ def build_engine_from_env():
         return DummyEngine()
 
 
-def create_app(engine=None):
+def create_app(engine=None, auth=None):
+    auth = auth or ApiAuth.from_env()
     app = FastAPI(title="ViFarm API Server", version="2.0.0",
-                  description="Backend API cung cấp RecSys và Weather Proxy cho ViFarm.")
+                  description="Backend API cung cấp RecSys (ConAlign / DR-BIAS+CDR / MF) và Weather Proxy cho ViFarm.")
+    origins = [value.strip() for value in os.environ.get("RECSYS_ALLOWED_ORIGINS", "*").split(",") if value.strip()]
+    if os.environ.get("RECSYS_ALLOWED_ORIGINS") is not None and (not origins or "*" in origins):
+        raise ValueError("Explicit RecSys origins must be nonempty and cannot include a wildcard")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=False,  # API không dùng cookie; xác thực bằng Bearer token
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type", "X-Admin-Key"],
+    )
     state = {"engine": engine}
+    engine_lock = threading.Lock()
 
     def get_engine():
         if state["engine"] is None:
-            state["engine"] = build_engine_from_env()
+            with engine_lock:
+                if state["engine"] is None:
+                    state["engine"] = build_engine_from_env()
         return state["engine"]
 
     @app.get("/")
@@ -68,7 +100,9 @@ def create_app(engine=None):
 
     @app.get("/health")
     def health():
-        return get_engine().health()
+        return {**get_engine().health(), "service": "vifarm-recsys-api",
+                "project_id": os.environ.get("TOPTOP_FIREBASE_PROJECT", "mytiktokclone-f9789"),
+                "auth_mode": auth.mode}
 
     @app.get("/api/v1/weather")
     def weather(lat: float, lon: float):
@@ -85,6 +119,7 @@ def create_app(engine=None):
                 },
             )
 
+        # AgroMonitoring chỉ nhận key qua query string: không log URL này hoặc exception chứa nó.
         url = f"https://api.agromonitoring.com/agro/1.0/weather?lat={lat}&lon={lon}&appid={api_key}"
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "ViFarm/1.0"})
@@ -127,36 +162,42 @@ def create_app(engine=None):
             )
 
     @app.post("/api/v1/recommend", response_model=RecommendResponse)
-    def recommend(req: RecommendRequest):
+    def recommend(req: RecommendRequest, authorization: Optional[str] = Header(default=None)):
+        user_id = auth.user_id(authorization, req.user_id, required=False)
         recs, used, cold, reason = get_engine().recommend(
-            req.user_id, k=req.k, model=req.model, filter_rejected=req.filter_rejected,
+            user_id, k=req.k, model=req.model, filter_rejected=req.filter_rejected,
             exclude_video_ids=req.exclude_video_ids)
-        return RecommendResponse(user_id=req.user_id, model_requested=req.model, model_used=used,
-                                 is_cold_start=cold, fallback_reason=reason, recommendations=recs)
+        return RecommendResponse(user_id=user_id, model_requested=req.model, model_used=used,
+                                 is_cold_start=cold, fallback_reason=reason,
+                                 recommendations=public_response_videos(recs))
 
     @app.post("/api/v1/interaction")
-    def interaction(req: InteractionRequest):
-        return get_engine().log_interaction(req.user_id, req.video_id, req.play_time_ms, req.is_like)
+    def interaction(req: InteractionRequest, authorization: Optional[str] = Header(default=None)):
+        user_id = auth.user_id(authorization, req.user_id, required=True)
+        return get_engine().log_interaction(user_id, req.video_id, req.play_time_ms, req.is_like)
 
     @app.post("/api/v1/compare")
-    def compare(req: CompareRequest):
+    def compare(req: CompareRequest, authorization: Optional[str] = Header(default=None)):
+        user_id = auth.user_id(authorization, req.user_id, required=False)
         engine = get_engine()
         out = {}
         for name in engine.health()["models_available"]:
-            recs, used, cold, reason = engine.recommend(req.user_id, k=req.k, model=name,
+            recs, used, cold, reason = engine.recommend(user_id, k=req.k, model=name,
                                                         filter_rejected=req.filter_rejected)
+            recs = public_response_videos(recs)
             out[name] = {"model_used": used, "is_cold_start": cold, "fallback_reason": reason,
                          "video_ids": [r["videoId"] for r in recs],
                          "scores": [r["score"] for r in recs]}
-        return {"user_id": req.user_id, "results": out}
+        return {"user_id": user_id, "results": out}
 
     @app.get("/api/v1/items/popular")
     def popular(k: int = 10):
         recs, _, _, _ = get_engine().recommend("__popular__", k=k, model="popularity")
-        return {"recommendations": recs}
+        return {"recommendations": public_response_videos(recs)}
 
     @app.post("/api/v1/sync")
-    def sync():
+    def sync(x_admin_key: Optional[str] = Header(default=None)):
+        auth.require_admin(x_admin_key)
         engine = get_engine()
         engine.refresh()
         return engine.health()

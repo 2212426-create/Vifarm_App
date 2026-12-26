@@ -1,4 +1,9 @@
-import 'package:flutter/material.dart';
+DateTime _dateOnly(DateTime date) => DateTime(date.year, date.month, date.day);
+
+int _storedMillis(Object? value) =>
+    value is num && value.isFinite && value > 0 && value <= 8640000000000000
+    ? value.toInt()
+    : 0;
 
 enum JournalEntryInvalidReason {
   none,
@@ -31,7 +36,7 @@ class JournalModel {
   final int startDate;
   final String region;
   final String description;
-  final String status;  // 'in_progress' | 'finished'
+  final String status; // 'in_progress' | 'finished'
   final String privacy; // 'public' | 'private'
   final int createdAt;
 
@@ -53,7 +58,7 @@ class JournalModel {
 
   /// Tính ngày sớm nhất được phép chọn làm ngày bắt đầu (Lùi đúng 3 tháng theo lịch)
   static DateTime getEarliestAllowedStartDate([DateTime? now]) {
-    final current = DateUtils.dateOnly(now ?? DateTime.now());
+    final current = _dateOnly(now ?? DateTime.now());
     int year = current.year;
     int month = current.month - 3;
     if (month <= 0) {
@@ -61,7 +66,7 @@ class JournalModel {
       year -= 1;
     }
     int day = current.day;
-    final daysInTargetMonth = DateUtils.getDaysInMonth(year, month);
+    final daysInTargetMonth = DateTime(year, month + 1, 0).day;
     if (day > daysInTargetMonth) {
       day = daysInTargetMonth;
     }
@@ -70,26 +75,30 @@ class JournalModel {
 
   /// Kiểm tra ngày bắt đầu có nằm trong khoảng hợp lệ [3 tháng trước .. hôm nay]
   static bool isValidStartDate(DateTime startDate, [DateTime? now]) {
-    final today = DateUtils.dateOnly(now ?? DateTime.now());
+    final today = _dateOnly(now ?? DateTime.now());
     final earliest = getEarliestAllowedStartDate(today);
-    final target = DateUtils.dateOnly(startDate);
+    final target = _dateOnly(startDate);
 
     return !target.isBefore(earliest) && !target.isAfter(today);
   }
 
   /// Tính "Ngày thứ N của mùa vụ" (Ngày 1 là ngày bắt đầu mùa vụ)
   static int calculateDayNumber(DateTime recordDate, DateTime startDate) {
-    final start = DateUtils.dateOnly(startDate);
-    final record = DateUtils.dateOnly(recordDate);
+    final start = _dateOnly(startDate);
+    final record = _dateOnly(recordDate);
     final diff = record.difference(start).inDays;
     return diff + 1;
   }
 
   /// Kiểm tra ngày thực hiện có hợp lệ trong mùa vụ [startDate .. today]
-  static bool isValidRecordDate(DateTime recordDate, DateTime startDate, [DateTime? now]) {
-    final today = DateUtils.dateOnly(now ?? DateTime.now());
-    final start = DateUtils.dateOnly(startDate);
-    final target = DateUtils.dateOnly(recordDate);
+  static bool isValidRecordDate(
+    DateTime recordDate,
+    DateTime startDate, [
+    DateTime? now,
+  ]) {
+    final today = _dateOnly(now ?? DateTime.now());
+    final start = _dateOnly(startDate);
+    final target = _dateOnly(recordDate);
 
     return !target.isBefore(start) && !target.isAfter(today);
   }
@@ -99,8 +108,12 @@ class JournalModel {
   /// 2. Trong cùng ngày thực hiện: Thời điểm tạo ban đầu (postDate / createdAt) tăng dần
   /// 3. Nếu postDate bằng nhau: ID document (docId) để kết quả luôn ổn định
   static int compareEntries(JournalEntryModel a, JournalEntryModel b) {
-    final aDateOnly = DateUtils.dateOnly(DateTime.fromMillisecondsSinceEpoch(a.recordDate)).millisecondsSinceEpoch;
-    final bDateOnly = DateUtils.dateOnly(DateTime.fromMillisecondsSinceEpoch(b.recordDate)).millisecondsSinceEpoch;
+    final aDateOnly = _dateOnly(
+      DateTime.fromMillisecondsSinceEpoch(a.recordDate),
+    ).millisecondsSinceEpoch;
+    final bDateOnly = _dateOnly(
+      DateTime.fromMillisecondsSinceEpoch(b.recordDate),
+    ).millisecondsSinceEpoch;
 
     final recordCmp = aDateOnly.compareTo(bDateOnly);
     if (recordCmp != 0) return recordCmp;
@@ -117,7 +130,7 @@ class JournalModel {
     int journalStartDateMs, [
     DateTime? now,
   ]) {
-    if (entry.recordDate <= 0) {
+    if (entry.recordDate <= 0 || journalStartDateMs <= 0) {
       return JournalEntryClassification(
         isValid: false,
         reason: JournalEntryInvalidReason.missingOrCorruptedDate,
@@ -125,12 +138,18 @@ class JournalModel {
       );
     }
 
-    final today = DateUtils.dateOnly(now ?? DateTime.now());
-    final startDateOnly = DateUtils.dateOnly(DateTime.fromMillisecondsSinceEpoch(journalStartDateMs));
-    final recordDateOnly = DateUtils.dateOnly(DateTime.fromMillisecondsSinceEpoch(entry.recordDate));
+    final today = _dateOnly(now ?? DateTime.now());
+    final startDateOnly = _dateOnly(
+      DateTime.fromMillisecondsSinceEpoch(journalStartDateMs),
+    );
+    final recordDateOnly = _dateOnly(
+      DateTime.fromMillisecondsSinceEpoch(entry.recordDate),
+    );
 
-    final startDateStr = '${startDateOnly.day.toString().padLeft(2, '0')}/${startDateOnly.month.toString().padLeft(2, '0')}/${startDateOnly.year}';
-    final todayStr = '${today.day.toString().padLeft(2, '0')}/${today.month.toString().padLeft(2, '0')}/${today.year}';
+    final startDateStr =
+        '${startDateOnly.day.toString().padLeft(2, '0')}/${startDateOnly.month.toString().padLeft(2, '0')}/${startDateOnly.year}';
+    final todayStr =
+        '${today.day.toString().padLeft(2, '0')}/${today.month.toString().padLeft(2, '0')}/${today.year}';
 
     if (recordDateOnly.isBefore(startDateOnly)) {
       return JournalEntryClassification(
@@ -164,30 +183,30 @@ class JournalModel {
       farmLocation: map['farmLocation'] as String? ?? '',
       crop: map['crop'] as String? ?? '',
       variety: map['variety'] as String?,
-      startDate: (map['startDate'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+      startDate: _storedMillis(map['startDate']),
       region: map['region'] as String? ?? '',
       description: map['description'] as String? ?? '',
       status: map['status'] as String? ?? 'in_progress',
       privacy: map['privacy'] as String? ?? 'public',
-      createdAt: (map['createdAt'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+      createdAt: _storedMillis(map['createdAt']),
     );
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'ownerId': ownerId,
-        'ownerName': ownerName,
-        'name': name,
-        'farmLocation': farmLocation,
-        'crop': crop,
-        'variety': variety,
-        'startDate': startDate,
-        'region': region,
-        'description': description,
-        'status': status,
-        'privacy': privacy,
-        'createdAt': createdAt,
-      };
+    'id': id,
+    'ownerId': ownerId,
+    'ownerName': ownerName,
+    'name': name,
+    'farmLocation': farmLocation,
+    'crop': crop,
+    'variety': variety,
+    'startDate': startDate,
+    'region': region,
+    'description': description,
+    'status': status,
+    'privacy': privacy,
+    'createdAt': createdAt,
+  };
 }
 
 /// Model Mục nhật ký (Entry) trong mùa vụ
@@ -195,7 +214,7 @@ class JournalEntryModel {
   final String id;
   final String journalId;
   final int recordDate; // Ngày thực tế ghi nhận
-  final int postDate;   // Ngày tạo mục trên ứng dụng
+  final int postDate; // Ngày tạo mục trên ứng dụng
   final String growthStage;
   final String title;
   final String notes;
@@ -220,13 +239,14 @@ class JournalEntryModel {
     return JournalEntryModel(
       id: docId ?? map['id'] as String? ?? '',
       journalId: map['journalId'] as String? ?? '',
-      recordDate: (map['recordDate'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
-      postDate: (map['postDate'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+      recordDate: _storedMillis(map['recordDate']),
+      postDate: _storedMillis(map['postDate']),
       growthStage: map['growthStage'] as String? ?? '',
       title: map['title'] as String? ?? '',
       notes: map['notes'] as String? ?? '',
       attachedVideoUrl: map['attachedVideoUrl'] as String?,
-      attachedImageUrls: (map['attachedImageUrls'] as List<dynamic>?)
+      attachedImageUrls:
+          (map['attachedImageUrls'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           const [],
@@ -235,15 +255,15 @@ class JournalEntryModel {
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'journalId': journalId,
-        'recordDate': recordDate,
-        'postDate': postDate,
-        'growthStage': growthStage,
-        'title': title,
-        'notes': notes,
-        'attachedVideoUrl': attachedVideoUrl,
-        'attachedImageUrls': attachedImageUrls,
-        'privacy': privacy,
-      };
+    'id': id,
+    'journalId': journalId,
+    'recordDate': recordDate,
+    'postDate': postDate,
+    'growthStage': growthStage,
+    'title': title,
+    'notes': notes,
+    'attachedVideoUrl': attachedVideoUrl,
+    'attachedImageUrls': attachedImageUrls,
+    'privacy': privacy,
+  };
 }

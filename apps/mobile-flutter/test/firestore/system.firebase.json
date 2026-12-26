@@ -1,0 +1,10 @@
+{
+  "firestore": {"rules": "feed_contract.rules"},
+  "database": {"rules": "system.database.fixture.json"},
+  "emulators": {
+    "firestore": {"host": "127.0.0.1", "port": 8185},
+    "database": {"host": "127.0.0.1", "port": 9005},
+    "ui": {"enabled": false},
+    "singleProjectMode": true
+  }
+}

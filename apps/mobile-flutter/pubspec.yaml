@@ -20,6 +20,7 @@ dependencies:
   # State Management
   flutter_riverpod: ^2.6.1
   collection: ^1.18.0
+  crypto: 3.0.7
 
   # Navigation
   go_router: ^15.1.2
@@ -33,13 +34,18 @@ dependencies:
   shared_preferences: ^2.2.2
   google_generative_ai: ^0.3.0
   http: ^1.2.0
+  http_parser: 4.1.2
   google_sign_in: ^6.2.1
   url_launcher: ^6.2.5
   shimmer: ^3.0.0
   flutter_svg: ^2.0.17
   geolocator: ^14.1.2
+  file_selector: 1.1.0
+  web: 1.1.1
 
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0

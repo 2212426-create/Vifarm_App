@@ -1,0 +1,167 @@
+{
+  "generated_at_utc": "2026-12-04T16:51:17Z",
+  "pipeline_version": "vf-hybrid-union-1fps-v1",
+  "index_version": "vf-gallery-v1.0-521bfa20896f",
+  "archives_verified": {
+    "StressTest_zip_sha256": "7f3abd2b0974d620bc3767e9a4d81ed634f793b991b7cd655d2163b587999762",
+    "OpenSet_zip_sha256": "cd5cbe167cbd0e88037a2f91450f9eab3ae2d6d65f1933cae517190c4080b753"
+  },
+  "total_queries_run": 103,
+  "stress_query_count": 83,
+  "openset_query_count": 20,
+  "gallery_source_count": 100,
+  "hard_negative_directed_pairs": 76,
+  "worker_metrics_stress_8300_pairs": {
+    "exact_pre_topk": {
+      "TP": 0,
+      "FP": 0,
+      "FN": 99,
+      "TN": 8201,
+      "precision": null,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "exact_post_topk": {
+      "TP": 0,
+      "FP": 0,
+      "FN": 99,
+      "TN": 8201,
+      "precision": null,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    "phash_pre_topk": {
+      "TP": 56,
+      "FP": 9,
+      "FN": 43,
+      "TN": 8192,
+      "precision": 0.861538,
+      "recall": 0.565657,
+      "f1": 0.682927
+    },
+    "phash_post_topk": {
+      "TP": 56,
+      "FP": 9,
+      "FN": 43,
+      "TN": 8192,
+      "precision": 0.861538,
+      "recall": 0.565657,
+      "f1": 0.682927
+    },
+    "dinov2_pre_topk": {
+      "TP": 63,
+      "FP": 0,
+      "FN": 36,
+      "TN": 8201,
+      "precision": 1.0,
+      "recall": 0.636364,
+      "f1": 0.777778
+    },
+    "dinov2_post_topk": {
+      "TP": 63,
+      "FP": 0,
+      "FN": 36,
+      "TN": 8201,
+      "precision": 1.0,
+      "recall": 0.636364,
+      "f1": 0.777778
+    },
+    "hybrid_pre_topk": {
+      "TP": 74,
+      "FP": 9,
+      "FN": 25,
+      "TN": 8192,
+      "precision": 0.891566,
+      "recall": 0.747475,
+      "f1": 0.813187
+    },
+    "hybrid_post_topk": {
+      "TP": 74,
+      "FP": 9,
+      "FN": 25,
+      "TN": 8192,
+      "precision": 0.891566,
+      "recall": 0.747475,
+      "f1": 0.813187
+    }
+  },
+  "offline_vf_data_006_r1_baseline_hybrid": {
+    "confusion_matrix": {
+      "TP": 74,
+      "FP": 9,
+      "FN": 25,
+      "TN": 8192
+    },
+    "precision": 0.891566,
+    "recall": 0.747475,
+    "f1": 0.813187
+  },
+  "parity_with_offline_research": {
+    "confusion_matrix_exact_match": true,
+    "max_abs_score_delta_across_10300_pairs": {
+      "exact": 0.0,
+      "phash": 0.0,
+      "dinov2": 0.0
+    }
+  },
+  "ranking_vs_thresholded_detection_on_83_stress": {
+    "note": "Thresholded detection recall@1 evaluates produced candidates >= thresholds; unfiltered retrieval recall@1 evaluates raw score rank without lowering thresholds.",
+    "exact_ranking_recall_at_1": 0.0,
+    "phash_ranking_recall_at_1": 0.698795,
+    "dinov2_ranking_recall_at_1": 1.0,
+    "hybrid_thresholded_candidate_recall_at_1": 0.855422,
+    "hybrid_thresholded_candidate_recall_at_5": 0.855422,
+    "hybrid_unfiltered_priority_rank_recall_at_1": 1.0,
+    "counts": {
+      "exact_r1": 0,
+      "exact_r5": 0,
+      "phash_r1": 58,
+      "phash_r5": 66,
+      "dinov2_r1": 83,
+      "dinov2_r5": 83,
+      "hybrid_thresholded_r1": 71,
+      "hybrid_thresholded_r5": 71,
+      "hybrid_priority_unfiltered_r1": 83,
+      "hybrid_priority_unfiltered_r5": 83
+    }
+  },
+  "openset_holdout_2000_pairs": {
+    "query_false_accepts": 0,
+    "pair_false_positives_hybrid": 0
+  },
+  "hard_negative_76_directed_pairs": {
+    "exact_fp": 0,
+    "phash_fp": 0,
+    "dinov2_fp": 2,
+    "hybrid_fp": 2,
+    "flagged_pairs": [
+      {
+        "query_source": "51833130",
+        "reference_source": "106640528",
+        "exact_hit": false,
+        "phash_hit": false,
+        "dinov2_hit": true,
+        "hybrid_hit": true,
+        "score_dinov2": 0.802104651927948,
+        "score_phash": 0.6225749559082892
+      },
+      {
+        "query_source": "51833130",
+        "reference_source": "new_45479793",
+        "exact_hit": false,
+        "phash_hit": false,
+        "dinov2_hit": true,
+        "hybrid_hit": true,
+        "score_dinov2": 0.7757238745689392,
+        "score_phash": 0.6119929453262787
+      }
+    ]
+  },
+  "timing_ms": {
+    "total_wall_seconds": 237.09,
+    "mean_extract_ms": 2085.6,
+    "p95_extract_ms": 3545.39,
+    "mean_match_100_gallery_ms": 203.46,
+    "p95_match_100_gallery_ms": 284.39
+  }
+}
