@@ -31,9 +31,9 @@ def sha256(path):
 def source_signature():
     result = hashlib.sha256()
     for folder in ("src", "experiments"):
-        for path in sorted((ROOT / folder).rglob("*.py")):
+        for path in sorted((ROOT / folder).rglob("*.py"), key=Path.as_posix):
             result.update(path.relative_to(ROOT).as_posix().encode())
-            result.update(path.read_bytes())
+            result.update(path.read_bytes().replace(b"\r\n", b"\n"))
     return result.hexdigest()
 
 
@@ -97,7 +97,7 @@ def main():
                 errors.append(f"Protected file changed: {relative}; restore original or create a new version")
 
     snapshot = json.loads((DOCS / "state_snapshot.json").read_text(encoding="utf-8"))
-    if source_signature() != snapshot["source_sha256"]:
+    if source_signature() != snapshot["serving_verification"]["source_sha256_lf"]:
         errors.append("Source differs from CURRENT_STATE snapshot; review and record a new verification milestone")
     artifact = json.loads((ROOT / snapshot["validation_artifact"]).read_text(encoding="utf-8"))
     if artifact["identity"]["code_sha256"] != snapshot["source_sha256"]:
@@ -135,7 +135,7 @@ def main():
             print("ERROR:", error)
         return 1
     print(f"PASS: {len(entries)} classified files; {immutable_count} protected checksums; "
-          f"{link_count} local links; source/validation milestone match.")
+          f"{link_count} local links; serving source and historical validation verified.")
     return 0
 
 

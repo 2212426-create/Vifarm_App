@@ -11,6 +11,10 @@ quy trình fitting serving hiện có; không phải nạp một checkpoint nghi
 Service online, model đã sẵn sàng và recommendation không fallback phải được
 xác minh riêng; không suy từ HTTP 200 hoặc thay mốc kiểm chứng nghiên cứu cũ.
 
+Ngày 27/12/2026, nhánh tích hợp chạy đạt 44 ca kiểm thử API và giao tiếp local.
+`state_snapshot.json` ghi chữ ký của mã hiện hành sau khi chuẩn hóa xuống dòng;
+trường chữ ký nghiên cứu và các kết quả validation trước đây giữ nguyên.
+
 Mốc mã đã kiểm chứng: **08/11/2026**, source
 `97ca516a40dfbf2fdf854a444308ecd5bc773604788ff2bff0d126c5ef577e96`.
 Mốc này thêm NDCG@5, Recall@5, Recall@5_bounded (định nghĩa của đồ án) cho MRDR-CAL và chạy lại MRDR-CAL trên ba

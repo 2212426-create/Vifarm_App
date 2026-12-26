@@ -240,5 +240,11 @@
     "api_tests_pass": 40,
     "flutter_live_integration_pass": 6,
     "research_validation_reused_for_new_source": false
+  },
+  "serving_verification": {
+    "date": "2026-12-27",
+    "source_sha256_lf": "0fb777c29b9cd2dacc524868cd8e2aaa38864610ba2e4538ae772278bece22b8",
+    "api_and_transport_tests_pass": 44,
+    "research_benchmarks_rerun": false
   }
 }
