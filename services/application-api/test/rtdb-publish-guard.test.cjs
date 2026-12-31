@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {guard}=require('../../../scripts/publish_vifarm_rtdb_rules.cjs');
+const {guard}=require('../../../scripts/firebase/publish_vifarm_rtdb_rules.cjs');
 const base=path.resolve(__dirname,'../../../.tooling/production-owner/2026-12-23T01-23-15-929Z/review');
 const backup=fs.readFileSync(path.join(base,'rtdb-live-backup.json')),candidate=fs.readFileSync(path.join(base,'rtdb-candidate.json'));
 test('approved live baseline allows exactly approved candidate and rollback',()=>{

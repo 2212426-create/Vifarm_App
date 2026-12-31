@@ -107,7 +107,7 @@ async function run(label, filename) {
   try {
     const [baseline,candidate]=process.argv.slice(2);
     if(Boolean(baseline)!==Boolean(candidate))throw Error('Provide both exported baseline and merged candidate paths');
-    await run('baseline', path.resolve(root,baseline||'docs/application-recovery/production-inventory/20261222-160817-586Z/published-rtdb-rules.json'));
+    await run('baseline', path.resolve(root,baseline||'firebase/snapshots/published-rtdb-rules.json'));
     await run('candidate', path.resolve(root,candidate||'.tooling/chrome-acceptance/rtdb-rules-minimal-candidate.json'));
     completed=true;
   } finally {

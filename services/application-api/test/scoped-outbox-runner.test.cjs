@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test');const assert=require('node:assert/strict');
-const {validateManifest,runSelection}=require('../../../scripts/run_vifarm_scoped_outbox.cjs');
+const {validateManifest,runSelection}=require('../../../scripts/firebase/run_vifarm_scoped_outbox.cjs');
 const buyer='X1jnsQqL03NhM8J5frY1GVOwUNJ2',seller='nXddG0E0wRdufq1XFtzR08Ieyy32',room=buyer+'_'+seller,revision='a'.repeat(64),now=100000;
 function harness(){
   const manifest={projectId:'mytiktokclone-f9789',createdAtMs:now-1000,expiresAtMs:now+30000,maxEvents:2,sourceRevision:revision,selection:[{collection:'chat_delivery_events',id:'test1',roomId:room,actorUid:buyer,targetUid:seller,timestamp:now}]};

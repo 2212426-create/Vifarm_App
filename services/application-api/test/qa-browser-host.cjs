@@ -47,7 +47,7 @@ async function main() {
   let busy = false;
   const worker = setInterval(async () => { if (busy) return; busy = true; try { await service.processEvents(); } catch (e) { logs.push({ event: 'qa.outbox_error', code: e.code ?? e.name }); } finally { busy = false; } }, 500);
   try {
-    const run = require(path.join(root, 'scripts/qa_browser_acceptance.cjs'));
+    const run = require(path.join(root, 'scripts/qa/qa_browser_acceptance.cjs'));
     await run({ apiBase: `http://127.0.0.1:${server.address().port}`, output,
       approveProduct: async id => { const ref = db.doc(`products/${id}`); const p = (await ref.get()).data(); assert.equal(p.sellerId, 'qa_seller'); assert.equal(p.moderationStatus, 'pending'); await ref.update({ moderationStatus: 'approved' }); },
       snapshot: async id => {
