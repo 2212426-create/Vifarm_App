@@ -27,8 +27,8 @@ function block(source, header) {
 }
 async function main() {
   if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8186')throw Error('Dedicated demo Emulator required');
-  const policy=fs.readFileSync(path.join(root,'firestore.production-candidate.rules'));
-  const live=fs.readFileSync(path.join(root,'firestore.live.rules'),'utf8');
+  const policy=fs.readFileSync(path.join(__dirname,'firestore.production-candidate.rules'));
+  const live=fs.readFileSync(path.join(__dirname,'rules/firestore.live.rules'),'utf8');
   const env=await initializeTestEnvironment({projectId:'demo-vifarm-live-merge',firestore:{host:'127.0.0.1',port:8186,rules:policy.toString()}});
   try {
     await env.clearFirestore();

@@ -2,7 +2,7 @@
 const fs=require('node:fs/promises');
 const {constants}=require('node:fs');
 const path=require('node:path');
-const workspaceRoot=path.resolve(__dirname,'../..');
+const workspaceRoot=path.resolve(__dirname,'../../..');
 function outsideWorkspace(root){
   const relative=path.relative(workspaceRoot,root);
   if(relative===''||(!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative))) throw Error('Local private storage must be outside the project workspace');

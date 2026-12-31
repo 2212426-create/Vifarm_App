@@ -33,7 +33,7 @@ try {
     $api=[Uri]$state.apiBase
     if($api.Scheme -ne 'http' -or $api.Host -ne '127.0.0.1' -or $api.Port -eq 8081){throw 'Invalid isolated QA API address.'}
     $health=Invoke-RestMethod "$($state.apiBase)/health" -TimeoutSec 4
-    $revision=(& node services/application-api/runtime.cjs --revision | Out-String).Trim()
+    $revision=(& node services/application-api/src/runtime.cjs --revision | Out-String).Trim()
     if(-not $health.qaOnly -or $health.projectId -ne $env:GCLOUD_PROJECT -or $health.outboxEnabled -or $health.runtimeId -ne $state.runtimeId -or $health.sourceRevision -ne $revision){throw 'QA identity/revision mismatch.'}
     if($Action -eq 'Acceptance') { & node services/application-api/test/qa-acceptance.cjs }
     elseif($Action -eq 'Delivery') { & node services/application-api/test/qa-delivery.cjs }

@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { regionAllowed } = require('../shipping.cjs');
+const { regionAllowed } = require('../src/shipping.cjs');
 const fixtures = require('../../../test-fixtures/shipping-regions.json');
 for (const [i, row] of fixtures.entries()) test(`Dart/Node region contract fixture ${i}`, () => {
   assert.equal(regionAllowed({coverageVersion:2,provinces:[]}, {id:'standard',provinces:[row.area]},row.province),row.allowed);

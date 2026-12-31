@@ -1,8 +1,8 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {createService}=require('../service.cjs');
-const {validChatEpoch,reportTime,recentReports}=require('../legacy-contracts.cjs');
-const {createReadOnlyFirestore}=require('../inventory-firestore-rest.cjs');
+const {createService}=require('../src/service.cjs');
+const {validChatEpoch,reportTime,recentReports}=require('../src/legacy-contracts.cjs');
+const {createReadOnlyFirestore}=require('../src/inventory-firestore-rest.cjs');
 test('chat preserves opaque string epochs; numeric/string epochs are never coerced',async()=>{
   assert.ok(validChatEpoch('security_epoch_v1'));assert.ok(validChatEpoch(1));
   for(const e of ['',null,{},NaN,Infinity,-1,'unsafe/epoch'])assert.ok(!validChatEpoch(e));

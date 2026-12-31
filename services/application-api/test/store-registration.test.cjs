@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createStoreRegistrationService, documentBytes, registrationProfile } = require('../store-registration.cjs');
+const { createStoreRegistrationService, documentBytes, registrationProfile } = require('../src/store-registration.cjs');
 
 // Explicit transaction/object-store doubles. Rules/SDK acceptance is separate.
 function harness() {

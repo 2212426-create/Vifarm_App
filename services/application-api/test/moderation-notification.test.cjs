@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {decisionPayload,createModerationNotifications}=require('../moderation-notifications.cjs');
+const {decisionPayload,createModerationNotifications}=require('../src/moderation-notifications.cjs');
 const audit={logId:'decision',videoId:'video',actorUid:'staff',actorType:'moderator',assetVersion:2,
   action:'APPROVE_VIDEO',newStatus:'approved',createdAtMs:1000};
 const video={authorId:'owner',assetVersion:2,status:'active',moderationStatus:'approved',isPublic:true,

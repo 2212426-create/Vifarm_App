@@ -14,7 +14,7 @@ async function run() {
   const health = await (await fetch(`${endpoint.origin}/health`, { signal: AbortSignal.timeout(4000) })).json();
   assert.equal(health.qaOnly, true); assert.equal(health.projectId, 'demo-vifarm-recovery');
   assert.equal(health.runtimeId, state.runtimeId); assert.equal(health.outboxEnabled, false);
-  assert.equal(health.sourceRevision, require('../runtime.cjs').revision());
+  assert.equal(health.sourceRevision, require('../src/runtime.cjs').revision());
   const { initializeApp, deleteApp } = require('firebase-admin/app');
   const { getFirestore, FieldValue } = require('firebase-admin/firestore');
   const { getDatabase } = require('firebase-admin/database');
@@ -23,7 +23,7 @@ async function run() {
   const results = [], logs = [];
   try {
     const db = getFirestore(app), rtdb = getDatabase(app), auth = getAuth(app);
-    const makeService = () => require('../service.cjs').createService({ db, rtdb, auth, FieldValue, log: e => logs.push(e) });
+    const makeService = () => require('../src/service.cjs').createService({ db, rtdb, auth, FieldValue, log: e => logs.push(e) });
     const ref = db.collection('notification_outbox').doc(`qa_delivery_${Date.now()}`);
     await ref.create({ type: 'quote', action: 'quote_rejected', quoteId: 'qa_delivery_quote', actorUid: 'qa_seller', targetUid: 'qa_buyer',
       createdAt: FieldValue.serverTimestamp(), status: 'pending', qaFixture: true });

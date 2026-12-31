@@ -15,7 +15,7 @@ async function main(){
     throw Error('Safety stop: prepare isolated com.example.vifarm_follow_qa host; production app ID is forbidden');
   fs.mkdirSync(path.join(qaDir,'integration_test'),{recursive:true});
   fs.copyFileSync(path.join(root,'integration_test/follow_firestore_test.dart'),path.join(qaDir,'integration_test/follow_firestore_test.dart'));
-  const env=await initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:8186,rules:fs.readFileSync(path.join(root,'firestore.follow-hotfix.rules'),'utf8')}});
+  const env=await initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:8186,rules:fs.readFileSync(path.join(__dirname,'rules/firestore.follow-hotfix.rules'),'utf8')}});
   try{
     await env.clearFirestore();
     const users={};

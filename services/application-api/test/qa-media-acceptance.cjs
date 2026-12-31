@@ -8,7 +8,7 @@ async function main() {
   const base = new URL(state.apiBase); assert.equal(base.hostname,'127.0.0.1'); assert.notEqual(base.port,'8081');
   const h = await(await fetch(base.origin+'/health')).json();
   assert.equal(h.qaOnly,true); assert.equal(h.projectId,'demo-vifarm-recovery'); assert.equal(h.runtimeId,state.runtimeId);
-  assert.equal(h.sourceRevision,require('../runtime.cjs').revision()); assert.equal(h.outboxEnabled,false);
+  assert.equal(h.sourceRevision,require('../src/runtime.cjs').revision()); assert.equal(h.outboxEnabled,false);
   const tokens={};
   for(const role of ['buyer','outsider']) {
     const r=await fetch('http://127.0.0.1:9097/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-emulator-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:`qa-${role}@emulator.invalid`,password:'emulator-only-password',returnSecureToken:true})});

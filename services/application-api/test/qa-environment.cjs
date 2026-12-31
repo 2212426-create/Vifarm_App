@@ -63,10 +63,10 @@ async function startQa() {
   const { getAuth } = require('firebase-admin/auth');
   const { getFirestore, FieldValue } = require('firebase-admin/firestore');
   const { getDatabase } = require('firebase-admin/database');
-  const { createService } = require('../service.cjs');
-  const { createOutlineService } = require('../outline.cjs');
-  const { createApp } = require('../server.cjs');
-  const { revision } = require('../runtime.cjs');
+  const { createService } = require('../src/service.cjs');
+  const { createOutlineService } = require('../src/outline.cjs');
+  const { createApp } = require('../src/server.cjs');
+  const { revision } = require('../src/runtime.cjs');
   const app = initializeApp({ projectId, databaseURL: `http://127.0.0.1:9007/?ns=${projectId}-default-rtdb` }, `qa-${randomUUID()}`);
   const db = getFirestore(app), auth = getAuth(app), rtdb = getDatabase(app);
   try {
@@ -79,9 +79,9 @@ async function startQa() {
     const bucket = storageEnabled ? require('firebase-admin/storage').getStorage(app).bucket('demo-vifarm-recovery.appspot.com') : null;
     const verifyQaStorage = async () => { validateQa(process.env); assert.equal(process.env.FIREBASE_STORAGE_EMULATOR_HOST, '127.0.0.1:9197'); return true; };
     const service = { ...createService(deps), ...createOutlineService({ ...deps, analyze: async () => {
-      throw new (require('../domain.cjs').ContractError)('qa-external-unavailable', 'External AI is not configured for isolated QA', 503);
+      throw new (require('../src/domain.cjs').ContractError)('qa-external-unavailable', 'External AI is not configured for isolated QA', 503);
     } }),
-      ...require('../store-registration.cjs').createStoreRegistrationService({ db, bucket, ...(storageEnabled ? { verifyBucketPrivacy: verifyQaStorage } : {}) }),
+      ...require('../src/store-registration.cjs').createStoreRegistrationService({ db, bucket, ...(storageEnabled ? { verifyBucketPrivacy: verifyQaStorage } : {}) }),
       ready: async () => { await Promise.all([db.doc('users/qa_buyer').get(), rtdb.ref('security_controls').get()]); } };
     const identity = { qaOnly: true, projectId, sourceRevision: revision(), runtimeId: randomUUID(), outboxEnabled: false };
     // Preserve the QA endpoint across restarts so built clients remain valid.

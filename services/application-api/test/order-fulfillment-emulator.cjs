@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict');
 const {initializeApp,deleteApp}=require('firebase-admin/app');
 const {getFirestore}=require('firebase-admin/firestore');
-const {createService}=require('../service.cjs');
+const {createService}=require('../src/service.cjs');
 
 async function main(){
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8217');

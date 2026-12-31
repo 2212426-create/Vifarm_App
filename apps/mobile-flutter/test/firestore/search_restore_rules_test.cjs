@@ -5,7 +5,7 @@ const {doc,collection,query,where,orderBy,documentId,limit,startAfter,getDocsFro
 const root=path.resolve(__dirname,'../..'),results=[];
 async function main(){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8186')throw Error('Dedicated demo Emulator required');
- const policy=fs.readFileSync(path.join(root,'firestore.production-candidate.rules'));
+ const policy=fs.readFileSync(path.join(__dirname,'firestore.production-candidate.rules'));
  const env=await initializeTestEnvironment({projectId:'demo-vifarm-search-restore',firestore:{host:'127.0.0.1',port:8186,rules:policy.toString()}});
  async function test(name,fn){await fn();results.push({name,status:'PASS'});console.log('PASS '+name);}
  try{

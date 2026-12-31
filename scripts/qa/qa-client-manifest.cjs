@@ -16,14 +16,14 @@ function stamp(client, apiBase) {
   assert.ok(['flutter', 'admin'].includes(client));
   const out = path.join(root, '.tooling/qa-environment', `${client}-build.json`);
   fs.writeFileSync(out, JSON.stringify({ projectId: 'demo-vifarm-recovery', qaOnly: true, apiBase,
-    backendRevision: require('../../services/application-api/runtime.cjs').revision(),
+    backendRevision: require('../../services/application-api/src/runtime.cjs').revision(),
     sourceHash: sourceHash(client), artifactHash: crypto.createHash('sha256').update(fs.readFileSync(artifact(client))).digest('hex'),
     entrypoint: client === 'flutter' ? 'lib/main.dart' : 'index.html', builtAt: new Date().toISOString() }, null, 2));
 }
 function verify(client, apiBase) {
   const m = JSON.parse(fs.readFileSync(path.join(root, '.tooling/qa-environment', `${client}-build.json`)));
   assert.equal(m.qaOnly, true); assert.equal(m.projectId, 'demo-vifarm-recovery'); assert.equal(m.apiBase, apiBase, `Rebuild ${client}: QA API endpoint changed`);
-  assert.equal(m.backendRevision, require('../../services/application-api/runtime.cjs').revision(), `Rebuild ${client}: backend revision changed`);
+  assert.equal(m.backendRevision, require('../../services/application-api/src/runtime.cjs').revision(), `Rebuild ${client}: backend revision changed`);
   assert.equal(m.sourceHash, sourceHash(client), `Rebuild ${client}: source changed`);
   assert.equal(m.artifactHash, crypto.createHash('sha256').update(fs.readFileSync(artifact(client))).digest('hex'), `Rebuild ${client}: artifact changed`);
 }

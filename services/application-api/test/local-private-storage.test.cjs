@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs/promises');const os=require('node:os');const path=require('node:path');
-const {LocalPrivateStorage,createLocalPrivateStorageFromEnv,safeObjectPath}=require('../local-private-storage.cjs');
+const {LocalPrivateStorage,createLocalPrivateStorageFromEnv,safeObjectPath}=require('../src/local-private-storage.cjs');
 async function cleanup(root){assert.equal(path.dirname(path.resolve(root)),path.resolve(os.tmpdir()));assert.ok(path.basename(root).startsWith('vifarm-private-'));await fs.rm(root,{recursive:true,force:true});}
 test('local private adapter stores bytes and sidecar outside workspace without public URL',async()=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'vifarm-private-'));const storage=new LocalPrivateStorage(root);const object=storage.file('store_verification/seller/store/doc_pdf_hash');const bytes=Buffer.from('%PDF-1.4\n[VIFARM TEST]');

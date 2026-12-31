@@ -2,10 +2,10 @@
   "name": "application-api",
   "version": "1.0.0",
   "description": "ViFarm authenticated application service; production rollout gated by recovery acceptance",
-  "main": "server.cjs",
+  "main": "src/server.cjs",
   "scripts": {
     "test": "node --test test/domain.test.cjs test/chat-receipt.test.cjs test/campaign-state.test.cjs test/checkout-money.test.cjs test/shipping.test.cjs test/search-contract.test.cjs test/migration.test.cjs test/ai.test.cjs test/http.test.cjs test/outbox.test.cjs test/store-registration.test.cjs",
-    "start": "node server.cjs",
+    "start": "node src/server.cjs",
     "test:emulator": "node test/emulator.cjs",
     "test:production-compatibility": "node --test test/production-compatibility.test.cjs test/production-migration.test.cjs test/inventory.test.cjs"
   },

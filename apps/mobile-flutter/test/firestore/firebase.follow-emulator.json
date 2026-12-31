@@ -1,5 +1,5 @@
 {
-  "firestore": {"rules": "firestore.follow-hotfix.rules"},
+  "firestore": {"rules": "rules/firestore.follow-hotfix.rules"},
   "emulators": {
     "firestore": {"host": "127.0.0.1", "port": 8186},
     "auth": {"host": "127.0.0.1", "port": 9198},

@@ -6,7 +6,7 @@ const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@fir
 const firebase = require('firebase/compat/app').default;
 require('firebase/compat/firestore');
 require('firebase/compat/database');
-const { createService } = require('../service.cjs');
+const { createService } = require('../src/service.cjs');
 const root = path.resolve(__dirname, '../../..');
 const evidence = [];
 const passed = name => { evidence.push({ name, result: 'PASS' }); console.log('PASS', name); };

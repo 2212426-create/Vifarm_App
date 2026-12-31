@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const {PROJECT,validateEnvironment,schema,issues,safeError,readUrl,redactPolicy,policyObject}=require('../inventory.cjs');
+const {PROJECT,validateEnvironment,schema,issues,safeError,readUrl,redactPolicy,policyObject}=require('../src/inventory.cjs');
 test('inventory locks project and rejects conflicting/emulator configuration before reads',()=>{
   assert.doesNotThrow(()=>validateEnvironment(PROJECT,{}));
   assert.throws(()=>validateEnvironment('wrong-project',{}));
@@ -37,13 +37,13 @@ test('error and policy redaction excludes raw messages and credential-shaped lit
   assert.ok(!JSON.stringify(rules).includes('abcdefghijklmnop'));
 });
 test('inventory implementation contains no remote mutation SDK calls or token persistence',()=>{
-  const source=fs.readFileSync(require.resolve('../inventory.cjs'),'utf8');
+  const source=fs.readFileSync(require.resolve('../src/inventory.cjs'),'utf8');
   assert.ok(!/\.(?:set|update|delete|create|createUser|deleteUser|updateUser|batch|runTransaction)\(/.test(source.replace('cache.set(','').replace('.update(s)','')));
   assert.ok(source.includes("method:readBody?'POST':'GET'"));assert.ok(source.includes("redirect:'error'"));
   assert.ok(source.includes('runAggregationQuery|listCollectionIds'));
 });
 test('project metadata denial is observational and does not force business-read abort',()=>{
-  const source=fs.readFileSync(require.resolve('../inventory.cjs'),'utf8');
+  const source=fs.readFileSync(require.resolve('../src/inventory.cjs'),'utf8');
   assert.ok(source.includes('identityFallback'));
   assert.ok(!source.includes("throw Error('Project verification failed, no data reads attempted')"));
   assert.ok(source.includes("approved constant + Windows ADC quota project"));

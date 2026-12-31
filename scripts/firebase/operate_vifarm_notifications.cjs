@@ -8,7 +8,7 @@ async function main(){
   const file=path.join(root,'.tooling/host-runtime/notification-session.proposed.json');
   const {s,sha256}=require(runner).scope(file);
   if(args[0]==='--activate-approved')assert.equal(args[1],sha256,'Exact approved scope hash required');
-  assert.equal(require('../../services/application-api/runtime.cjs').revision(),s.sourceRevision,'Local API implementation differs from approved scope');
+  assert.equal(require('../../services/application-api/src/runtime.cjs').revision(),s.sourceRevision,'Local API implementation differs from approved scope');
   for(const key of ['FIRESTORE_EMULATOR_HOST','FIREBASE_AUTH_EMULATOR_HOST','FIREBASE_DATABASE_EMULATOR_HOST','NODE_OPTIONS','NODE_DEBUG'])assert.ok(!process.env[key],'Mixed/debug environment refused');
   const response=await fetch('http://127.0.0.1:8081/health',{signal:AbortSignal.timeout(3000)});
   assert.ok(response.ok);const h=await response.json();

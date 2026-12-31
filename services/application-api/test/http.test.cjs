@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createApp } = require('../server.cjs');
-const { ContractError } = require('../domain.cjs');
+const { createApp } = require('../src/server.cjs');
+const { ContractError } = require('../src/domain.cjs');
 
 test('health advertises atomic drafts only for the versioned service contract',async()=>{
   for(const version of [undefined,2]) {
@@ -26,7 +26,7 @@ test('demo CLI with private bucket fails before listening unless Storage Emulato
     FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:9007', VIFARM_STORE_DOCUMENT_BUCKET: 'demo-vifarm-recovery.appspot.com',
     VIFARM_LOCAL_RUNTIME: 'false', ALLOWED_ORIGINS: '' };
   delete env.FIREBASE_STORAGE_EMULATOR_HOST; delete env.STORAGE_EMULATOR_HOST;
-  const result = spawnSync(process.execPath, [path.join(__dirname, '../server.cjs')], {env, encoding:'utf8', timeout:10000});
+  const result = spawnSync(process.execPath, [path.join(__dirname, '../src/server.cjs')], {env, encoding:'utf8', timeout:10000});
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Demo private document storage requires the local Storage Emulator/);
 });

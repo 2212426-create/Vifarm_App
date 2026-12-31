@@ -7,7 +7,7 @@ const load = require('node:module').createRequire(path.resolve(__dirname, '../..
 const { initializeApp, applicationDefault, deleteApp } = load('firebase-admin/app');
 const { getFirestore } = load('firebase-admin/firestore');
 const { getAuth } = load('firebase-admin/auth');
-const { digest, active } = load('./domain.cjs');
+const { digest, active } = load('./src/domain.cjs');
 const project = 'mytiktokclone-f9789';
 const first = 'n0tpxji7SQb6Bq6Lla3LyGAnO9N2', second = 'occwZFk0lCSeTt2EjHOOrG8E4vG2';
 const room = `${first}_${second}`, memberPath = `ChatMembers/${room}`;

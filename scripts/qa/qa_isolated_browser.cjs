@@ -9,7 +9,7 @@ async function main() {
   const health = await (await fetch(`${api.origin}/health`)).json();
   assert.equal(health.qaOnly, true); assert.equal(health.projectId, 'demo-vifarm-recovery'); assert.equal(health.outboxEnabled, false);
   assert.equal(health.runtimeId, state.runtimeId);
-  assert.equal(health.sourceRevision, require('../../services/application-api/runtime.cjs').revision());
+  assert.equal(health.sourceRevision, require('../../services/application-api/src/runtime.cjs').revision());
   const { verify } = require('./qa-client-manifest.cjs');
   verify('admin', api.origin); verify('flutter', api.origin);
   const version = await (await fetch(`http://127.0.0.1:${process.env.VIFARM_QA_CDP_PORT || 60248}/json/version`)).json();

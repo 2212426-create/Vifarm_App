@@ -36,7 +36,7 @@ async function main(){
   const credential=applicationDefault();await credential.getAccessToken();
   const app=initializeApp({projectId:s.projectId,credential,databaseURL:`https://${s.projectId}-default-rtdb.firebaseio.com`},'vifarm-notification-session');
   const db=requireApi('firebase-admin/firestore').getFirestore(app),rtdb=requireApi('firebase-admin/database').getDatabase(app);
-  const service=require('../../services/application-api/service.cjs').createService({db,rtdb,auth:requireApi('firebase-admin/auth').getAuth(app),log:()=>{}});
+  const service=require('../../services/application-api/src/service.cjs').createService({db,rtdb,auth:requireApi('firebase-admin/auth').getAuth(app),log:()=>{}});
   const seen=new Set(),detach=[];let ready=false,accepting=true,startedAt=0,accepted=0,delivered=0,failure=null,queue=Promise.resolve(),timer;
   let endSession;const ended=new Promise(resolve=>{endSession=resolve;});
   function stop(){if(!accepting)return;accepting=false;clearTimeout(timer);for(const off of detach)off();endSession();}

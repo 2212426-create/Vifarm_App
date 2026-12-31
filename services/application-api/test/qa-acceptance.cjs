@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { validateQa } = require('./qa-environment.cjs');
-const { revision } = require('../runtime.cjs');
+const { revision } = require('../src/runtime.cjs');
 async function run() {
   validateQa(process.env);
   const output = path.resolve(__dirname, '../../../.tooling/qa-environment');

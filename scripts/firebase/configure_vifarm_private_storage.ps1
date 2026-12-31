@@ -32,7 +32,7 @@ Assert-PrivateStorageLeaf $storageRoot $leafTrusted $expectedSid
 & (Join-Path $workspace 'scripts\ops\start_vifarm_host.ps1') -ApiPort 8081 -ApiOnly -RestartApi -PrivateStorageProvider local -LocalPrivateStorageDir $storageRoot
 $health=Invoke-RestMethod 'http://127.0.0.1:8081/health' -TimeoutSec 8
 $ready=Invoke-RestMethod 'http://127.0.0.1:8081/ready' -TimeoutSec 8
-$expected=& node (Join-Path $workspace 'services/application-api/runtime.cjs') --revision
+$expected=& node (Join-Path $workspace 'services/application-api/src/runtime.cjs') --revision
 if($LASTEXITCODE -ne 0 -or $health.service -ne 'vifarm-application-api' -or $health.projectId -ne 'mytiktokclone-f9789' -or $health.contractVersion -ne 1 -or $health.sourceRevision -ne $expected -or $health.privateStorageProvider -ne 'local' -or $health.outboxEnabled -ne $false -or $ready.ready -ne $true){throw 'Private storage runtime verification failed; do not upload'}
 & node --test (Join-Path $workspace 'services/application-api/test/private-file-io-isolated.test.cjs')
 if($LASTEXITCODE -ne 0){throw 'Isolated file I/O failed; provider is configured but acceptance remains blocked'}

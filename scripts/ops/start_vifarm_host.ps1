@@ -57,7 +57,7 @@ function Wait-ApiReady {
 try {
   $node=(Get-Command node.exe -ErrorAction Stop).Source
   if($ApiPort -in @($runtime.flutterWebPort,$runtime.adminWebPort)){throw 'API port conflicts with the fixed Flutter/Admin origin.'}
-  if($ValidateOnly){& $node --check (Join-Path $serviceRoot 'server.cjs');if($LASTEXITCODE){throw 'Node syntax failed'};Write-Output 'Host launcher validation passed; no process, credential or network action.';return}
+  if($ValidateOnly){& $node --check (Join-Path $serviceRoot 'src\server.cjs');if($LASTEXITCODE){throw 'Node syntax failed'};Write-Output 'Host launcher validation passed; no process, credential or network action.';return}
   if($PrivateStorageProvider -eq 'local'){
     if(-not $LocalPrivateStorageDir){throw 'Local private storage requires -LocalPrivateStorageDir.'}
     $resolvedLocal=[IO.Path]::GetFullPath($LocalPrivateStorageDir)
@@ -79,7 +79,7 @@ try {
   $adcMetadata=[IO.File]::ReadAllText($adc)|ConvertFrom-Json
   if($adcMetadata.type -ne 'authorized_user' -or ($adcMetadata.quota_project_id -and $adcMetadata.quota_project_id -ne $runtime.projectId)){throw 'Existing ADC identity type or quota project differs; no credential changes attempted.'}
   $adcMetadata=$null
-  $revision=(& $node (Join-Path $serviceRoot 'runtime.cjs') --revision | Out-String).Trim()
+  $revision=(& $node (Join-Path $serviceRoot 'src\runtime.cjs') --revision | Out-String).Trim()
   $existing=$null
   try{$existing=Invoke-RestMethod "$api/health" -TimeoutSec 3}catch{}
   if($existing -and $RestartApi){
@@ -118,8 +118,8 @@ try {
     $env:VIFARM_PRIVATE_STORAGE_PROVIDER=$PrivateStorageProvider
     if($PrivateStorageProvider -eq 'local'){$env:VIFARM_LOCAL_PRIVATE_STORAGE_DIR=$resolvedLocal}else{Remove-Item Env:VIFARM_LOCAL_PRIVATE_STORAGE_DIR -ErrorAction SilentlyContinue}
     $env:VIFARM_RUNTIME_ID=[Guid]::NewGuid().ToString('N')
-    $process=Start-Process -FilePath $node -ArgumentList ('"'+(Join-Path $serviceRoot 'server.cjs')+'"') -WorkingDirectory $serviceRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $stateRoot "api-$ApiPort.stdout.log") -RedirectStandardError (Join-Path $stateRoot "api-$ApiPort.stderr.log")
-    Write-LocalJson $stateFile @{processId=$process.Id;runtimeId=$env:VIFARM_RUNTIME_ID;processStartedAt=$process.StartTime.ToUniversalTime().ToString('o');projectId=$runtime.projectId;port=$ApiPort;sourceRevision=$revision;contractVersion=1;outboxEnabled=[bool]$EnableOutbox;serviceRoot=$serviceRoot;commandLine=($node+' "'+(Join-Path $serviceRoot 'server.cjs')+'"')}
+    $process=Start-Process -FilePath $node -ArgumentList ('"'+(Join-Path $serviceRoot 'src\server.cjs')+'"') -WorkingDirectory $serviceRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $stateRoot "api-$ApiPort.stdout.log") -RedirectStandardError (Join-Path $stateRoot "api-$ApiPort.stderr.log")
+    Write-LocalJson $stateFile @{processId=$process.Id;runtimeId=$env:VIFARM_RUNTIME_ID;processStartedAt=$process.StartTime.ToUniversalTime().ToString('o');projectId=$runtime.projectId;port=$ApiPort;sourceRevision=$revision;contractVersion=1;outboxEnabled=[bool]$EnableOutbox;serviceRoot=$serviceRoot;commandLine=($node+' "'+(Join-Path $serviceRoot 'src\server.cjs')+'"')}
     $ready=$false
     for($i=0;$i -lt 12;$i++){
       if($process.HasExited){throw 'API process stopped; review private host-runtime logs locally.'}

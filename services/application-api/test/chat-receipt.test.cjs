@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {createService}=require('../service.cjs');
-const {createApp}=require('../server.cjs');
+const {createService}=require('../src/service.cjs');
+const {createApp}=require('../src/server.cjs');
 function fixture(){
  const rows={security_controls:{chatMembershipReady:true,chatSecurityEpoch:2},'ChatMembers/alice_bob':{first:'alice',second:'bob',verified:true,schemaVersion:2,active:true,securityEpoch:2,expiresAtMs:2000},'Chats/alice_bob/m':{senderId:'alice',receiverId:'bob',message:'Fixture',type:'text'}};
  const users={alice:{status:'active'},bob:{status:'active'},other:{status:'active'}};

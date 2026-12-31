@@ -1,7 +1,7 @@
 ﻿const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {prepareBatch,publicSummary}=require('../migration-batch.cjs');
-const {digest}=require('../domain.cjs');
+const {prepareBatch,publicSummary}=require('../src/migration-batch.cjs');
+const {digest}=require('../src/domain.cjs');
 const field=v=>typeof v==='string'?{stringValue:v}:typeof v==='boolean'?{booleanValue:v}:{integerValue:String(v)};
 const doc=v=>({updateTime:'2026-12-18T00:00:00Z',fields:Object.fromEntries(Object.entries(v).map(([k,v])=>[k,field(v)]))});
 function base(){return {projectId:'mytiktokclone-f9789',auth:{a:{disabled:false},b:{disabled:false}},collections:{users:{complete:true,documents:{a:doc({status:'active'}),b:doc({status:'active'})}},stores:{complete:true,documents:{s:doc({ownerId:'a'})}},products:{complete:true,documents:{p:doc({sellerId:'a',storeId:'missing',name:'coffee'})}}}};}
@@ -28,7 +28,7 @@ test('summary aliases identities and excludes raw field values and private evide
 });
 
 test('offline rehearsal preserves preimages, is idempotent, round-trips rollback and rejects changed backup',()=>{
- const {rehearseBatch}=require('../migration-rehearsal.cjs');
+ const {rehearseBatch}=require('../src/migration-rehearsal.cjs');
  const s=chat(),before=JSON.stringify(s),m=prepareBatch(s),r=rehearseBatch(m,s);
  assert.equal(r.passed,true);assert.equal(r.productionWrites,0);assert.equal(r.remoteConcurrencyTested,false);
  assert.ok(r.results.some(r=>r.scope==='field-projection-only'));assert.ok(r.results.every(r=>r.rollbackRoundTrip&&r.idempotent));assert.equal(JSON.stringify(s),before);
@@ -36,7 +36,7 @@ test('offline rehearsal preserves preimages, is idempotent, round-trips rollback
 });
 
 test('private backup strips credential fields recursively and group message bodies',()=>{
- const {privateDocument}=require('../migration-private-document.cjs');
+ const {privateDocument}=require('../src/migration-private-document.cjs');
  const raw={name:'private/path',updateTime:'server-time',fields:{password:{stringValue:'never-save'},nested:{mapValue:{fields:{refreshToken:{stringValue:'never-save'},ok:{integerValue:'3'}}}},message:{stringValue:'private-message'},senderId:{stringValue:'a'}}};
  const sanitized=privateDocument(raw,true),text=JSON.stringify(sanitized);
  assert.equal(text.includes('never-save'),false);assert.equal(text.includes('private-message'),false);assert.equal(sanitized.fields.senderId.stringValue,'a');assert.equal(sanitized.updateTime,'server-time');assert.equal(raw.fields.password.stringValue,'never-save');
@@ -57,7 +57,7 @@ test('group ownership audit keeps original creator separate from current member-
 });
 
 test('group ownership audit metadata preserves creator owner and revision independently',()=>{
- const {privateDocument}=require('../migration-private-document.cjs');
+ const {privateDocument}=require('../src/migration-private-document.cjs');
  const input={fields:{createdBy:{stringValue:'a'},ownerId:{stringValue:'b'},ownershipRevision:{integerValue:'3'},message:{stringValue:'excluded'}}};
  const result=privateDocument(input,true);
  assert.deepEqual(result.fields,{createdBy:{stringValue:'a'},ownerId:{stringValue:'b'},ownershipRevision:{integerValue:'3'}});

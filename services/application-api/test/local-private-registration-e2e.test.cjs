@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs/promises');const os=require('node:os');const path=require('node:path');
-const {createStoreRegistrationService}=require('../store-registration.cjs');const {LocalPrivateStorage}=require('../local-private-storage.cjs');
+const {createStoreRegistrationService}=require('../src/store-registration.cjs');const {LocalPrivateStorage}=require('../src/local-private-storage.cjs');
 function memory(){
  const records=new Map([
   ['users/seller',{status:'active',role:'user',username:'seller'}],['users/admin',{status:'active',role:'admin',username:'admin'}],['users/outsider',{status:'active',role:'user',username:'outsider'}],['stores/test-store',{ownerId:'seller',status:'draft',version:1,operatingStatus:'active'}]

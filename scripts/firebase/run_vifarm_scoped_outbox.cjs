@@ -78,7 +78,7 @@ async function main(){
   assert.notEqual(process.env.VIFARM_OUTBOX_ENABLED,'true','Global worker must remain OFF');
   const manifest=JSON.parse(fs.readFileSync(path.join(root,'.tooling/chrome-acceptance/scoped-outbox-selection.json'),'utf8'));
   validateManifest(manifest);
-  const revision=require('../../services/application-api/runtime.cjs').revision();
+  const revision=require('../../services/application-api/src/runtime.cjs').revision();
   const health=async()=>{const r=await fetch('http://127.0.0.1:8081/health',{signal:AbortSignal.timeout(5000)});assert.ok(r.ok);return r.json();};
   // Authenticate before initializing SDK transports; never log credentials/errors.
   const {applicationDefault,initializeApp,deleteApp}=requireApi('firebase-admin/app');
@@ -87,7 +87,7 @@ async function main(){
   try{
     const db=requireApi('firebase-admin/firestore').getFirestore(app);
     const rtdb=requireApi('firebase-admin/database').getDatabase(app);
-    const service=require('../../services/application-api/service.cjs').createService({db,rtdb,auth:requireApi('firebase-admin/auth').getAuth(app),log:()=>{}});
+    const service=require('../../services/application-api/src/service.cjs').createService({db,rtdb,auth:requireApi('firebase-admin/auth').getAuth(app),log:()=>{}});
     const receipt=await runSelection({manifest,rtdb,service,health,revision,apply:process.argv.includes('--apply')});
     const file=path.join(root,'.tooling/chrome-acceptance/scoped-outbox-receipt.json');
     fs.writeFileSync(file,JSON.stringify({...receipt,verifiedAt:new Date().toISOString()},null,2));

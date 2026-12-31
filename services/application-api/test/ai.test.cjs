@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createAi, validateInput, validateResult } = require('../ai.cjs');
+const { createAi, validateInput, validateResult } = require('../src/ai.cjs');
 test('AI rejects remote URLs, MIME spoofing and oversized media before network', () => {
   assert.throws(() => validateInput({ mediaUrl: 'http://127.0.0.1/private', mimeType: 'video/mp4', data: 'AAAA' }));
   assert.throws(() => validateInput({ mimeType: 'video/mp4', data: Buffer.alloc(20).toString('base64') }));

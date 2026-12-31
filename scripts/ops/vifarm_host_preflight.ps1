@@ -210,7 +210,7 @@ Record-Step 'environment' {
 Record-Step 'qa-identity' {
   $health = Invoke-RestMethod 'http://127.0.0.1:61603/health' -TimeoutSec 5
   $ready = Invoke-RestMethod 'http://127.0.0.1:61603/ready' -TimeoutSec 5
-  $revision = (& node services/application-api/runtime.cjs --revision | Out-String).Trim()
+  $revision = (& node services/application-api/src/runtime.cjs --revision | Out-String).Trim()
   if (!$health.qaOnly -or $health.projectId -ne 'demo-vifarm-recovery' -or $health.outboxEnabled -or $health.sourceRevision -ne $revision -or !$ready.ready) { throw 'QA identity, revision, readiness, or Outbox check failed.' }
   $health | ConvertTo-Json -Depth 5
 }

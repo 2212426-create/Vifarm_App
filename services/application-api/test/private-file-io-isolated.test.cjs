@@ -1,8 +1,8 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
-const {LocalPrivateStorage}=require('../local-private-storage.cjs');
-const {createStoreRegistrationService,documentBytes}=require('../store-registration.cjs');
+const {LocalPrivateStorage}=require('../src/local-private-storage.cjs');
+const {createStoreRegistrationService,documentBytes}=require('../src/store-registration.cjs');
 // In-memory metadata only: no Firebase SDK, ADC, RTDB, network or real store.
 function metadata(){
  const records=new Map([['stores/isolated',{ownerId:'owner',status:'draft',version:1}]]);

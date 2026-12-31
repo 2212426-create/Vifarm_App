@@ -80,8 +80,8 @@ async function regression(env,phase) {
 async function main() {
   if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8186')throw Error('Dedicated local emulator required');
   fs.mkdirSync(out,{recursive:true});
-  const setup=async file=>initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:8186,rules:fs.readFileSync(path.join(root,file),'utf8')}});
-  let env=await setup('firestore.published.rules');let baselineRegression;
+  const setup=async file=>initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:8186,rules:fs.readFileSync(path.join(__dirname,file),'utf8')}});
+  let env=await setup('rules/firestore.published.rules');let baselineRegression;
   try {
     await seed(env); const a=env.authenticatedContext('a').firestore();
     for (const [name,op] of [
@@ -97,7 +97,7 @@ async function main() {
     await check('published-repro','legacy root arbitrary write reproducible',()=>assertSucceeds(setDoc(doc(a,'following/forged'),{actorId:'b',targetId:'c'})));
     baselineRegression=await regression(env,'published');
   } finally {await env.cleanup();}
-  env=await setup(productionCandidate ? 'firestore.production-candidate.rules' : sessionCandidate ? 'firestore.auth-session-hotfix.rules' : 'firestore.follow-hotfix.rules');
+  env=await setup(productionCandidate ? 'firestore.production-candidate.rules' : sessionCandidate ? 'rules/firestore.auth-session-hotfix.rules' : 'rules/firestore.follow-hotfix.rules');
   try {
     await seed(env);
     const a=env.authenticatedContext('a').firestore(),b=env.authenticatedContext('b').firestore(),c=env.authenticatedContext('c').firestore(),guest=env.unauthenticatedContext().firestore();

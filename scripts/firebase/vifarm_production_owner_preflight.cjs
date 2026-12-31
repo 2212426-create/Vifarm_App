@@ -21,7 +21,7 @@ async function main(){
   const config=JSON.parse(fs.readFileSync(path.join(root,'apps/mobile-flutter/android/app/google-services.json'),'utf8'));
   if(config.project_info.project_id!==project)throw Error('Official Firebase project mismatch');
   const health=await fetch('http://127.0.0.1:8081/health',{signal:AbortSignal.timeout(5000)}).then(r=>r.json());
-  if(health.projectId!==project||health.service!=='vifarm-application-api'||health.outboxEnabled!==false||health.qaOnly||health.sourceRevision!==require('../../services/application-api/runtime.cjs').revision())throw Error('Primary API identity/revision/Outbox guard failed');
+  if(health.projectId!==project||health.service!=='vifarm-application-api'||health.outboxEnabled!==false||health.qaOnly||health.sourceRevision!==require('../../services/application-api/src/runtime.cjs').revision())throw Error('Primary API identity/revision/Outbox guard failed');
   fs.mkdirSync(run,{recursive:true});
   const report={projectId:project,mode:'READ_ONLY_OWNER_PREFLIGHT',productionWrites:0,runtimeId:health.runtimeId,sourceRevision:health.sourceRevision,checks:{}};
   const save=(name,value)=>fs.writeFileSync(path.join(run,name),typeof value==='string'?value:JSON.stringify(value,null,2)+'\n',{flag:'wx'});

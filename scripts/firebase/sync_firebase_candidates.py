@@ -9,8 +9,7 @@ parser.add_argument('--write', action='store_true')
 args = parser.parse_args()
 mapping = {
     'firebase/firestore.rules': ['firebase/snapshots/firestore.production-candidate.rules',
-        'apps/mobile-flutter/firestore.rules', 'apps/mobile-flutter/firestore.production-candidate.rules'],
-    'firebase/firestore.indexes.json': ['apps/mobile-flutter/firestore.indexes.json'],
+        'apps/mobile-flutter/test/firestore/firestore.production-candidate.rules'],
 }
 different = []
 for source, targets in mapping.items():

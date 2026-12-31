@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {createOutlineService}=require('../outline.cjs');
+const {createOutlineService}=require('../src/outline.cjs');
 function fixture(){
   const records=Array.from({length:103},(_,i)=>({id:`c${String(i).padStart(3,'0')}`,name:'Test',updatedAt:Math.floor(i/3)}));
   const db={doc:()=>({get:async()=>({data:()=>({role:'viewer',status:'active'})})}),collection:()=>{

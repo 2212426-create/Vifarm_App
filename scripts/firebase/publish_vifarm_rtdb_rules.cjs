@@ -24,7 +24,7 @@ async function main(){
   assert.ok(['--publish','--rollback'].includes(action),'Explicit --publish or --rollback required');
   for(const key of ['FIREBASE_DATABASE_EMULATOR_HOST','FIREBASE_AUTH_EMULATOR_HOST','FIREBASE_EMULATOR_HUB','NODE_OPTIONS','NODE_DEBUG'])assert.ok(!process.env[key],`Conflicting environment ${key}`);
   const health=await fetch('http://127.0.0.1:8081/health',{signal:AbortSignal.timeout(5000)}).then(r=>r.json());
-  assert.ok(health.projectId===project&&health.service==='vifarm-application-api'&&health.outboxEnabled===false&&!health.qaOnly&&health.sourceRevision===require('../../services/application-api/runtime.cjs').revision(),'Runtime identity guard failed');
+  assert.ok(health.projectId===project&&health.service==='vifarm-application-api'&&health.outboxEnabled===false&&!health.qaOnly&&health.sourceRevision===require('../../services/application-api/src/runtime.cjs').revision(),'Runtime identity guard failed');
   const backup=fs.readFileSync(path.join(folder,'rtdb-live-backup.json'));
   const candidate=fs.readFileSync(path.join(folder,'rtdb-candidate.json'));
   // Validate reviewed local artifacts before touching credentials/network.

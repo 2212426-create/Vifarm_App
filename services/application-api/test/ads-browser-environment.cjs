@@ -19,9 +19,9 @@ async function main(){
  for(let i=1;i<=7;i++)await db.doc('videos/ads_video_'+i).set({videoId:'ads_video_'+i,authorId:'ads_author',username:'ads_author',isPublic:true,status:'active',mediaState:'ready',moderationStatus:'approved',videoUri:'https://media.vifarm-qa.test/ordinary.webm',thumbnailUri:'',description:'Isolated agricultural video '+i,hashtags:['dalat'],region:'Lâm Đồng',totalLikes:0,totalComments:0,watchCount:0,timestamp:Date.now()+i});
  await db.doc('profiles/ads_buyer/following/ads_author').set({userId:'ads_author'});
  await rtdb.ref('security_controls').set({chatMembershipReady:true,chatSecurityEpoch:'ads-isolated'});
- const base=require('../service.cjs').createService({db,rtdb,auth,FieldValue,log:()=>{}});
- const outline=require('../outline.cjs').createOutlineService({db,rtdb,FieldValue,analyze:async()=>{throw Error('Not part of ad QA')}});
- const api=require('../server.cjs').createApp({auth,service:{...base,...outline},identity:{qaOnly:true,projectId,outboxEnabled:false,sourceRevision:require('../runtime.cjs').revision(),runtimeId:'ads-isolated'},allowDynamicLocalhost:true,log:()=>{}});
+ const base=require('../src/service.cjs').createService({db,rtdb,auth,FieldValue,log:()=>{}});
+ const outline=require('../src/outline.cjs').createOutlineService({db,rtdb,FieldValue,analyze:async()=>{throw Error('Not part of ad QA')}});
+ const api=require('../src/server.cjs').createApp({auth,service:{...base,...outline},identity:{qaOnly:true,projectId,outboxEnabled:false,sourceRevision:require('../src/runtime.cjs').revision(),runtimeId:'ads-isolated'},allowDynamicLocalhost:true,log:()=>{}});
  const apiServer=api.listen(0,'127.0.0.1');await new Promise(r=>apiServer.once('listening',r));
  const apiBase='http://127.0.0.1:'+apiServer.address().port;
  Object.assign(process.env,{VITE_FIREBASE_API_KEY:'demo-emulator-key',VITE_FIREBASE_PROJECT_ID:projectId,VITE_FIREBASE_AUTH_DOMAIN:'localhost',VITE_FIREBASE_APP_ID:'1:1234567890:web:adsaudit',VITE_FIREBASE_MESSAGING_SENDER_ID:'1234567890',VITE_FIREBASE_DATABASE_URL:`http://127.0.0.1:9007/?ns=${projectId}-default-rtdb`,VITE_USE_FIREBASE_EMULATORS:'true',VITE_ENABLE_LOCAL_DEMO:'false',VITE_VIFARM_API_URL:apiBase});

@@ -1,8 +1,8 @@
 'use strict';
-const local = require('./local-runtime.json');
+const local = require('../local-runtime.json');
 function revision() {
   const fs=require('node:fs'),path=require('node:path'),hash=require('node:crypto').createHash('sha256');
-  for(const file of ['server.cjs','domain.cjs','package-lock.json','service.cjs','shipping.cjs','outbox-policy.cjs','outline.cjs','store-registration.cjs','runtime.cjs','legacy-contracts.cjs','local-private-storage.cjs','local-runtime.json'])hash.update(fs.readFileSync(path.join(__dirname,file)));
+  for(const file of ['server.cjs','domain.cjs','../package-lock.json','service.cjs','shipping.cjs','outbox-policy.cjs','outline.cjs','store-registration.cjs','runtime.cjs','legacy-contracts.cjs','local-private-storage.cjs','../local-runtime.json'])hash.update(fs.readFileSync(path.join(__dirname,file)));
   return hash.digest('hex');
 }
 function originsFor(env) {

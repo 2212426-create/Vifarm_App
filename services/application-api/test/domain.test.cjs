@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { reserve, transition, digest, active, id } = require('../domain.cjs');
+const { reserve, transition, digest, active, id } = require('../src/domain.cjs');
 const p = { name: 'Emulator product', unit: 'kg', listedPrice: 10000, stock: 3, minOrderQuantity: 0.5, quantityStep: 0.5, isDecimalAllowed: true };
 test('canonical stock, fractional quantity, oversell and restore', () => {
   assert.equal(reserve(p, [{ productId: 'p', quantity: 1.5 }]).update.stock, 1.5);

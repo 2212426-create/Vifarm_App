@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {plan}=require('../migration.cjs');
+const {plan}=require('../src/migration.cjs');
 test('observed dangling store links require complete source coverage and unique matching owner',()=>{
   const input={collections:{stores:{real:{ownerId:'seller'}},products:{p:{sellerId:'seller',storeId:'nonexistent',stock:5,listedPrice:100,quantityStep:1,minOrderQuantity:1}}}};
   let result=plan(input), patch=result.patches.find(p=>p.path==='products/p');

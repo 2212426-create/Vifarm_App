@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toptop_flutter/features/upload/services/video_copyright_service.dart';
+import 'package:toptop_flutter/features/video_upload/services/video_copyright_service.dart';
 
 void main() {
   late VideoCopyrightService service;

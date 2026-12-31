@@ -65,7 +65,7 @@ if(-not $RestartApi){return}
 # start time and runtime identity before managing the exact API process.
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'scripts\ops\start_vifarm_host.ps1') -ApiOnly -RestartApi -PrivateStorageProvider local -LocalPrivateStorageDir $storageRoot
 if($LASTEXITCODE -ne 0){throw 'ACL is repaired; API restart failed. Do not repeat ACL changes; inspect launcher error'}
-$expectedRevision=(& node (Join-Path ((Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'services/application-api/runtime.cjs') --revision|Out-String).Trim()
+$expectedRevision=(& node (Join-Path ((Split-Path -Parent (Split-Path -Parent $PSScriptRoot))) 'services/application-api/src/runtime.cjs') --revision|Out-String).Trim()
 if($LASTEXITCODE -ne 0 -or -not $expectedRevision){throw 'Could not determine current API revision'}
 $health=Invoke-RestMethod 'http://127.0.0.1:8081/health' -TimeoutSec 8
 $ready=Invoke-RestMethod 'http://127.0.0.1:8081/ready' -TimeoutSec 8

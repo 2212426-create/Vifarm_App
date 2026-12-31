@@ -11,9 +11,8 @@ ViFarm_App/
 ├── apps/
 │   ├── mobile-flutter/          # Ứng dụng ViFarm chính (Flutter + Riverpod + GoRouter)
 │   ├── admin-web/               # Cổng quản trị kiểm duyệt (React 19 + TypeScript + Vite)
-│   └── mobile-android/          # Ứng dụng Android native Java (bản tiền thân legacy)
 ├── services/
-│   ├── application-api/         # Node.js Application API (nghiệp vụ, kiểm duyệt, thông báo)
+│   ├── application-api/         # Node.js Application API (src/, test/)
 │   ├── recsys/                  # Hệ gợi ý video khử thiên lệch (MF, iDCF, LCDR, CDR, ConAlign, NCF) + FastAPI
 │   └── video-fingerprint/       # Copyright AI Worker (pHash + DINOv2 + V2 matcher)
 │       ├── benchmarks/          #   Script chạy benchmark, shadow eval và E2E
@@ -37,6 +36,8 @@ ViFarm_App/
 │   ├── diagrams/                # Sơ đồ kiến trúc SVG & trình xem mô hình tương tác
 │   ├── security/                # Tài liệu bảo mật (xử lý lộ API key...)
 │   └── slides/                  # Slide trình bày dự án
+├── archive/
+│   └── mobile-android/          # Ứng dụng Android native Java (bản TopTop legacy tham chiếu)
 ├── test-fixtures/               # Dữ liệu mẫu dùng chung cho kiểm thử
 ├── firebase.json & .firebaserc  # Cấu hình Firebase CLI
 ├── package.json                 # Script kiểm thử mức workspace
@@ -82,7 +83,7 @@ flowchart TD
 ```bash
 cd apps/mobile-flutter
 flutter pub get
-# Chạy kèm biến môi trường Gemini (tạo env.json từ env.json.example)
+# Chạy kèm biến môi trường Gemini (tạo env.json từ env.example.json)
 flutter run --dart-define-from-file=env.json
 ```
 Chi tiết xem [apps/mobile-flutter/README.md](apps/mobile-flutter/README.md) và [docs/operations/OPERATIONS.md](docs/operations/OPERATIONS.md).

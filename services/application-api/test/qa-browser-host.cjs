@@ -8,9 +8,9 @@ const { initializeApp, deleteApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getDatabase } = require('firebase-admin/database');
-const { createService } = require('../service.cjs');
-const { createOutlineService } = require('../outline.cjs');
-const { createApp } = require('../server.cjs');
+const { createService } = require('../src/service.cjs');
+const { createOutlineService } = require('../src/outline.cjs');
+const { createApp } = require('../src/server.cjs');
 const root = path.resolve(__dirname, '../../..');
 
 async function main() {

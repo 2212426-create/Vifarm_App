@@ -6,8 +6,8 @@ const {randomUUID}=require('node:crypto');
 const {initializeTestEnvironment,assertFails,assertSucceeds}=require('@firebase/rules-unit-testing');
 const firebase=require('firebase/compat/app').default;
 require('firebase/compat/firestore');require('firebase/compat/database');
-const {createService}=require('../service.cjs');
-const {createOutlineService}=require('../outline.cjs');
+const {createService}=require('../src/service.cjs');
+const {createOutlineService}=require('../src/outline.cjs');
 const root=path.resolve(__dirname,'../../..'),rows=[];
 const pass=name=>{rows.push({name,result:'PASS'});console.log('PASS',name);};
 async function main(){

@@ -11,7 +11,7 @@ const account=uid=>({userId:uid,username:uid,role:'user',status:'active',isPriva
 const address=(uid,id)=>({id,userId:uid,recipientName:'Test Recipient',phone:'0900000000',province:'Test province',district:'',ward:'Test ward',detailAddress:'Test only',isDefault:false,createdAt:1,updatedAt:1});
 async function main(){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8186')throw Error('Dedicated demo Emulator required');
- const rules=fs.readFileSync(path.join(root,'firestore.auth-session-hotfix.rules'));
+ const rules=fs.readFileSync(path.join(__dirname,'rules/firestore.auth-session-hotfix.rules'));
  const env=await initializeTestEnvironment({projectId:'demo-vifarm-auth-session',firestore:{host:'127.0.0.1',port:8186,rules:rules.toString()}});
  try{
   await env.clearFirestore();

@@ -6,7 +6,7 @@ param([switch]$ValidateOnly, [switch]$PoliciesOnly, [switch]$PrepareMigration)
 $ErrorActionPreference = 'Stop'
 $projectId = 'mytiktokclone-f9789'
 $repoRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
-$inventory = Join-Path $repoRoot 'services/application-api/inventory.cjs'
+$inventory = Join-Path $repoRoot 'services/application-api/src/inventory.cjs'
 $outputRoot = Join-Path $repoRoot 'docs/application-recovery/production-inventory'
 $runDir = $null
 
@@ -17,7 +17,7 @@ function Save-InventoryJson([string]$Path, $Value) {
 try {
   $node = (Get-Command node.exe -ErrorAction Stop).Source
   if ($PrepareMigration -and $PoliciesOnly) { throw 'Choose PrepareMigration or PoliciesOnly, not both.' }
-  if ($PrepareMigration) { $inventory = Join-Path $repoRoot 'services/application-api/prepare-migration.cjs' }
+  if ($PrepareMigration) { $inventory = Join-Path $repoRoot 'services/application-api/src/prepare-migration.cjs' }
   if (-not (Test-Path -LiteralPath $inventory -PathType Leaf)) { throw 'Inventory implementation missing.' }
   if ($ValidateOnly) {
     & $node --check $inventory

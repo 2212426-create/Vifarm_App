@@ -11,7 +11,7 @@ const {rehearseBatch}=require('./migration-rehearsal.cjs');
 const {privateDocument}=require('./migration-private-document.cjs');
 async function main(){
   const [project,output]=process.argv.slice(2);validateEnvironment(project);
-  const base=path.resolve(__dirname,'../../.tooling/private-migration'),privateDir=path.resolve(process.env.VIFARM_PRIVATE_MIGRATION_DIR??'');
+  const base=path.resolve(__dirname,'../../../.tooling/private-migration'),privateDir=path.resolve(process.env.VIFARM_PRIVATE_MIGRATION_DIR??'');
   if(!privateDir.toLowerCase().startsWith(base.toLowerCase()+path.sep)||!fs.statSync(privateDir).isDirectory())throw Error('Private backup location required');
   const {initializeApp,applicationDefault,deleteApp}=require('firebase-admin/app');
   const {getAuth}=require('firebase-admin/auth');

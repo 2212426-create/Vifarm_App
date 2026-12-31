@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createService } = require('../service.cjs');
+const { createService } = require('../src/service.cjs');
 
 function harness({ event, transactionError } = {}) {
   const logs = [], writes = [];

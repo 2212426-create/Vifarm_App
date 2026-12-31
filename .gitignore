@@ -34,8 +34,8 @@ graphify-out/*.lock
 **/.rebuild.lock
 
 # Subproject specific ignores
-apps/mobile-android/build/
-apps/mobile-android/app/build/
+archive/mobile-android/build/
+archive/mobile-android/app/build/
 
 apps/admin-web/node_modules/
 apps/admin-web/dist/

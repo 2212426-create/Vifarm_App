@@ -1,8 +1,8 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createService } = require('../service.cjs');
-const { createApp } = require('../server.cjs');
+const { createService } = require('../src/service.cjs');
+const { createApp } = require('../src/server.cjs');
 
 // Isolated transaction double: no Firebase initialization or network access.
 function harness() {

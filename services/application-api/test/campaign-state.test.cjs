@@ -1,5 +1,5 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
-const {createOutlineService}=require('../outline.cjs');
+const {createOutlineService}=require('../src/outline.cjs');
 const valid={name:'Fixture campaign',status:'paused',startsAt:1000,endsAt:2000,weight:1,regions:['Test'],hashtags:[]};
 function fixture(){
  const rows=new Map([['users/admin',{role:'admin',status:'active'}],['users/mod',{role:'moderator',status:'active'}],['campaigns/c',{...valid,revision:1}]]);

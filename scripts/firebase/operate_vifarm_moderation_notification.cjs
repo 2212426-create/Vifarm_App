@@ -6,7 +6,7 @@ const root=path.resolve(__dirname, '../..');
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 function implementationHash(){
   const h=createHash('sha256');
-  for(const file of ['scripts/firebase/operate_vifarm_moderation_notification.cjs','services/application-api/moderation-notifications.cjs','services/application-api/domain.cjs'])h.update(fs.readFileSync(path.join(root,file)));
+  for(const file of ['scripts/firebase/operate_vifarm_moderation_notification.cjs','services/application-api/src/moderation-notifications.cjs','services/application-api/src/domain.cjs'])h.update(fs.readFileSync(path.join(root,file)));
   return h.digest('hex');
 }
 async function main(){
@@ -32,14 +32,14 @@ async function main(){
   const health=await fetch('http://127.0.0.1:8081/health',{signal:AbortSignal.timeout(3000)});
   assert.ok(health.ok);const h=await health.json();
   assert.equal(h.service,'vifarm-application-api');assert.equal(h.projectId,'mytiktokclone-f9789');assert.equal(h.localRuntime,true);assert.equal(h.outboxEnabled,false);
-  assert.equal(h.sourceRevision,require('../../services/application-api/runtime.cjs').revision());
+  assert.equal(h.sourceRevision,require('../../services/application-api/src/runtime.cjs').revision());
   const load=createRequire(path.join(root,'services/application-api/package.json'));
   const {applicationDefault,initializeApp,deleteApp}=load('firebase-admin/app');
   const credential=applicationDefault();await credential.getAccessToken();
   const app=initializeApp({projectId:h.projectId,credential,databaseURL:`https://${h.projectId}-default-rtdb.firebaseio.com`},'vifarm-exact-moderation-delivery');
   try{
     const db=load('firebase-admin/firestore').getFirestore(app),rtdb=load('firebase-admin/database').getDatabase(app);
-    const service=require('../../services/application-api/moderation-notifications.cjs').createModerationNotifications({db,rtdb});
+    const service=require('../../services/application-api/src/moderation-notifications.cjs').createModerationNotifications({db,rtdb});
     const prepared=await service.prepare(auditId);
     if(!apply){
       console.log(JSON.stringify({status:'DECISION_PREPARED_READ_ONLY',...prepared,implementationSha256:implementationHash(),productionWrites:0,activationRequires:'Separate exact-ID scope, bounded time and explicit approval; existing session approval does not cover this action.'}));return;

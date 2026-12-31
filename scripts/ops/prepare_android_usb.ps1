@@ -22,7 +22,7 @@ if ($config.VIFARM_API_URL -ne 'http://127.0.0.1:8081' -or
 $api = 'http://127.0.0.1:8081'
 $health = Invoke-RestMethod "$api/health" -TimeoutSec 10
 $ready = Invoke-RestMethod "$api/ready" -TimeoutSec 15
-$revisionFile = Join-Path $workspace 'services\application-api\runtime.cjs'
+$revisionFile = Join-Path $workspace 'services\application-api\src/runtime.cjs'
 $revision = & node -e 'process.stdout.write(require(process.argv[1]).revision())' $revisionFile
 if ($LASTEXITCODE -ne 0) { throw 'Cannot calculate current API source revision.' }
 if ($health.ok -ne $true -or $ready.ready -ne $true -or

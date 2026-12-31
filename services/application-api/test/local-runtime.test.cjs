@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {originsFor,local}=require('../runtime.cjs');
-const {createApp}=require('../server.cjs');
+const {originsFor,local}=require('../src/runtime.cjs');
+const {createApp}=require('../src/server.cjs');
 test('local origin defaults are explicit, opt-in and never wildcard/production defaults',()=>{
   assert.deepEqual(originsFor({}),[]);
   assert.deepEqual(originsFor({VIFARM_LOCAL_RUNTIME:'true'}),local.origins);

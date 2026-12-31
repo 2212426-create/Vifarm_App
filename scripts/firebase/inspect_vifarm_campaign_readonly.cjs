@@ -6,7 +6,7 @@ const projectId='mytiktokclone-f9789',campaignId='vifarm_test_campaign_integrati
 async function main(){
   if(process.argv[2]!==projectId)throw Error('Exact project required');
   const health=await(await fetch('http://127.0.0.1:8081/health',{signal:AbortSignal.timeout(4000)})).json();
-  const revision=load('./runtime.cjs').revision();
+  const revision=load('./src/runtime.cjs').revision();
   if(health.projectId!==projectId||health.sourceRevision!==revision||health.outboxEnabled!==false)throw Error('Runtime identity/revision/Outbox mismatch');
   const {initializeApp,applicationDefault,deleteApp}=load('firebase-admin/app'),{getFirestore}=load('firebase-admin/firestore');
   const app=initializeApp({projectId,credential:applicationDefault()},'approved-campaign-baseline-readonly');

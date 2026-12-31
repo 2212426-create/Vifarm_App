@@ -9,9 +9,9 @@ const { getFirestore } = require('firebase-admin/firestore');
 const { getAuth } = require('firebase-admin/auth');
 const { getStorage } = require('firebase-admin/storage');
 const { getDatabase } = require('firebase-admin/database');
-const { createService } = require('../service.cjs');
-const { createStoreRegistrationService } = require('../store-registration.cjs');
-const { createApp } = require('../server.cjs');
+const { createService } = require('../src/service.cjs');
+const { createStoreRegistrationService } = require('../src/store-registration.cjs');
+const { createApp } = require('../src/server.cjs');
 const root = path.resolve(__dirname, '../../..');
 async function main() {
   const projectId='demo-vifarm-recovery';
