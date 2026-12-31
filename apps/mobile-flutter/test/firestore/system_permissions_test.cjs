@@ -9,8 +9,8 @@ async function main() {
   if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8185' || process.env.FIREBASE_DATABASE_EMULATOR_HOST !== '127.0.0.1:9005') throw Error('Both local emulators required');
   const root = path.resolve(__dirname, '../../../..');
   const env = await initializeTestEnvironment({ projectId: 'demo-vifarm-feed',
-    firestore: { host:'127.0.0.1',port:8185,rules:fs.readFileSync(path.join(root,'firestore.rules'),'utf8') },
-    database: {host:'127.0.0.1',port:9005,rules:fs.readFileSync(path.join(root,'database.rules.json'),'utf8')} });
+    firestore: { host:'127.0.0.1',port:8185,rules:fs.readFileSync(path.join(root,'firebase/firestore.rules'),'utf8') },
+    database: {host:'127.0.0.1',port:9005,rules:fs.readFileSync(path.join(root,'firebase/database.rules.json'),'utf8')} });
   const observations = [];
   try {
     await env.withSecurityRulesDisabled(async ctx => {

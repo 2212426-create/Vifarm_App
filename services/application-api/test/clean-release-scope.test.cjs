@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {scope,assertRegisteredPaths}=require('../../../scripts/clean_release_scope.cjs');
-const {typed}=require('../../../scripts/inspect_vifarm_clean_release_readonly.cjs');
+const {scope,assertRegisteredPaths}=require('../../../scripts/firebase/clean_release_scope.cjs');
+const {typed}=require('../../../scripts/firebase/inspect_vifarm_clean_release_readonly.cjs');
 test('68 registered paths are locked; ordering is harmless, additions/removals are refused',()=>{
  const {paths}=scope();assertRegisteredPaths(paths.slice().reverse());assert.throws(()=>assertRegisteredPaths(paths.slice(1)));assert.throws(()=>assertRegisteredPaths([...paths,'users/unregistered']));assert.throws(()=>assertRegisteredPaths([...paths.slice(1),paths[1]]));
 });

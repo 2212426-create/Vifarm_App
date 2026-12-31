@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {safe}=require('../../../scripts/vifarm_production_owner_preflight.cjs');
+const {safe}=require('../../../scripts/firebase/vifarm_production_owner_preflight.cjs');
 test('owner preflight distinguishes authentication, permission, disabled API and network failures',()=>{
   for(const [error,category] of [
     [{response:{status:401}},'authentication'],

@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {candidateFrom}=require('../../../scripts/prepare_vifarm_rtdb_rules.cjs');
+const {candidateFrom}=require('../../../scripts/firebase/prepare_vifarm_rtdb_rules.cjs');
 const source={rules:{chat_delivery_events:{'.indexOn':['status'],$eventId:{'.read':false,'.write':'reviewed contract'}}}};
 test('Minimal preparation preserves unrelated live policy and existing indexes',()=>{
   const live={rules:{'.read':false,'.write':false,Custom:{'.write':'custom'},ChatList:{$uid:{'.read':'private','.indexOn':['other']}}}};

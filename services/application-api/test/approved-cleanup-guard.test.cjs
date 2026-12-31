@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const {assertPlan,assertSnapshot,exact}=require('../../../scripts/apply_vifarm_approved_cleanup.cjs');
-const {typed}=require('../../../scripts/inspect_vifarm_clean_release_readonly.cjs');
+const {typed}=require('../../../scripts/firebase/inspect_vifarm_clean_release_readonly.cjs');
 const plan=require('../../../.tooling/chrome-acceptance/clean-release-processing-package.json');
 test('approved cleanup permits only twelve exact deletes, excluding the conditional review',()=>{
  const ops=assertPlan(plan);assert.equal(ops.length,7);assert.equal(ops.flatMap(o=>o.paths).length,12);assert.equal(exact.length,12);
