@@ -1,9 +1,11 @@
+import '../../../core/router/detail_navigation.dart';
+import '../../../core/services/application_api.dart';
+import '../../../core/media/cloudinary_image.dart';
 import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../providers/chat_provider.dart';
@@ -113,7 +115,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              error is FirebaseException && error.code == 'permission-denied'
+              error is ApplicationApiException
+                  ? error.message.toString()
+                  : error is FirebaseException &&
+                        error.code == 'permission-denied'
                   ? 'Không có quyền gửi tin nhắn. Nội dung vẫn được giữ.'
                   : 'Chưa gửi được tin nhắn. Kiểm tra kết nối và thử lại.',
             ),
@@ -139,7 +144,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     final currentUid = ref.watch(authStateProvider).valueOrNull?.uid;
-    _myUid = currentUid;
     final isSystem = widget.receiverId == 'system_admin';
 
     // Theme-aware colors
@@ -159,12 +163,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ? _chatRepository.getRoomId(currentUid, widget.receiverId)
         : '';
 
-    // Lưu roomId để dùng ở typing
-    if (_roomId == null && roomId.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _roomId = roomId;
-      });
-      _roomId = roomId;
+    // Bind send/typing to the same account/peer as the history provider.
+    // This State can be reused when navigating to a different conversation.
+    final nextRoom = roomId.isEmpty ? null : roomId;
+    if (_myUid != currentUid || _roomId != nextRoom) {
+      final hadConversation = _roomId != null;
+      _typingTimer?.cancel();
+      _stopTyping();
+      _myUid = currentUid;
+      _roomId = nextRoom;
+      if (hadConversation) _messageController.clear();
     }
 
     // Theo dõi tin nhắn
@@ -206,13 +214,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
+      appBar: DetailAppBar(
         backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 0,
         titleSpacing: 0,
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: cs.onSurface),
-          onPressed: () => context.pop(),
+          onPressed: () => leaveDetail(context),
         ),
         title: Row(
           children: [
@@ -224,7 +232,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       ? const Color(0xFFFE2C55).withValues(alpha: 0.1)
                       : cs.surface,
                   backgroundImage: displayAvatar.isNotEmpty
-                      ? CachedNetworkImageProvider(displayAvatar, maxWidth: 80)
+                      ? CachedNetworkImageProvider(
+                          cloudinaryImageDelivery(
+                            displayAvatar,
+                            displayWidth: 40,
+                          ),
+                          maxWidth: 80,
+                        )
                       : null,
                   child: displayAvatar.isEmpty
                       ? Icon(
@@ -309,6 +323,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   // Đánh dấu seen khi nhận được tin nhắn
                   if (currentUid != null && roomId.isNotEmpty) {
                     WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted || _myUid != currentUid || _roomId != roomId)
+                        return;
                       _markAsSeen(roomId, currentUid);
                     });
                   }
@@ -434,59 +450,69 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           color: bubbleInputBg,
                           borderRadius: BorderRadius.circular(22),
                         ),
-                        child: TextField(
-                          controller: _messageController,
-                          style: TextStyle(color: cs.onSurface, fontSize: 14),
-                          textCapitalization: TextCapitalization.sentences,
-                          minLines: 1,
-                          maxLines: 4,
-                          decoration: InputDecoration(
-                            hintText: 'Gửi tin nhắn...',
-                            hintStyle: TextStyle(
-                              color: isDark
-                                  ? AppTheme.textHint
-                                  : Colors.grey[500],
-                              fontSize: 14,
+                        child: Semantics(
+                          identifier: 'chat-message-input',
+                          textField: true,
+                          child: TextField(
+                            controller: _messageController,
+                            style: TextStyle(color: cs.onSurface, fontSize: 14),
+                            textCapitalization: TextCapitalization.sentences,
+                            minLines: 1,
+                            maxLines: 4,
+                            decoration: InputDecoration(
+                              hintText: 'Gửi tin nhắn...',
+                              hintStyle: TextStyle(
+                                color: isDark
+                                    ? AppTheme.textHint
+                                    : Colors.grey[500],
+                                fontSize: 14,
+                              ),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              errorBorder: InputBorder.none,
+                              disabledBorder: InputBorder.none,
+                              filled: false,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
                             ),
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            errorBorder: InputBorder.none,
-                            disabledBorder: InputBorder.none,
-                            filled: false,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 10,
-                            ),
+                            onSubmitted: (_) => _sendMessage(),
                           ),
-                          onSubmitted: (_) => _sendMessage(),
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
 
                     // Nút gửi
-                    Material(
-                      color: const Color(0xFFFE2C55),
-                      borderRadius: BorderRadius.circular(22),
-                      child: InkWell(
+                    Semantics(
+                      identifier: 'chat-send-message',
+                      label: 'G\u1eedi tin nh\u1eafn',
+                      button: true,
+                      enabled: !_sending,
+                      child: Material(
+                        color: const Color(0xFFFE2C55),
                         borderRadius: BorderRadius.circular(22),
-                        onTap: _sending ? null : () => _sendMessage(),
-                        child: Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: _sending
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(22),
+                          onTap: _sending ? null : () => _sendMessage(),
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: _sending
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.send_rounded,
+                                    color: Colors.white,
+                                    size: 20,
                                   ),
-                                )
-                              : const Icon(
-                                  Icons.send_rounded,
-                                  color: Colors.white,
-                                  size: 20,
-                                ),
+                          ),
                         ),
                       ),
                     ),
@@ -500,117 +526,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Widget _buildErrorWidget(BuildContext context, Object error) {
-    final errStr = error.toString();
-    final isPermissionDenied =
-        errStr.contains('permission-denied') ||
-        errStr.contains('Permission denied') ||
-        errStr.contains('PERMISSION_DENIED');
-
-    if (isPermissionDenied) {
-      return Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.red.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.red.withValues(alpha: 0.2)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.lock_person_rounded,
-                  color: Color(0xFFFE2C55),
-                  size: 44,
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Quyền truy cập bị từ chối',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Không thể tải tin nhắn do Firebase Realtime Database Rules chưa cho phép.',
-                  style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFE2C55),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                  ),
-                  onPressed: () {
-                    showDialog(
-                      context: context,
-                      builder: (context) => AlertDialog(
-                        backgroundColor: const Color(0xFF1E1E1E),
-                        title: const Text(
-                          'Cách cấu hình Firebase Rules',
-                          style: TextStyle(color: Colors.white),
-                        ),
-                        content: const SingleChildScrollView(
-                          child: Text(
-                            'Vui lòng truy cập Firebase Console -> Realtime Database -> Rules, và dán cấu hình sau:\n\n'
-                            '{\n'
-                            '  "rules": {\n'
-                            '    ".read": "auth != null",\n'
-                            '    ".write": "auth != null"\n'
-                            '  }\n'
-                            '}\n\n'
-                            'Sau đó nhấn "Publish" để áp dụng.',
-                            style: TextStyle(
-                              color: AppTheme.textSecondary,
-                              fontSize: 12,
-                              fontFamily: 'monospace',
-                            ),
-                          ),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(context),
-                            child: const Text(
-                              'Đã hiểu',
-                              style: TextStyle(color: Color(0xFFFE2C55)),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                  child: const Text(
-                    'Xem cách cấu hình',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
+    final message = error is StateError
+        ? error.message.toString()
+        : error is FirebaseException && error.code == 'permission-denied'
+        ? 'Không có quyền đọc hội thoại hoặc phiên Chat đã hết hiệu lực. Vui lòng thử lại để xác minh quyền truy cập.'
+        : 'Chưa tải được lịch sử tin nhắn. Vui lòng kiểm tra kết nối và thử lại.';
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Text(
-          'Lỗi tải tin nhắn: $error',
-          style: const TextStyle(color: Colors.red, fontSize: 13),
-          textAlign: TextAlign.center,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.chat_bubble_outline,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            const SizedBox(height: 12),
+            Text(message, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _roomId == null
+                  ? null
+                  : () {
+                      ref.invalidate(chatMessagesProvider(_roomId!));
+                    },
+              icon: const Icon(Icons.refresh),
+              label: const Text('Thử lại'),
+            ),
+          ],
         ),
       ),
     );

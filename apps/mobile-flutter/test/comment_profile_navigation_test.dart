@@ -1,3 +1,6 @@
+import 'package:toptop_flutter/features/comments/repositories/comment_repository.dart';
+import 'support/memory_firestore.dart';
+import 'follow_system_hotfix_test.dart' show NoRtdb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +13,81 @@ import 'package:toptop_flutter/features/comments/widgets/comment_tile.dart';
 import 'package:toptop_flutter/features/profile/providers/profile_provider.dart';
 
 void main() {
+  Map<String, dynamic> editableComment() => {
+    'authorId': 'owner',
+    'videoId': 'v',
+    'content': 'Original',
+    'totalLikes': 2,
+    'totalReplies': 1,
+    'parentId': 'parent',
+    'replyIds': ['r'],
+  };
+  test(
+    'author comment edit changes content only and acknowledged retry is idempotent',
+    () async {
+      final original = editableComment();
+      final db = MemoryFirestore({
+        'comments/c': Map<String, dynamic>.from(original),
+      });
+      final repo = CommentRepository(
+        firestore: db,
+        database: NoRtdb(),
+        currentUid: () => 'owner',
+      );
+      await repo.editComment(
+        commentId: 'c',
+        videoId: 'v',
+        expectedContent: 'Original',
+        content: ' Updated ',
+      );
+      expect(db.documents['comments/c'], {...original, 'content': 'Updated'});
+      await repo.editComment(
+        commentId: 'c',
+        videoId: 'v',
+        expectedContent: 'Original',
+        content: 'Updated',
+      );
+      expect(db.documents['comments/c'], {...original, 'content': 'Updated'});
+    },
+  );
+  test(
+    'comment edit refuses wrong author, stale content, deleted record and invalid content',
+    () async {
+      for (final scenario in [
+        'actor',
+        'stale',
+        'deleted',
+        'empty',
+        'long',
+        'video',
+      ]) {
+        final data = editableComment();
+        if (scenario == 'stale') data['content'] = 'Newer edit';
+        if (scenario == 'deleted') data['isDeleted'] = true;
+        final db = MemoryFirestore({'comments/c': data});
+        final repo = CommentRepository(
+          firestore: db,
+          database: NoRtdb(),
+          currentUid: () => scenario == 'actor' ? 'other' : 'owner',
+        );
+        await expectLater(
+          repo.editComment(
+            commentId: 'c',
+            videoId: scenario == 'video' ? 'other' : 'v',
+            expectedContent: 'Original',
+            content: scenario == 'empty'
+                ? '   '
+                : scenario == 'long'
+                ? 'x' * 4001
+                : 'Updated',
+          ),
+          throwsStateError,
+        );
+        expect(db.commits, 0);
+      }
+    },
+  );
+
   for (final reply in [false, true]) {
     testWidgets(
       'Comment ${reply ? 'reply' : 'parent'} name/avatar push exact UID and preserve sheet draft on Back',

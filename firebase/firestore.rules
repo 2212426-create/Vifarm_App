@@ -158,6 +158,24 @@ service cloud.firestore {
       return store.ownerId == sellerId && store.status == 'approved' &&
         store.get('operatingStatus', 'active') == 'active';
     }
+    function validTaggedAt(ids, i) {
+      return ids.size() <= i || (ids[i] is string &&
+        get(/databases/$(database)/documents/products/$(ids[i])).data.sellerId == request.auth.uid &&
+        get(/databases/$(database)/documents/products/$(ids[i])).data.status == 'active' &&
+        get(/databases/$(database)/documents/products/$(ids[i])).data.moderationStatus == 'approved' &&
+        activeSellerStore(get(/databases/$(database)/documents/products/$(ids[i])).data.storeId, request.auth.uid));
+    }
+    function validTaggedProducts(ids) {
+      return ids is list && ids.size() <= 5 && ids.toSet().size() == ids.size() &&
+        validTaggedAt(ids, 0) && validTaggedAt(ids, 1) && validTaggedAt(ids, 2) && validTaggedAt(ids, 3) && validTaggedAt(ids, 4);
+    }
+    function validProvenance(data) {
+      return data.get('provenance', null) == null || (data.provenance is map &&
+        data.provenance.keys().hasOnly(['version', 'originDescription', 'qualityDescription', 'verificationStatus']) &&
+        data.provenance.version == 1 && data.provenance.verificationStatus == 'self_declared' &&
+        data.provenance.originDescription is string && data.provenance.originDescription.size() <= 2000 &&
+        data.provenance.qualityDescription is string && data.provenance.qualityDescription.size() <= 2000);
+    }
 
     function validReplyProof(parentId) {
       let replyId = request.resource.data.get('lastReplyId', '');
@@ -293,6 +311,31 @@ service cloud.firestore {
 
     // 2. Stores collection (Gian hàng)
     match /stores/{storeId} {
+      function validMethodAt(c, i) {
+        return c.methods.size() <= i || (c.methods[i].keys().hasOnly(['id', 'name', 'description', 'fee', 'estimatedTime', 'provinces']) &&
+          c.methods[i].id in ['standard', 'local_express', 'seller_delivery', 'farm_pickup'] &&
+          c.methods[i].name is string && c.methods[i].name.size() > 0 && c.methods[i].name.size() <= 120 &&
+          c.methods[i].fee is int && c.methods[i].fee >= 0 && c.methods[i].fee <= 100000000 &&
+          (c.get('coverageVersion', 1) == 1
+            ? !('provinces' in c.methods[i])
+            : (c.methods[i].id == 'farm_pickup' ||
+              (c.methods[i].provinces is list && c.methods[i].provinces.size() > 0 &&
+                c.methods[i].provinces.size() <= 100 &&
+                (c.methods[i].id == 'standard' || !c.methods[i].provinces.hasAny(['*']))))) &&
+          (c.methods[i].id != 'farm_pickup' || c.pickupAddress.size() > 0));
+      }
+      function validShipping(c) {
+        return c is map && c.keys().hasOnly(['methods', 'provinces', 'pickupAddress', 'conditions', 'preparationTime', 'revision', 'coverageVersion']) &&
+          c.get('coverageVersion', 1) in [1, 2] &&
+          (c.get('coverageVersion', 1) == 1 || c.provinces.size() == 0) &&
+          (resource.data.get('shippingConfiguration', {}).get('coverageVersion', 1) != 2 || c.get('coverageVersion', 1) == 2) &&
+          c.methods is list && c.methods.size() > 0 && c.methods.size() <= 4 &&
+          c.provinces is list && c.provinces.size() <= 100 &&
+          c.pickupAddress is string && c.pickupAddress.size() <= 2000 &&
+          c.conditions is string && c.conditions.size() <= 4000 &&
+          c.preparationTime is string && c.preparationTime.size() <= 500 && c.revision is int && c.revision > 0 &&
+          validMethodAt(c, 0) && validMethodAt(c, 1) && validMethodAt(c, 2) && validMethodAt(c, 3);
+      }
       function validStoreLocation(d) {
         return (d.get('latitude', null) == null && d.get('longitude', null) == null) ||
           (d.get('latitude', null) is number && d.get('longitude', null) is number &&
@@ -317,6 +360,9 @@ service cloud.firestore {
         request.resource.data.get('representative', null) in [null, ''];
       allow update: if
         (isOwner(resource.data.ownerId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['shippingConfiguration']) &&
+          validShipping(request.resource.data.shippingConfiguration)) ||
+        (isOwner(resource.data.ownerId) &&
           (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['latitude', 'longitude']) ||
             validStoreLocation(request.resource.data)) &&
           request.resource.data.get('verificationDocs', []) == resource.data.get('verificationDocs', []) &&
@@ -325,7 +371,7 @@ service cloud.firestore {
           (request.resource.data.get('representative', null) == resource.data.get('representative', null) ||
             (request.resource.data.get('representative', null) in [null, ''] && resource.data.get('representative', null) in [null, ''])) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'ownerName', 'storeType', 'businessSubtype', 'storeName', 'avatarUrl',
+            'ownerName', 'storeType', 'businessSubtype', 'storeName', 'avatarUrl', 'searchPrefixes',
             'coverUrl', 'description', 'contactName', 'phone', 'address', 'region',
             'pickupLocation', 'latitude', 'longitude', 'targetCategories', 'fulfillmentMethods',
             'verificationDocs', 'taxCode', 'representative', 'status',
@@ -414,6 +460,7 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
         request.resource.data.authorId == request.auth.uid &&
         request.resource.data.videoId == videoId &&
+        validTaggedProducts(request.resource.data.get('taggedProductIds', [])) &&
         request.resource.data.keys().hasOnly([
           'videoId', 'videoUri', 'sourceVideoUri', 'thumbnailUri', 'thumbnailUrl', 'authorId', 'username',
           'title', 'description', 'hashtags', 'searchPrefixes', 'location', 'allowDownload', 'allowDuet',
@@ -467,6 +514,7 @@ service cloud.firestore {
           ]) &&
           (!(request.resource.data.get('isPublic', false) == true || request.resource.data.get('moderationStatus', '') == 'approved') || validApproval(videoId))) ||
         (isOwner(resource.data.authorId) &&
+          (request.resource.data.get('taggedProductIds', []) == resource.data.get('taggedProductIds', []) || validTaggedProducts(request.resource.data.get('taggedProductIds', []))) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'description', 'hashtags', 'title', 'topic', 'isSponsored',
             'crop', 'growthStage', 'region', 'relatedJournalId',
@@ -683,6 +731,7 @@ service cloud.firestore {
     match /products/{productId} {
       allow read: if true;
       allow create: if isSignedIn() && request.resource.data.id == productId &&
+        validProvenance(request.resource.data) &&
         request.resource.data.sellerId == request.auth.uid &&
         request.resource.data.storeId is string &&
         activeSellerStore(request.resource.data.storeId, request.auth.uid) &&
@@ -691,6 +740,7 @@ service cloud.firestore {
       allow update: if
         (isAdminOrModerator() && resource.data.sellerId != request.auth.uid) ||
         (isSignedIn() && resource.data.sellerId == request.auth.uid &&
+          validProvenance(request.resource.data) &&
           request.resource.data.sellerId == resource.data.sellerId &&
           request.resource.data.storeId == resource.data.storeId &&
           request.resource.data.id == resource.data.get('id', productId) &&

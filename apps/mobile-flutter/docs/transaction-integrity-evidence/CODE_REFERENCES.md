@@ -99,5 +99,3 @@ Các dòng mã của bản bàn giao; working tree chưa commit.
 - [test/transaction_integrity_test.dart:372](../../test/transaction_integrity_test.dart#L372) — `repo.submitQuoteOffer(`
 
 ## test/support/memory_firestore.dart
-
-

@@ -15,8 +15,7 @@ class VideoMediaUrl {
   /// Returns true ONLY when the video is approved and marked public.
   /// Never allows `pending_review`, `pending`, `rejected`, or `copyright_restricted`.
   static bool isPubliclyPlayable(VideoModel video) {
-    return video.moderationStatus.trim().toLowerCase() == 'approved' &&
-        video.isPublic;
+    return video.isPubliclyApproved;
   }
 
   /// Normalizes Android emulator loopback host (`10.0.2.2`) when running on non-Android platforms.
@@ -35,10 +34,7 @@ class VideoMediaUrl {
   /// - Falls back safely to derived Cloudinary H.264/720p (or 480p in Data Saver)
   ///   ONLY for raw `res.cloudinary.com/.../video/upload/...` URLs without existing transforms.
   /// - Leaves non-Cloudinary URLs untouched.
-  static String resolvePlaybackUrl(
-    VideoModel video, {
-    bool dataSaver = false,
-  }) {
+  static String resolvePlaybackUrl(VideoModel video, {bool dataSaver = false}) {
     if (!isPubliclyPlayable(video)) {
       return '';
     }
@@ -94,9 +90,7 @@ class VideoMediaUrl {
     if (parsed == null) return null;
 
     if (parsed.hasTransforms) {
-      return dataSaver
-          ? _maybeDowngradeCloudinaryPlayback(rawUrl)
-          : rawUrl;
+      return dataSaver ? _maybeDowngradeCloudinaryPlayback(rawUrl) : rawUrl;
     }
 
     final transform = dataSaver
@@ -141,10 +135,12 @@ class VideoMediaUrl {
     // - f_mp4,vc_h264,.../v1234567/folder/file.mp4 (already transformed)
     final first = segments.first;
     final isVersionSegment = RegExp(r'^v\d+$').hasMatch(first);
-    final looksLikeTransform = !isVersionSegment &&
+    final looksLikeTransform =
+        !isVersionSegment &&
         (first.contains(',') ||
-            RegExp(r'^(f|vc|q|br|w|h|c|so|eo|ar|g|ac|af|fps)_')
-                .hasMatch(first));
+            RegExp(
+              r'^(f|vc|q|br|w|h|c|so|eo|ar|g|ac|af|fps)_',
+            ).hasMatch(first));
 
     if (looksLikeTransform) {
       final versionOrTailIdx = segments.length > 1 ? 1 : 0;

@@ -15,7 +15,18 @@ String? quantityIssue(
   ProductVariantModel? variant,
   bool checkStock = true,
 }) {
-  if (!quantity.isFinite || quantity <= 0) return 'Số lượng không hợp lệ.';
+  if (product.requiresVariantReconciliation) {
+    return 'Dữ liệu biến thể cần được kiểm tra lại trước khi mua hoặc báo giá.';
+  }
+  if (!quantity.isFinite || quantity <= 0 || quantity > 1e9) {
+    return 'Số lượng không hợp lệ.';
+  }
+  if (!product.minOrderQuantity.isFinite ||
+      product.minOrderQuantity <= 0 ||
+      !product.quantityStep.isFinite ||
+      product.quantityStep <= 0) {
+    return 'Thông tin số lượng sản phẩm không hợp lệ.';
+  }
   if (!product.isDecimalAllowed && quantity != quantity.roundToDouble()) {
     return 'Sản phẩm chỉ bán theo số lượng nguyên.';
   }
@@ -23,10 +34,11 @@ String? quantityIssue(
     return 'Số lượng tối thiểu: ${product.minOrderQuantity} ${product.unit}.';
   }
   final steps = (quantity - product.minOrderQuantity) / product.quantityStep;
-  if ((steps - steps.roundToDouble()).abs() > 0.000001) {
+  if (!steps.isFinite || (steps - steps.roundToDouble()).abs() > 0.000001) {
     return 'Bước số lượng: ${product.quantityStep} ${product.unit}.';
   }
-  if (checkStock && quantity > (variant?.stock ?? product.stock)) {
+  final stock = variant?.stock ?? product.stock;
+  if (checkStock && (!stock.isFinite || stock < 0 || quantity > stock)) {
     return 'Không đủ tồn kho.';
   }
   return null;

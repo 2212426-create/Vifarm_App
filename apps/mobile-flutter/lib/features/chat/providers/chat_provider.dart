@@ -10,12 +10,20 @@ import '../../profile/providers/profile_provider.dart';
 import '../models/chat_message_model.dart';
 import '../models/notification_model.dart';
 import '../repositories/chat_repository.dart';
+import '../models/chat_read_state.dart';
+import '../repositories/pending_delivery_ids.dart';
+
+final pendingDeliveryIdsProvider = Provider<PendingDeliveryIds>(
+  (ref) => PendingDeliveryIds(),
+);
 
 /// Provider cho ChatRepository
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
+  ref.watch(currentUserProvider.select((user) => user?.uid));
   return ChatRepository(
     firestore: ref.watch(firestoreProvider),
     database: ref.watch(realtimeDbProvider),
+    deliveryIds: ref.watch(pendingDeliveryIdsProvider),
   );
 });
 
@@ -29,37 +37,43 @@ final chatConnectionProvider = StreamProvider<bool>((ref) {
 
 final groupDetailsProvider = StreamProvider.autoDispose
     .family<Map<String, dynamic>?, String>((ref, groupId) {
+      final uid = ref.watch(currentUserProvider.select((user) => user?.uid));
+      if (uid == null) return Stream.value(null);
       return ref
           .watch(firestoreProvider)
           .collection('chats')
           .doc(groupId)
-          .snapshots()
-          .map((snapshot) => snapshot.data());
+          .snapshots(includeMetadataChanges: true)
+          .map(
+            (snapshot) =>
+                snapshot.metadata.isFromCache ? null : snapshot.data(),
+          );
     });
 
 // Reuse the canonical profile stream; public_profiles has no writer in this app.
-final chatProfileProvider = StreamProvider.family<ProfileModel, String>((
-  ref,
-  uid,
-) {
-  if (uid.isEmpty) return Stream.value(ProfileModel(userId: '', username: ''));
-  return ref
-      .watch(profileRepositoryProvider)
-      .watchProfile(uid)
-      .map(
-        (profile) => ProfileModel(
-          userId: uid,
-          username: profile?.fullname.isNotEmpty == true
-              ? profile!.fullname
-              : (profile?.username ?? ''),
-          avatarUrl: profile?.avatarUrl ?? '',
-        ),
-      );
-});
+final chatProfileProvider = StreamProvider.autoDispose
+    .family<ProfileModel, String>((ref, uid) {
+      if (uid.isEmpty) {
+        return Stream.value(ProfileModel(userId: '', username: ''));
+      }
+      return ref
+          .watch(profileRepositoryProvider)
+          .watchProfile(uid)
+          .map(
+            (profile) => ProfileModel(
+              userId: uid,
+              username: profile?.fullname.isNotEmpty == true
+                  ? profile!.fullname
+                  : (profile?.username ?? ''),
+              avatarUrl: profile?.avatarUrl ?? '',
+            ),
+          );
+    });
 
 /// StreamProvider theo dõi danh sách tin nhắn theo Room ID
-final chatMessagesProvider =
-    StreamProvider.family<List<ChatMessageModel>, String>((ref, roomId) {
+final chatMessagesProvider = StreamProvider.autoDispose
+    .family<List<ChatMessageModel>, String>((ref, roomId) {
+      if (ref.watch(currentUserProvider) == null) return Stream.value([]);
       return ref.watch(chatRepositoryProvider).watchMessages(roomId);
     });
 
@@ -77,20 +91,44 @@ final groupChatsProvider = StreamProvider<List<Map<String, dynamic>>>((ref) {
   return ref.watch(chatRepositoryProvider).watchGroupChats(currentUid);
 });
 
+// Only visible Inbox rows subscribe. Changes to seenBy update the badge without
+// a global isRead flag, extra writes, or a listener surviving a UID change.
+final groupLatestReadProvider = StreamProvider.autoDispose.family<bool, String>(
+  (ref, groupId) {
+    final uid = ref.watch(currentUserProvider.select((user) => user?.uid));
+    if (uid == null) return Stream.value(true);
+    return ref
+        .watch(firestoreProvider)
+        .collection('chats')
+        .doc(groupId)
+        .collection('messages')
+        .orderBy('timestamp', descending: true)
+        .limit(1)
+        .snapshots()
+        .map(
+          (snapshot) => groupMessageIsRead(
+            snapshot.docs.isEmpty ? null : snapshot.docs.first.data(),
+            uid,
+          ),
+        );
+  },
+);
+
 /// StreamProvider tổng hợp cả 1-1 và Group chats
 final chatConversationsProvider =
     Provider<AsyncValue<List<Map<String, dynamic>>>>((ref) {
       final direct = ref.watch(directChatsProvider);
       final groups = ref.watch(groupChatsProvider);
 
-      if (direct is AsyncLoading || groups is AsyncLoading) {
-        return const AsyncLoading();
-      }
       if (direct is AsyncError) {
         return AsyncError(direct.error!, direct.stackTrace ?? StackTrace.empty);
       }
       if (groups is AsyncError) {
         return AsyncError(groups.error!, groups.stackTrace ?? StackTrace.empty);
+      }
+      // A failed source must not be hidden by the other source still loading.
+      if (direct is AsyncLoading || groups is AsyncLoading) {
+        return const AsyncLoading();
       }
 
       final list = <Map<String, dynamic>>[
@@ -113,16 +151,17 @@ final chatConversationsProvider =
     });
 
 /// StreamProvider theo dõi trạng thái online của một user cụ thể
-final userOnlineStatusProvider = StreamProvider.family<bool, String>((
-  ref,
-  userId,
-) {
-  return ref.watch(chatRepositoryProvider).watchUserOnlineStatus(userId);
-});
+final userOnlineStatusProvider = StreamProvider.autoDispose
+    .family<bool, String>((ref, userId) {
+      return ref.watch(chatRepositoryProvider).watchUserOnlineStatus(userId);
+    });
 
 /// StreamProvider theo dõi trạng thái "đang nhập" trong một room
 /// Key = "$roomId|$otherUserId"
-final typingStatusProvider = StreamProvider.family<bool, String>((ref, key) {
+final typingStatusProvider = StreamProvider.autoDispose.family<bool, String>((
+  ref,
+  key,
+) {
   final parts = key.split('|');
   if (parts.length != 2) return Stream.value(false);
   final roomId = parts[0];
@@ -185,7 +224,6 @@ final activeUsersProvider = StreamProvider<List<String>>((ref) {
   final userIds = ref.watch(chatUserIdsProvider);
   if (userIds.isEmpty) return Stream.value([]);
 
-  final database = ref.watch(realtimeDbProvider);
   final controller = AsyncStreamController<List<String>>();
   final Map<String, bool> onlineStates = {};
   final List<dynamic> subscriptions = [];
@@ -201,24 +239,12 @@ final activeUsersProvider = StreamProvider<List<String>>((ref) {
 
   for (final uid in userIds) {
     if (uid == 'system_admin') continue;
-    final sub = database
-        .ref('status')
-        .child(uid)
-        .child('online')
-        .onValue
+    final sub = ref
+        .watch(chatRepositoryProvider)
+        .watchUserOnlineStatus(uid)
         .listen(
           (event) {
-            final val = event.snapshot.value;
-            final bool isOnline;
-            if (val is bool) {
-              isOnline = val;
-            } else if (val is String) {
-              isOnline = val.toLowerCase() == 'true';
-            } else if (val is num) {
-              isOnline = val == 1;
-            } else {
-              isOnline = false;
-            }
+            final isOnline = event;
             onlineStates[uid] = isOnline;
             emitCurrentOnline();
           },
@@ -252,8 +278,8 @@ final inboxProfilesProvider = FutureProvider<List<ProfileModel>>((ref) async {
   for (final id in userIds) {
     if (id == 'system_admin') continue;
     try {
-      final p = await ref.read(chatProfileProvider(id).future);
-      profiles.add(p);
+      final p = await ref.read(profileRepositoryProvider).getProfile(id);
+      if (p != null) profiles.add(p);
     } catch (_) {}
   }
   return profiles;

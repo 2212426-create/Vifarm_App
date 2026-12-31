@@ -4,12 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/router/auth_navigation.dart';
 import '../../core/theme/app_colors.dart';
 import '../../features/auth/models/profile_model.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/chat/providers/chat_provider.dart';
-import '../../core/providers/firebase_providers.dart' show firestoreProvider;
-import '../../features/chat/repositories/group_chat_repository.dart';
 import '../../features/farm_journal/models/journal_model.dart';
 import '../../features/products/models/product_model.dart';
 import '../../features/store/models/store_model.dart';
@@ -144,6 +143,7 @@ class _UniversalShareBottomSheetState
   final Set<String> _selectedRecipients = {};
   String _searchQuery = '';
   bool _isSending = false;
+  String? _selectionOwner;
 
   @override
   void dispose() {
@@ -154,7 +154,15 @@ class _UniversalShareBottomSheetState
 
   Future<void> _handleSend() async {
     final currentUser = ref.read(currentUserProvider);
-    if (currentUser == null || _selectedRecipients.isEmpty) return;
+    if (_isSending || currentUser == null || _selectedRecipients.isEmpty)
+      return;
+    final recipients = List<String>.of(_selectedRecipients);
+    var succeeded = 0;
+    void requireSession() {
+      if (!mounted || ref.read(currentUserProvider)?.uid != currentUser.uid) {
+        throw StateError('Phiên đăng nhập đã thay đổi.');
+      }
+    }
 
     setState(() => _isSending = true);
 
@@ -162,7 +170,8 @@ class _UniversalShareBottomSheetState
       final repo = ref.read(chatRepositoryProvider);
       final caption = _captionController.text.trim();
 
-      for (final recipientId in _selectedRecipients) {
+      for (final recipientId in recipients) {
+        requireSession();
         final conversations =
             ref.read(chatConversationsProvider).valueOrNull ?? [];
         final recipient = conversations.firstWhere(
@@ -187,7 +196,7 @@ class _UniversalShareBottomSheetState
               : 'Tôi muốn chia sẻ ${widget.content.title}: ${widget.content.shareUrl}';
 
           if (isGroup) {
-            await GroupChatRepository(ref.read(firestoreProvider)).send(
+            await repo.sendGroupMessage(
               groupId: recipientId,
               senderId: currentUser.uid,
               text: messageText,
@@ -203,24 +212,25 @@ class _UniversalShareBottomSheetState
             );
           }
         }
+        requireSession();
+        succeeded++;
+        setState(() => _selectedRecipients.remove(recipientId));
       }
 
       if (mounted) {
         final messenger = ScaffoldMessenger.of(context);
         context.pop();
         messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              'Đã chia sẻ cho ${_selectedRecipients.length} cuộc hội thoại!',
-            ),
-          ),
+          SnackBar(content: Text('Đã chia sẻ cho $succeeded cuộc hội thoại!')),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Gửi chia sẻ thất bại: $e'),
+            content: Text(
+              'Gửi chia sẻ thất bại: $e${succeeded > 0 ? " Đã gửi $succeeded cuộc hội thoại; chỉ thử lại những nơi còn lại." : ""}',
+            ),
             backgroundColor: Colors.red,
           ),
         );
@@ -234,6 +244,10 @@ class _UniversalShareBottomSheetState
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currentUser = ref.watch(currentUserProvider);
+    if (_selectionOwner != currentUser?.uid) {
+      _selectedRecipients.clear();
+      _selectionOwner = currentUser?.uid;
+    }
     final conversationsAsync = ref.watch(chatConversationsProvider);
 
     return Container(
@@ -418,8 +432,17 @@ class _UniversalShareBottomSheetState
                           const SizedBox(height: 16),
                           ElevatedButton(
                             onPressed: () {
-                              context.pop();
-                              context.push('/login');
+                              final router = GoRouter.of(context);
+                              final from = safeReturnLocation(
+                                GoRouterState.of(context).uri.toString(),
+                              );
+                              Navigator.of(context).pop();
+                              router.go(
+                                Uri(
+                                  path: '/auth',
+                                  queryParameters: {'from': from},
+                                ).toString(),
+                              );
                             },
                             child: const Text('Đăng nhập'),
                           ),
@@ -496,8 +519,9 @@ class _UniversalShareBottomSheetState
                         child: conversationsAsync.when(
                           data: (convs) {
                             final filteredConvs = convs.where((c) {
-                              if (c['isGroup'] == true && c['closed'] == true)
+                              if (c['isGroup'] == true && c['closed'] == true) {
                                 return false;
+                              }
                               if (_searchQuery.isEmpty) return true;
                               final title = (c['title'] ?? c['userId'] ?? '')
                                   .toString()
@@ -546,6 +570,7 @@ class _UniversalShareBottomSheetState
                                       : null,
                                   isSelected: isSelected,
                                   onTap: () {
+                                    if (_isSending) return;
                                     setState(() {
                                       if (isSelected) {
                                         _selectedRecipients.remove(id);
@@ -651,15 +676,14 @@ class _RecipientTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return FutureBuilder(
-      future: isGroup
-          ? Future.value(null)
-          : ref.read(chatProfileProvider(id).future),
-      builder: (context, snap) {
-        final profile = snap.data;
+    final profile = isGroup
+        ? null
+        : ref.watch(chatProfileProvider(id)).valueOrNull;
+    return Builder(
+      builder: (context) {
         final displayTitle = isGroup
             ? (title ?? 'Nhóm')
-            : (profile?.username ?? id.substring(0, 8));
+            : (profile?.username ?? (id.length > 8 ? id.substring(0, 8) : id));
         final displayAvatar = isGroup
             ? (avatar ?? '')
             : (profile?.avatarUrl ?? '');

@@ -225,6 +225,13 @@ class FirebaseCopyrightWorker:
                 v2_out=v2_out,
                 v2_error=v2_error,
             )
+            if commit_res.get("ok"):
+                try:
+                    self.adapter.cache_analyzed_asset(job, extracted)
+                except Exception as cache_error:
+                    # Never turn an acknowledged successful result into a failed
+                    # job because a local cache write failed after commit.
+                    logger.warning("Analyzed asset cache unavailable: %s", type(cache_error).__name__)
             return {
                 "jobId": job_id,
                 "videoId": job["videoId"],

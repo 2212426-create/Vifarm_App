@@ -65,6 +65,47 @@ Future<void> showAvatar(
 }
 
 void main() {
+  testWidgets(
+    'follow failure from old account does not change new account UI',
+    (tester) async {
+      final repo = ControlledFollow();
+      final session = StateProvider((ref) => true);
+      final container = ProviderContainer(
+        overrides: [
+          currentUserProvider.overrideWith(
+            (ref) => ref.watch(session) ? FollowUser() : null,
+          ),
+          currentUserProfileProvider.overrideWith((ref) async => null),
+          userProfileStreamProvider.overrideWith(
+            (ref, id) => Stream.value(null),
+          ),
+          profileRepositoryProvider.overrideWithValue(repo),
+          relationshipStatusProvider.overrideWith(
+            (ref, ids) => Stream.value(false),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(body: FeedAuthorAvatar(authorId: 'seller')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('feed-follow-plus')));
+      await tester.pump();
+      container.read(session.notifier).state = false;
+      await tester.pumpAndSettle();
+      expect(painter(tester).progress, 0);
+      repo.pending.completeError(StateError('old account denied'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Chưa theo dõi được. Vui lòng thử lại.'), findsNothing);
+    },
+  );
   for (final state in [
     'initializing',
     'autoplay',

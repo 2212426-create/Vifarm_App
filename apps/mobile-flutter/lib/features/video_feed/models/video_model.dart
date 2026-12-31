@@ -6,6 +6,15 @@ import '../../../core/media/media_thumbnail.dart';
 class VideoModel {
   final String videoId;
   final String videoUri;
+  final String? playbackUrl;
+  final String? thumbnailUrl;
+  final String status;
+  final String? mediaState;
+  bool get isPubliclyApproved =>
+      isPublic &&
+      moderationStatus == 'approved' &&
+      status == 'active' &&
+      [null, 'validated', 'ready', 'published'].contains(mediaState);
   final String thumbnailUri;
   final String authorId;
   final String username;
@@ -39,6 +48,10 @@ class VideoModel {
   VideoModel({
     required this.videoId,
     required this.videoUri,
+    this.playbackUrl,
+    this.thumbnailUrl,
+    this.status = 'active',
+    this.mediaState,
     this.thumbnailUri = '',
     required this.authorId,
     this.username = '',
@@ -98,6 +111,10 @@ class VideoModel {
     return VideoModel(
       videoId: id ?? vId,
       videoUri: map['videoUri'] as String? ?? '',
+      playbackUrl: map['playbackUrl'] as String?,
+      thumbnailUrl: map['thumbnailUrl'] as String?,
+      status: map['status'] as String? ?? '',
+      mediaState: map['mediaState'] as String?,
       thumbnailUri:
           (map['thumbnailUri'] as String? ??
                   map['thumbnailUrl'] as String? ??
@@ -140,13 +157,17 @@ class VideoModel {
           const [],
       latitude: (map['latitude'] as num?)?.toDouble(),
       longitude: (map['longitude'] as num?)?.toDouble(),
-      isPublic: map['isPublic'] as bool? ?? true,
+      isPublic: map['isPublic'] as bool? ?? false,
     );
   }
 
   Map<String, dynamic> toMap() => {
     'videoId': videoId,
     'videoUri': videoUri,
+    if (playbackUrl != null) 'playbackUrl': playbackUrl,
+    if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
+    'status': status,
+    if (mediaState != null) 'mediaState': mediaState,
     'thumbnailUri': thumbnailUri,
     'authorId': authorId,
     'username': username,
@@ -210,6 +231,10 @@ class VideoModel {
     return VideoModel(
       videoId: videoId ?? this.videoId,
       videoUri: videoUri ?? this.videoUri,
+      playbackUrl: playbackUrl,
+      thumbnailUrl: thumbnailUrl,
+      status: status,
+      mediaState: mediaState,
       thumbnailUri: thumbnailUri,
       authorId: authorId ?? this.authorId,
       username: username ?? this.username,

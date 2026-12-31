@@ -159,7 +159,9 @@ class OrderModel {
           const [],
       itemTotal: dataNumber(map['itemTotal'])?.toInt() ?? 0,
       shippingFee: dataNumber(map['shippingFee'])?.toInt() ?? 0,
-      isShippingFeeKnown: map['isShippingFeeKnown'] as bool? ?? true,
+      isShippingFeeKnown:
+          (map['isShippingFeeKnown'] as bool? ?? true) &&
+          dataNumber(map['shippingFee']) != null,
       grandTotal: dataNumber(map['grandTotal'])?.toInt() ?? 0,
       fulfillmentType: map['fulfillmentType'] as String? ?? 'agreed_delivery',
       shippingMethod: map['shippingMethod'] as String? ?? 'standard',
@@ -169,7 +171,7 @@ class OrderModel {
       paymentMethod: map['paymentMethod'] as String? ?? 'cod',
       contactPhone: map['contactPhone'] as String? ?? '',
       deliveryAddress: map['deliveryAddress'] as String? ?? '',
-      status: map['status'] as String? ?? 'confirmed',
+      status: map['status'] as String? ?? '',
       deliveryAddressSnapshot: Map<String, dynamic>.from(
         map['deliveryAddressSnapshot'] as Map? ?? {},
       ),

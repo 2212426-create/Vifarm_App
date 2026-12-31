@@ -5,7 +5,8 @@ VideoAccess videoAccess(Map<String, dynamic> data, String? viewerUid) {
   if (data['status'] == 'deleted' || data['isDeleted'] == true) {
     return VideoAccess.deleted;
   }
-  if (data['status'] == 'hidden' || data['status'] == 'inactive') {
+  if (data['status'] != 'active' ||
+      ![null, 'validated', 'ready', 'published'].contains(data['mediaState'])) {
     return VideoAccess.moderated;
   }
   if (data['moderationStatus'] != 'approved') return VideoAccess.moderated;

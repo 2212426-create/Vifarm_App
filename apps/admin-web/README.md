@@ -1,7 +1,7 @@
-# TopTop Management Web App
+# ViFarm Admin Management Web App
 
 ## Giới thiệu
-Đây là trang web quản trị (Admin Dashboard) dành cho ứng dụng TopTop (TikTok Clone trên Android). Hệ thống cung cấp các công cụ để ban quản trị có thể dễ dàng quản lý người dùng và kiểm duyệt nội dung video, đảm bảo môi trường cộng đồng an toàn, tuân thủ tiêu chuẩn cộng đồng của ứng dụng.
+Đây là trang web quản trị ViFarm. Hệ thống cung cấp các công cụ quản lý người dùng, kiểm duyệt nội dung video và xử lý báo cáo vi phạm.
 
 ## Tính năng chính
 
@@ -78,4 +78,4 @@ apps/admin-web/
    ```
 
 ---
-*Dự án Web App quản trị cho hệ sinh thái TopTop (TikTok Clone).*
+*Dự án Web App quản trị cho hệ sinh thái ViFarm.*

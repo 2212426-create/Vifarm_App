@@ -1,3 +1,4 @@
+import '../../../core/router/detail_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -72,7 +73,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(title: const Text('Xóa tài khoản')),
+      appBar: DetailAppBar(title: const Text('Xóa tài khoản')),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20.0),
@@ -168,7 +169,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                             ),
                             actions: [
                               TextButton(
-                                onPressed: () => Navigator.pop(context),
+                                onPressed: () => leaveDetail(context),
                                 child: const Text(
                                   'Hủy',
                                   style: TextStyle(color: Colors.grey),

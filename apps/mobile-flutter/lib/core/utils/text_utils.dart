@@ -25,12 +25,15 @@ class TextUtils {
     // mỗi lần tạo một chuỗi mới; hàm này chạy cho từng sản phẩm/video khi lọc, tìm kiếm).
     final units = str.trim().toLowerCase().codeUnits;
     final out = List<int>.filled(units.length, 0);
+    var length = 0;
     for (var i = 0; i < units.length; i++) {
       final unit = units[i];
-      out[i] = _diacriticMap[unit] ?? unit;
+      // Keyboard/paste input may encode accents separately from the letter.
+      if (unit >= 0x0300 && unit <= 0x036f) continue;
+      out[length++] = _diacriticMap[unit] ?? unit;
     }
 
-    return String.fromCharCodes(out).replaceAll(_whitespace, ' ');
+    return String.fromCharCodes(out, 0, length).replaceAll(_whitespace, ' ');
   }
 
   static final RegExp _whitespace = RegExp(r'\s+');

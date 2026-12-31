@@ -1,5 +1,0 @@
-{
-  "status": "recsys_disabled",
-  "models_available": [],
-  "reason": "No module named 'torch'"
-}

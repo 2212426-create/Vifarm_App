@@ -1,3 +1,4 @@
+import '../../../core/router/detail_navigation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../core/router/auth_navigation.dart';
 import 'package:flutter/material.dart';
@@ -14,7 +15,7 @@ class AddressesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
     return Scaffold(
-      appBar: AppBar(
+      appBar: DetailAppBar(
         title: Text(select ? 'Chọn địa chỉ nhận hàng' : 'Địa chỉ nhận hàng'),
       ),
       floatingActionButton: user == null
@@ -66,6 +67,7 @@ class AddressesScreen extends ConsumerWidget {
                           children: addresses
                               .map(
                                 (a) => Card(
+                                  key: ValueKey('${user.uid}:${a.id}'),
                                   child: ListTile(
                                     title: Text(
                                       '${a.recipientName}${a.isDefault ? ' • Mặc định' : ''}',
@@ -148,16 +150,17 @@ class AddressesScreen extends ConsumerWidget {
                                             );
                                         }
                                       },
-                                      itemBuilder: (_) => const [
-                                        PopupMenuItem(
+                                      itemBuilder: (_) => [
+                                        const PopupMenuItem(
                                           value: 'edit',
                                           child: Text('Chỉnh sửa'),
                                         ),
                                         PopupMenuItem(
                                           value: 'default',
-                                          child: Text('Đặt mặc định'),
+                                          enabled: !a.isDefault,
+                                          child: const Text('Đặt mặc định'),
                                         ),
-                                        PopupMenuItem(
+                                        const PopupMenuItem(
                                           value: 'delete',
                                           child: Text('Xóa'),
                                         ),
@@ -188,18 +191,18 @@ class AddressEditScreen extends ConsumerWidget {
     final uid = ref.watch(currentUserProvider)?.uid;
     if (uid == null)
       return Scaffold(
-        appBar: AppBar(title: const Text('Địa chỉ')),
+        appBar: DetailAppBar(title: const Text('Địa chỉ')),
         body: const Center(child: Text('Vui lòng đăng nhập.')),
       );
     return ref
         .watch(userAddressesStreamProvider(uid))
         .when(
           loading: () => Scaffold(
-            appBar: AppBar(title: const Text('Địa chỉ')),
+            appBar: DetailAppBar(title: const Text('Địa chỉ')),
             body: const Center(child: CircularProgressIndicator()),
           ),
           error: (_, _) => Scaffold(
-            appBar: AppBar(title: const Text('Địa chỉ')),
+            appBar: DetailAppBar(title: const Text('Địa chỉ')),
             body: Center(
               child: TextButton(
                 onPressed: () =>
@@ -212,11 +215,11 @@ class AddressEditScreen extends ConsumerWidget {
             final matching = list.where((a) => a.id == addressId).toList();
             if (matching.isEmpty)
               return Scaffold(
-                appBar: AppBar(title: const Text('Địa chỉ')),
+                appBar: DetailAppBar(title: const Text('Địa chỉ')),
                 body: const Center(child: Text('Địa chỉ không còn tồn tại.')),
               );
             return AddressFormScreen(
-              key: ValueKey(addressId),
+              key: ValueKey('$uid:$addressId'),
               address: matching.single,
             );
           },
@@ -227,11 +230,17 @@ class AddressEditScreen extends ConsumerWidget {
 class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
   final _form = GlobalKey<FormState>();
   late final List<TextEditingController> fields;
+  String? _openedForUid;
+  DeliveryAddressModel? _originalAddress;
+  bool _snapshotCaptured = false;
   bool isDefault = false;
   bool saving = false;
   @override
   void initState() {
     super.initState();
+    _openedForUid = ref.read(currentUserProvider)?.uid;
+    _originalAddress = widget.address;
+    _snapshotCaptured = true;
     final a = widget.address;
     fields = [
       a?.recipientName,
@@ -255,14 +264,24 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
   Future<void> save() async {
     if (saving || !_form.currentState!.validate()) return;
     final uid = ref.read(currentUserProvider)?.uid;
-    if (uid == null) return;
+    if (!_snapshotCaptured ||
+        uid == null ||
+        uid != _openedForUid ||
+        (_originalAddress != null && _originalAddress!.userId != uid)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Phiên đăng nhập đã thay đổi. Hãy mở lại sổ địa chỉ.'),
+        ),
+      );
+      return;
+    }
     setState(() => saving = true);
     try {
       await ref
           .read(deliveryRepositoryProvider)
           .saveAddress(
             DeliveryAddressModel(
-              id: widget.address?.id ?? '',
+              id: _originalAddress?.id ?? '',
               userId: uid,
               recipientName: fields[0].text.trim(),
               phone: fields[1].text.trim(),
@@ -271,19 +290,28 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
               detailAddress: fields[4].text.trim(),
               district: fields[5].text.trim(),
               isDefault: isDefault,
-              createdAt: widget.address?.createdAt ?? 0,
+              latitude: _originalAddress?.latitude,
+              longitude: _originalAddress?.longitude,
+              createdAt: _originalAddress?.createdAt ?? 0,
               updatedAt: 0,
             ),
+            expectedAddress: _originalAddress,
           );
-      if (mounted) context.pop();
+      if (mounted && ref.read(currentUserProvider)?.uid == uid) {
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/addresses');
+        }
+      }
     } catch (e) {
-      if (mounted) {
+      if (mounted && ref.read(currentUserProvider)?.uid == uid) {
         final msg = e is StateError
             ? e.message
             : 'Chưa lưu được địa chỉ. Vui lòng kiểm tra lại thông tin.';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(msg)));
       }
     } finally {
       if (mounted) setState(() => saving = false);
@@ -292,7 +320,7 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
+    appBar: DetailAppBar(
       title: Text(
         widget.address == null ? 'Thêm địa chỉ' : 'Chỉnh sửa địa chỉ',
       ),

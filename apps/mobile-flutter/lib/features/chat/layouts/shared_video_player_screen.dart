@@ -1,6 +1,6 @@
+import '../../../core/router/detail_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../video_feed/layouts/single_video_screen.dart';
 import '../providers/chat_provider.dart';
 
@@ -97,7 +97,7 @@ class _SharedVideoPlayerScreenState extends ConsumerState<SharedVideoPlayerScree
             left: 10,
             child: IconButton(
               icon: const Icon(Icons.arrow_back, color: Colors.white, size: 30),
-              onPressed: () => context.pop(),
+              onPressed: () => leaveDetail(context),
             ),
           ),
         ],

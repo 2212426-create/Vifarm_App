@@ -5,7 +5,12 @@ import os
 from pathlib import Path
 
 SERVICE_DIR = Path(__file__).resolve().parent
-DEFAULT_DATASET_DIR = Path(os.environ.get("VF_DATASET_DIR", r"D:\ViFarm-Research\vf-data-006"))
+# Keep research assets configurable. A checkout must not assume another
+# member's drive letter or username; production/host runs should set
+# VF_DATASET_DIR or VF_MODEL_DIR explicitly.
+DEFAULT_DATASET_DIR = Path(
+    os.environ.get("VF_DATASET_DIR", str(SERVICE_DIR / "runtime" / "research-data"))
+)
 DEFAULT_RUNTIME_DIR = Path(os.environ.get("VF_RUNTIME_DIR", str(SERVICE_DIR / "runtime")))
 DEFAULT_MODEL_DIR = Path(os.environ.get("VF_MODEL_DIR", str(DEFAULT_DATASET_DIR / "models")))
 

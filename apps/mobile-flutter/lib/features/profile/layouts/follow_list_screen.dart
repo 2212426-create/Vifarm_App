@@ -1,10 +1,11 @@
+import '../../../core/router/detail_navigation.dart';
 import '../repositories/profile_repository.dart' show UnavailableFollowProfile;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/follow_button.dart';
-import '../../../shared/widgets/safe_image.dart';
+import '../../../shared/widgets/safe_avatar.dart';
 import '../../auth/models/profile_model.dart';
 import '../providers/profile_provider.dart';
 
@@ -31,7 +32,7 @@ class _FollowListScreenState extends ConsumerState<FollowListScreen> {
       length: 2,
       initialIndex: initialTabIndex,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: DetailAppBar(
           title: Text(profile.valueOrNull?.username ?? 'Kết nối nhà nông'),
           bottom: const TabBar(
             tabs: [
@@ -115,11 +116,12 @@ class _FollowListScreenState extends ConsumerState<FollowListScreen> {
             child: ListView.builder(
               itemCount: users.length + (users.length >= _limit ? 1 : 0),
               itemBuilder: (context, index) {
-                if (index == users.length)
+                if (index == users.length) {
                   return TextButton(
                     onPressed: () => setState(() => _limit += 50),
                     child: const Text('Tải thêm'),
                   );
+                }
                 final saved = users[index];
                 final user = saved is UnavailableFollowProfile
                     ? saved
@@ -128,12 +130,10 @@ class _FollowListScreenState extends ConsumerState<FollowListScreen> {
                               .valueOrNull ??
                           saved;
                 return ListTile(
-                  leading: SafeImage(
+                  leading: SafeAvatar(
                     imageUrl: user.avatarUrl,
-                    width: 44,
-                    height: 44,
-                    borderRadius: BorderRadius.circular(22),
-                    placeholderIcon: Icons.person,
+                    name: user.fullname.isEmpty ? user.username : user.fullname,
+                    radius: 22,
                   ),
                   title: Text(
                     user.fullname.isEmpty ? user.username : user.fullname,

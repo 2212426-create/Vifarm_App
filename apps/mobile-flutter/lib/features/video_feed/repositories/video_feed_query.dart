@@ -7,6 +7,8 @@ Query<Map<String, dynamic>> publicVideoFeedQuery(
   FirebaseFirestore firestore, {
   List<String>? authorIds,
   bool ordered = true,
+  int pageSize = AppConstants.videoFeedLimit,
+  DocumentSnapshot<Map<String, dynamic>>? startAfter,
 }) {
   Query<Map<String, dynamic>> query = firestore
       .collection(AppConstants.videosCollection)
@@ -20,5 +22,6 @@ Query<Map<String, dynamic>> publicVideoFeedQuery(
     query = query.where('authorId', whereIn: authorIds);
   }
   if (ordered) query = query.orderBy('timestamp', descending: true);
-  return query.limit(AppConstants.videoFeedLimit);
+  if (startAfter != null) query = query.startAfterDocument(startAfter);
+  return query.limit(pageSize.clamp(1, 50));
 }

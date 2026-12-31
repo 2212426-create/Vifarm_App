@@ -1,3 +1,5 @@
+import '../../../core/router/detail_navigation.dart';
+import '../../../core/media/cloudinary_image.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:go_router/go_router.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -7,6 +9,9 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/services/cloudinary_media_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../widgets/member_management_sheet.dart';
+import '../widgets/add_members_sheet.dart';
+import '../widgets/transfer_group_ownership_sheet.dart';
+import '../models/group_ownership.dart';
 
 class GroupManagementScreen extends ConsumerWidget {
   final String groupId;
@@ -19,25 +24,28 @@ class GroupManagementScreen extends ConsumerWidget {
       stream: FirebaseFirestore.instance
           .collection('chats')
           .doc(groupId)
-          .snapshots(),
+          .snapshots(includeMetadataChanges: true),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Scaffold(
-            body: Center(child: Text('Không có quyền quản lý nhóm.')),
+          return Scaffold(
+            appBar: DetailAppBar(title: const Text('Quản lý nhóm')),
+            body: const Center(child: Text('Không có quyền quản lý nhóm.')),
           );
         }
-        if (!snapshot.hasData) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+        if (!snapshot.hasData || snapshot.data!.metadata.isFromCache) {
+          return Scaffold(
+            appBar: DetailAppBar(title: const Text('Quản lý nhóm')),
+            body: const Center(child: CircularProgressIndicator()),
           );
         }
 
         final data = snapshot.data!.data() as Map<String, dynamic>?;
         if (data == null ||
-            data['createdBy'] != FirebaseAuth.instance.currentUser?.uid ||
+            groupOwnerId(data) != FirebaseAuth.instance.currentUser?.uid ||
             data['closed'] == true) {
-          return const Scaffold(
-            body: Center(
+          return Scaffold(
+            appBar: DetailAppBar(title: const Text('Quản lý nhóm')),
+            body: const Center(
               child: Text('Nhóm đã kết thúc hoặc bạn không phải chủ nhóm.'),
             ),
           );
@@ -47,14 +55,14 @@ class GroupManagementScreen extends ConsumerWidget {
         final avatarUrl = data['avatarUrl'] ?? '';
 
         return Scaffold(
-          appBar: AppBar(
+          appBar: DetailAppBar(
             title: const Text(
               'Quản lý nhóm',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             leading: IconButton(
               icon: const Icon(Icons.arrow_back),
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => leaveDetail(context),
             ),
           ),
           body: ListView(
@@ -62,9 +70,21 @@ class GroupManagementScreen extends ConsumerWidget {
             children: [
               _buildHeader(context, ref, groupName, avatarUrl),
               const SizedBox(height: 20),
-              const ListTile(
-                title: Text('Mời bằng liên kết và phân quyền quản trị viên'),
-                subtitle: Text('Chưa hỗ trợ trong phiên bản này.'),
+              ListTile(
+                title: const Text('Thêm thành viên'),
+                subtitle: Text('${memberIds.length}/50 thành viên'),
+                trailing: const Icon(Icons.person_add_alt_1),
+                onTap: memberIds.length >= 50
+                    ? null
+                    : () => showModalBottomSheet(
+                        context: context,
+                        isScrollControlled: true,
+                        backgroundColor: Colors.transparent,
+                        builder: (_) => AddMembersSheet(
+                          groupId: groupId,
+                          existingMemberIds: memberIds,
+                        ),
+                      ),
               ),
               _buildNavigationTile('Xóa thành viên', () {
                 showModalBottomSheet(
@@ -78,10 +98,21 @@ class GroupManagementScreen extends ConsumerWidget {
                 );
               }),
               const SizedBox(height: 20),
-              const ListTile(
-                title: Text('Chuyển quyền sở hữu'),
-                subtitle: Text(
-                  'Chưa hỗ trợ; chủ nhóm không thể rời khi nhóm còn hoạt động.',
+              ListTile(
+                title: const Text('Chuyển quyền sở hữu'),
+                subtitle: const Text(
+                  'Chọn một thành viên hiện tại nhận quyền chủ nhóm.',
+                ),
+                trailing: const Icon(Icons.manage_accounts_outlined),
+                onTap: () => showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => TransferGroupOwnershipSheet(
+                    groupId: groupId,
+                    ownerId: groupOwnerId(data)!,
+                    memberIds: List.unmodifiable(memberIds),
+                    revision: groupOwnershipRevision(data) ?? -1,
+                  ),
                 ),
               ),
               const SizedBox(height: 20),
@@ -119,7 +150,9 @@ class GroupManagementScreen extends ConsumerWidget {
               CircleAvatar(
                 radius: 40,
                 backgroundImage: avatar.isNotEmpty
-                    ? NetworkImage(avatar)
+                    ? NetworkImage(
+                        cloudinaryImageDelivery(avatar, displayWidth: 80),
+                      )
                     : null,
                 child: avatar.isEmpty
                     ? const Icon(Icons.group, size: 40)
@@ -172,7 +205,10 @@ class GroupManagementScreen extends ConsumerWidget {
     if (picked != null) {
       try {
         final service = ref.read(cloudinaryMediaServiceProvider);
-        final url = await service.uploadImage(file: picked, folder: 'vifarm/groups');
+        final url = await service.uploadImage(
+          file: picked,
+          folder: 'vifarm/groups',
+        );
 
         await FirebaseFirestore.instance
             .collection('chats')

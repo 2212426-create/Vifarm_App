@@ -57,10 +57,18 @@ class FirebaseTokenVerifier:
             return hit[0]
         try:
             from google.auth import exceptions as google_exceptions
+            from google.auth import jwt
             from google.auth.transport import requests as google_requests
             from google.oauth2 import id_token
         except ImportError as exc:
             raise VerifierUnavailable("Server thiếu thư viện google-auth/requests.") from exc
+        # Reject malformed input before any certificate request. Parsing is only
+        # a rejection preflight: every well-formed token still goes through the
+        # official Firebase signature, audience, issuer and expiry verification.
+        try:
+            jwt.decode_header(token)
+        except (ValueError, TypeError) as exc:
+            raise TokenRejected("Malformed Firebase ID token.") from exc
         if self._request is None:
             self._request = google_requests.Request()
         try:

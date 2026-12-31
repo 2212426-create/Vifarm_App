@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../components/auth-provider';
+import { runTransaction } from 'firebase/firestore';
+import { applyReportAction } from '../lib/reportActions';
 import {
   Search,
   ChevronDown,
@@ -19,7 +21,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { clsx } from 'clsx';
-import { db, collection, onSnapshot, doc, updateDoc, getDoc } from '../lib/firebase';
+import { auth, db, collection, onSnapshot, doc, updateDoc, getDoc, query, orderBy, limit } from '../lib/firebase';
 import { formatTimeAgo } from '../lib/utils';
 import type { Report, ReportStatus, Video as VideoData } from '../types';
 
@@ -29,6 +31,8 @@ export function Reports() {
   
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
@@ -39,49 +43,56 @@ export function Reports() {
   const [fetchingVideo, setFetchingVideo] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'reports'), (snapshot) => {
+    let active = true;
+    setLoading(true);
+    setLoadError('');
+    const pages = new Map<string, Report[]>();
+    const ready = new Set<string>();
+    const subscriptions = ['timestamp', 'createdAt'].map(field => onSnapshot(query(collection(db, 'reports'), orderBy(field, 'desc'), limit(50)), (snapshot) => {
+      if (!active) return;
       const data: Report[] = [];
       snapshot.forEach((docSnap) => {
         const d = docSnap.data();
         data.push({
           id: docSnap.id,
           reporterId: d.reporterId || '',
-          targetType: d.targetType || 'video',
+          targetType: d.targetType || d.type || 'video',
           targetId: d.targetId || '',
           reason: d.reason || '',
           details: d.details || '',
           appeal: d.appeal || '',
           status: d.status || 'pending',
-          createdAt: d.timestamp?.toMillis?.() || d.timestamp || d.createdAt?.toMillis?.() || d.createdAt || Date.now(),
+          createdAt: d.timestamp?.toMillis?.() || (typeof d.timestamp === 'number' ? d.timestamp : 0) || d.createdAt?.toMillis?.() || (typeof d.createdAt === 'number' ? d.createdAt : 0),
           handledBy: d.handledBy || '',
         });
       });
-      data.sort((a, b) => b.createdAt - a.createdAt);
-      setReports(data);
-      setLoading(false);
-    });
+      pages.set(field, data); ready.add(field);
+      const merged = new Map<string, Report>();
+      for (const page of pages.values()) for (const row of page) merged.set(row.id, row);
+      setReports([...merged.values()].sort((a,b) => b.createdAt - a.createdAt));
+      if (ready.size === 2) setLoading(false);
+    }, () => { if (active) { setLoadError('Không tải được đầy đủ báo cáo. Kiểm tra quyền và kết nối.'); setLoading(false); } }));
 
-    return () => unsubscribe();
-  }, []);
+    return () => { active = false; subscriptions.forEach(unsubscribe => unsubscribe()); };
+  }, [refreshKey, user?.uid]);
 
   const handleResolve = async (report: Report) => {
+    if (!user || !['admin', 'moderator'].includes(user.role)) return;
     try {
-      await updateDoc(doc(db, 'reports', report.id), {
-        status: 'resolved',
-        handledBy: adminName,
-      });
-
+      let expectedVideo: Record<string, unknown> | null | undefined;
       if (report.targetType === 'video') {
-        try {
-          await updateDoc(doc(db, 'videos', report.targetId), {
-            moderationStatus: 'rejected',
-            rejectedReason: `Bị gỡ do vi phạm: ${report.reason}`,
-            reviewedBy: adminName,
-          });
-        } catch (videoErr) {
-          console.error('Error auto-rejecting video:', videoErr);
-        }
+        const snapshot = await getDoc(doc(db, 'videos', report.targetId));
+        if (auth.currentUser?.uid !== user.uid) return;
+        expectedVideo = snapshot.exists() ? snapshot.data() : null;
+        const prompt = expectedVideo
+          ? `Xử lý báo cáo sẽ từ chối video ${report.targetId}, phiên bản ${expectedVideo.assetVersion ?? 1}, trạng thái ${expectedVideo.moderationStatus ?? 'chưa xác định'}. Nội dung hiện tại: ${String(expectedVideo.description ?? '').slice(0, 240)}. Xác nhận xử lý phiên bản này?`
+          : 'Video không còn tồn tại. Chỉ đóng báo cáo này?';
+        if (!window.confirm(prompt)) return;
       }
+      if (auth.currentUser?.uid !== user.uid) return;
+      await runTransaction(db, transaction => applyReportAction(transaction,
+        doc(db, 'reports', report.id), 'resolved', adminName, id => doc(db, 'videos', id),
+        {ref: doc(db, 'audit_logs', `report_${report.id}`), uid: user.uid, at: Date.now()}, expectedVideo));
     } catch (err) {
       console.error('Error resolving report:', err);
       alert('Lỗi khi xử lý báo cáo!');
@@ -89,11 +100,11 @@ export function Reports() {
   };
 
   const handleDismiss = async (reportId: string) => {
+    if (!user || !['admin', 'moderator'].includes(user.role)) return;
     try {
-      await updateDoc(doc(db, 'reports', reportId), {
-        status: 'dismissed',
-        handledBy: adminName,
-      });
+      await runTransaction(db, transaction => applyReportAction(transaction,
+        doc(db, 'reports', reportId), 'dismissed', adminName, id => doc(db, 'videos', id),
+        {ref: doc(db, 'audit_logs', `report_${reportId}`), uid: user.uid, at: Date.now()}));
     } catch (err) {
       console.error('Error dismissing report:', err);
       alert('Lỗi khi bỏ qua báo cáo!');
@@ -169,6 +180,8 @@ export function Reports() {
 
   return (
     <div className="space-y-6">
+      {loadError && <p role="alert" className="text-error">{loadError}</p>}
+      <p className="text-xs text-on-surface-variant">Tối đa 50 báo cáo gần nhất theo mỗi trường thời gian; bản ghi trùng được gộp. Thời gian thiếu hiển thị chưa có dữ liệu.</p>
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
@@ -234,7 +247,14 @@ export function Reports() {
               </select>
               <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-variant pointer-events-none" />
             </div>
-            <button className="p-2 border border-outline-variant/20 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface transition-colors">
+            <button
+              type="button"
+              aria-label="Làm mới báo cáo"
+              title="Làm mới báo cáo"
+              onClick={() => setRefreshKey(value => value + 1)}
+              disabled={loading}
+              className="p-2 border border-outline-variant/20 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface transition-colors disabled:opacity-50"
+            >
               <RefreshCw className={clsx("w-5 h-5", loading && "animate-spin")} />
             </button>
           </div>
@@ -330,7 +350,7 @@ export function Reports() {
                       )}
                     </td>
                     <td className="py-4 px-6 text-right">
-                      {report.status === 'pending' && user?.role !== 'viewer' && (
+                      {report.status === 'pending' && user && ['admin', 'moderator'].includes(user.role) && (
                         <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                           <button
                             onClick={() => handleResolve(report)}

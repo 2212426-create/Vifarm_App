@@ -1,6 +1,8 @@
+import '../../../core/router/detail_navigation.dart';
 import 'package:toptop_flutter/core/router/auth_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -9,7 +11,8 @@ import '../widgets/quote_card_widget.dart';
 
 /// Màn hình Quản lý Yêu Cầu Báo Giá (Cho cả Người mua & Người bán)
 class QuoteRequestsScreen extends ConsumerWidget {
-  const QuoteRequestsScreen({super.key});
+  final String? quoteId;
+  const QuoteRequestsScreen({super.key, this.quoteId});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -17,7 +20,7 @@ class QuoteRequestsScreen extends ConsumerWidget {
 
     if (currentUser == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Yêu cầu báo giá')),
+        appBar: DetailAppBar(title: const Text('Yêu cầu báo giá')),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -41,19 +44,35 @@ class QuoteRequestsScreen extends ConsumerWidget {
     }
 
     final quotesAsync = ref.watch(userQuotesStreamProvider(currentUser.uid));
+    final targetId = quoteId?.trim();
+    final focused = targetId != null && targetId.isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Yêu Cầu Báo Giá')),
+      appBar: DetailAppBar(
+        title: Text(focused ? 'Chi tiết báo giá' : 'Yêu Cầu Báo Giá'),
+      ),
       body: quotesAsync.when(
         data: (quotes) {
-          if (quotes.isEmpty) {
-            return const Center(
+          final visible = focused
+              ? quotes.where((quote) => quote.id == targetId).toList()
+              : quotes;
+          if (visible.isEmpty) {
+            return Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.sell_outlined, size: 64, color: Colors.grey),
-                  SizedBox(height: 16),
-                  Text('Chưa có yêu cầu báo giá nào.'),
+                  const Icon(Icons.sell_outlined, size: 64, color: Colors.grey),
+                  const SizedBox(height: 16),
+                  Text(
+                    focused
+                        ? 'Không tìm thấy báo giá hoặc bạn không còn quyền truy cập.'
+                        : 'Chưa có yêu cầu báo giá nào.',
+                  ),
+                  if (focused)
+                    TextButton(
+                      onPressed: () => context.go('/quote-requests'),
+                      child: const Text('Xem tất cả báo giá'),
+                    ),
                 ],
               ),
             );
@@ -61,15 +80,33 @@ class QuoteRequestsScreen extends ConsumerWidget {
 
           return ListView.builder(
             padding: const EdgeInsets.all(12),
-            itemCount: quotes.length,
+            itemCount: visible.length + (focused ? 1 : 0),
             itemBuilder: (context, index) {
-              final quote = quotes[index];
-              return QuoteCardWidget(quote: quote);
+              if (focused && index == 0) {
+                return TextButton(
+                  onPressed: () => context.go('/quote-requests'),
+                  child: const Text('Xem tất cả báo giá'),
+                );
+              }
+              final quote = visible[index - (focused ? 1 : 0)];
+              return QuoteCardWidget(key: ValueKey(quote.id), quote: quote);
             },
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => Center(child: Text('Lỗi: $err')),
+        error: (err, stack) => Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Chưa tải được báo giá. Kiểm tra kết nối và thử lại.'),
+              TextButton(
+                onPressed: () =>
+                    ref.invalidate(userQuotesStreamProvider(currentUser.uid)),
+                child: const Text('Thử lại'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

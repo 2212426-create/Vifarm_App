@@ -1,3 +1,4 @@
+import '../../../core/media/cloudinary_image.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -101,7 +102,7 @@ class _ActiveUserItem extends ConsumerWidget {
                             : Colors.grey[300],
                         backgroundImage: profile.avatarUrl.isNotEmpty
                             ? CachedNetworkImageProvider(
-                                profile.avatarUrl,
+                                cloudinaryImageDelivery(profile.avatarUrl, displayWidth: 40),
                                 maxWidth: 80,
                               )
                             : null,

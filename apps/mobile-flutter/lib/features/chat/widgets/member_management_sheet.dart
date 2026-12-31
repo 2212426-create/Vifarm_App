@@ -1,3 +1,4 @@
+import '../../../core/media/cloudinary_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -102,7 +103,7 @@ class MemberManagementSheet extends ConsumerWidget {
                       return ListTile(
                         leading: CircleAvatar(
                           backgroundImage: profile.avatarUrl.isNotEmpty
-                              ? NetworkImage(profile.avatarUrl)
+                              ? NetworkImage(cloudinaryImageDelivery(profile.avatarUrl, displayWidth: 40))
                               : null,
                           child: profile.avatarUrl.isEmpty
                               ? const Icon(Icons.person)

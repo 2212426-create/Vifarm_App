@@ -36,7 +36,7 @@
     .badge { font-family: 'Segoe UI', Arial, sans-serif; font-size: 10px; font-weight: 700; text-anchor: middle; }
   </style>
   <rect width="100%" height="100%" fill="#ffffff" rx="12" />
-  
+
   <text x="40" y="45" class="title">MÔ HÌNH CĂN CHỈNH TƯƠNG PHẢN CONALIGN (GUO ET AL., RECSYS 2026)</text>
   <text x="40" y="70" class="subtitle">Triệt tiêu thiên lệch phân phối trực tiếp qua hàm mất mát tương phản có điều kiện (Conditional InfoNCE)</text>
 
@@ -101,10 +101,10 @@
   <g transform="translate(620, 180)">
     <rect width="360" height="180" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="2.5" filter="url(#shadow)" />
     <text x="180" y="30" fill="#064e3b" class="node-title" text-anchor="middle">HÀM MẤT MÁT CONDITIONAL InfoNCE</text>
-    
+
     <text x="180" y="70" fill="#065f46" class="math-text" text-anchor="middle">ℒ = - log [ exp(sim(u, i⁺)/τ) / </text>
     <text x="180" y="95" fill="#065f46" class="math-text" text-anchor="middle">( exp(sim(u, i⁺)/τ) + ∑ w_k exp(sim(u, j_k⁻)/τ) ) ]</text>
-    
+
     <line x1="25" y1="120" x2="335" y2="120" stroke="#a7f3d0" stroke-width="1.5" />
     <text x="180" y="145" fill="#047857" class="node-desc" text-anchor="middle">Hệ số căn chỉnh phân phối w_k tự động triệt tiêu</text>
     <text x="180" y="165" fill="#047857" font-weight="700" font-size="11" text-anchor="middle">thiên lệch hiển thị mà không cần mạng Propensity!</text>

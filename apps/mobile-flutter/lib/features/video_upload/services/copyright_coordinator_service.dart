@@ -47,12 +47,12 @@ class CoordinatorUser {
   }
 
   Map<String, dynamic> toJson() => {
-        'userId': userId,
-        'username': username,
-        'displayName': displayName,
-        'role': role,
-        'status': status,
-      };
+    'userId': userId,
+    'username': username,
+    'displayName': displayName,
+    'role': role,
+    'status': status,
+  };
 }
 
 class CoordinatorLoginResult {
@@ -146,11 +146,13 @@ class CoordinatorUploadCompleteResult {
       createdNewJob: json['createdNewJob'] == true,
       jobStatus: (json['jobStatus'] ?? 'queued').toString(),
       mediaState: (json['mediaState'] ?? 'pending_analysis').toString(),
-      moderationStatus: (json['moderationStatus'] ?? 'pending_review').toString(),
+      moderationStatus: (json['moderationStatus'] ?? 'pending_review')
+          .toString(),
       isPublic: json['isPublic'] == true,
-      copyrightProtectionRequested: json['copyrightProtectionRequested'] == true,
-      copyrightProtectionStatus:
-          (json['copyrightProtectionStatus'] ?? 'none').toString(),
+      copyrightProtectionRequested:
+          json['copyrightProtectionRequested'] == true,
+      copyrightProtectionStatus: (json['copyrightProtectionStatus'] ?? 'none')
+          .toString(),
     );
   }
 }
@@ -246,10 +248,12 @@ class CoordinatorVideoStatus {
           .toList(),
       isPublic: json['isPublic'] == true,
       mediaState: (json['mediaState'] ?? 'pending_analysis').toString(),
-      moderationStatus: (json['moderationStatus'] ?? 'pending_review').toString(),
-      copyrightProtectionRequested: json['copyrightProtectionRequested'] == true,
-      copyrightProtectionStatus:
-          (json['copyrightProtectionStatus'] ?? 'none').toString(),
+      moderationStatus: (json['moderationStatus'] ?? 'pending_review')
+          .toString(),
+      copyrightProtectionRequested:
+          json['copyrightProtectionRequested'] == true,
+      copyrightProtectionStatus: (json['copyrightProtectionStatus'] ?? 'none')
+          .toString(),
       jobId: json['jobId']?.toString(),
       jobStatus: json['jobStatus']?.toString(),
       analysisStatus: json['analysisStatus']?.toString(),
@@ -260,10 +264,10 @@ class CoordinatorVideoStatus {
           .toList(),
       reviewNote: json['reviewNote']?.toString(),
       safeErrorCode: safeErr?['code']?.toString(),
-      safeErrorMessage:
-          (safeErr?['safeMessage'] ?? safeErr?['message'])?.toString(),
-      publicPlaybackUrl:
-          (json['publicPlaybackUrl'] ?? json['previewUrl'])?.toString(),
+      safeErrorMessage: (safeErr?['safeMessage'] ?? safeErr?['message'])
+          ?.toString(),
+      publicPlaybackUrl: (json['publicPlaybackUrl'] ?? json['previewUrl'])
+          ?.toString(),
       createdAt: _parseTimestampMillis(json['createdAt']),
       updatedAt: _parseTimestampMillis(json['updatedAt']),
       assetVersion: (json['assetVersion'] as num?)?.toInt() ?? 1,
@@ -334,8 +338,9 @@ class CoordinatorVideoStatus {
     return null;
   }
 
-  int? get effectiveDecisionTimestampMs =>
-      restrictedAtMs ?? reviewedAt ?? updatedAt;
+  int? get effectiveDecisionTimestampMs => moderationStatus == 'pending_review'
+      ? updatedAt
+      : restrictedAtMs ?? reviewedAt ?? updatedAt;
 
   /// Nhãn trạng thái đơn giản dành cho Creator (WP4):
   /// `Đã đăng`, `Đang xử lý`, `Chờ kiểm duyệt`, `Tạm khóa bản quyền`, `Đang khiếu nại`, `Lỗi xử lý`.
@@ -346,7 +351,10 @@ class CoordinatorVideoStatus {
     if (isAppealPending) {
       return 'Đang khiếu nại';
     }
-    if (isRestrictedOrRejected) {
+    if (moderationStatus == 'rejected') {
+      return 'Bị từ chối công khai';
+    }
+    if (moderationStatus == 'copyright_restricted') {
       return 'Tạm khóa bản quyền';
     }
     if (isWorkerError) {
@@ -385,7 +393,16 @@ class CoordinatorVideoStatus {
     return 'Video đã tải lên và đang được xử lý tự động.';
   }
 
+  bool get hasUnconfirmedPublicState =>
+      moderationStatus == 'approved' && isPublic &&
+      (analysisStatus != 'completed' ||
+          !const ['validated', 'ready', 'published'].contains(mediaState) ||
+          safeErrorCode != null);
+
   String get displayStatusLabel {
+    if (hasUnconfirmedPublicState) {
+      return 'Đã duyệt · Chưa xác nhận sẵn sàng phát';
+    }
     if (moderationStatus == 'approved' && isPublic) {
       return 'Được duyệt & đã công khai';
     }
@@ -420,6 +437,9 @@ class CoordinatorVideoStatus {
   }
 
   String get displayExplanation {
+    if (hasUnconfirmedPublicState) {
+      return 'Metadata kiểm duyệt và xử lý chưa nhất quán. Video chưa được xác nhận đủ điều kiện phát công khai.';
+    }
     if (moderationStatus == 'approved' && isPublic) {
       if (copyrightProtectionStatus == 'protected') {
         return 'Video đã được kiểm duyệt viên phê duyệt công khai và kích hoạt bảo vệ bản quyền.';
@@ -498,24 +518,25 @@ class CoordinatorPublicVideo {
     return CoordinatorPublicVideo(
       videoId: (json['videoId'] ?? json['video_id'] ?? '').toString(),
       authorId: (json['authorId'] ?? json['author_id'] ?? '').toString(),
-      authorName: (json['authorName'] ??
-              json['author_display_name'] ??
-              json['authorId'] ??
-              json['author_id'] ??
-              'Nhà vườn')
-          .toString(),
+      authorName:
+          (json['authorName'] ??
+                  json['author_display_name'] ??
+                  json['authorId'] ??
+                  json['author_id'] ??
+                  'Nhà vườn')
+              .toString(),
       title: (json['title'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
       topic: (json['topic'] ?? 'Kỹ thuật canh tác').toString(),
       hashtags: (json['hashtags'] as List<dynamic>? ?? const [])
           .map((e) => e.toString())
           .toList(),
-      playbackUrl:
-          (json['playbackUrl'] ?? json['previewUrl'] ?? '').toString(),
-      copyrightProtectionStatus: (json['copyrightProtectionStatus'] ??
-              json['copyright_protection_status'] ??
-              ((json['copyrightProtected'] == true) ? 'protected' : 'none'))
-          .toString(),
+      playbackUrl: (json['playbackUrl'] ?? json['previewUrl'] ?? '').toString(),
+      copyrightProtectionStatus:
+          (json['copyrightProtectionStatus'] ??
+                  json['copyright_protection_status'] ??
+                  ((json['copyrightProtected'] == true) ? 'protected' : 'none'))
+              .toString(),
       createdAt: createdTs,
       likesCount: (json['likesCount'] as num?)?.toInt() ?? 0,
       commentsCount: (json['commentsCount'] as num?)?.toInt() ?? 0,
@@ -530,11 +551,9 @@ class CopyrightCoordinatorService {
   final String baseUrl;
   final http.Client _client;
 
-  CopyrightCoordinatorService({
-    required String baseUrl,
-    http.Client? client,
-  })  : baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), ''),
-        _client = client ?? http.Client();
+  CopyrightCoordinatorService({required String baseUrl, http.Client? client})
+    : baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), ''),
+      _client = client ?? http.Client();
 
   Uri _uri(String path) {
     final normalizedPath = path.startsWith('/') ? path : '/$path';
@@ -602,10 +621,7 @@ class CopyrightCoordinatorService {
         .post(
           _uri('/api/v1/auth/login'),
           headers: const {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'username': username.trim(),
-            'password': password,
-          }),
+          body: jsonEncode({'username': username.trim(), 'password': password}),
         )
         .timeout(timeout);
     _throwIfError(response);
@@ -777,8 +793,9 @@ class CopyrightCoordinatorService {
   Future<List<CoordinatorPublicVideo>> getPublicFeed({
     Duration timeout = const Duration(seconds: 10),
   }) async {
-    final response =
-        await _client.get(_uri('/api/v1/feed/public')).timeout(timeout);
+    final response = await _client
+        .get(_uri('/api/v1/feed/public'))
+        .timeout(timeout);
     _throwIfError(response);
     final body = _decodeJson(response);
     final items = body['videos'] as List<dynamic>? ?? const [];

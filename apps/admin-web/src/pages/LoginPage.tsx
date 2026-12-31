@@ -1,21 +1,24 @@
 import { useState } from 'react';
 import { PlaySquare, ShieldCheck, Loader2, Server, KeyRound } from 'lucide-react';
 import { useAuth } from '../components/auth-provider';
-import { COORDINATOR_BASE_URL } from '../lib/copyrightCoordinator';
+import { auth, useFirebaseEmulators } from '../lib/firebase';
+import { signInWithEmailAndPassword } from 'firebase/auth';
 
 export function LoginPage() {
   const { signInWithGoogle, signInWithEmail, signInLocalDemo, hasFirebase, loading, error } = useAuth();
-  const [fbEmail, setFbEmail] = useState('');
-  const [fbPassword, setFbPassword] = useState('');
-  const [username, setUsername] = useState('admin_demo');
-  const [password, setPassword] = useState('vf_admin_pass_1');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [qaError, setQaError] = useState('');
+  const [qaEmail, setQaEmail] = useState('');
+  const [qaPassword, setQaPassword] = useState('');
+  const [firebaseEmail, setFirebaseEmail] = useState('');
+  const [firebasePassword, setFirebasePassword] = useState('');
   const showLocalDemo =
-    !hasFirebase ||
-    (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1');
+    import.meta.env.DEV && import.meta.env.VITE_ENABLE_LOCAL_DEMO === 'true';
 
   const handleFirebaseEmailSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void signInWithEmail(fbEmail, fbPassword);
+    void signInWithEmail(firebaseEmail, firebasePassword);
   };
 
   const handleLocalSubmit = (e: React.FormEvent) => {
@@ -35,20 +38,30 @@ export function LoginPage() {
           <div className="h-[2px] bg-gradient-to-r from-primary via-secondary to-primary"></div>
 
           <div className="p-8 space-y-6">
+            {useFirebaseEmulators && <form data-testid="emulator-login" className="space-y-3" onSubmit={async e => {
+              e.preventDefault(); setQaError('');
+              try { await signInWithEmailAndPassword(auth, qaEmail, qaPassword); } catch { setQaError('Emulator sign-in failed'); }
+            }}>
+              <strong>QA — Firebase Emulator, không phải production</strong>
+              <input aria-label="QA email" type="email" required value={qaEmail} onChange={e => setQaEmail(e.target.value)} className="w-full p-2 bg-surface-high" />
+              <input aria-label="QA password" type="password" required value={qaPassword} onChange={e => setQaPassword(e.target.value)} className="w-full p-2 bg-surface-high" />
+              <button type="submit" className="p-2 bg-primary text-on-primary">Đăng nhập QA</button>
+              {qaError && <p role="alert">{qaError}</p>}
+            </form>}
             <div className="text-center">
               <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-primary/10 border border-primary/20 mb-4">
                 <PlaySquare className="w-7 h-7 text-primary" fill="currentColor" />
               </div>
               <h1 className="font-headline text-2xl font-bold text-on-surface mb-1">ViFarm Admin</h1>
-              <p className="text-on-surface-variant font-body text-sm">Quản trị & Kiểm duyệt Bản quyền Video</p>
+              <p className="text-on-surface-variant font-body text-sm">Quản trị hệ thống ViFarm</p>
             </div>
 
             <div className="flex items-start gap-3 p-3.5 rounded-xl bg-surface-high/50 border border-outline-variant/10">
               <ShieldCheck className="w-5 h-5 text-primary mt-0.5 flex-shrink-0" />
               <div>
-                <p className="font-label text-xs text-on-surface font-semibold">Xác thực máy chủ (HMAC Bearer)</p>
+                <p className="font-label text-xs text-on-surface font-semibold">Đăng nhập quản trị an toàn</p>
                 <p className="font-label text-xs text-on-surface-variant mt-0.5">
-                  Chỉ tài khoản <strong className="text-primary">Admin</strong> hoặc <strong className="text-secondary">Moderator</strong> mới có quyền duyệt. Chế độ Local Demo chỉ kết nối Coordinator nội bộ (<code className="text-primary">{COORDINATOR_BASE_URL}</code>), không ghi Firebase production.
+                  Quyền truy cập được xác minh theo tài khoản. Admin và Moderator thực hiện các thao tác được phân quyền; Viewer chỉ có quyền xem.
                 </p>
               </div>
             </div>
@@ -73,17 +86,17 @@ export function LoginPage() {
                     Hoặc đăng nhập Firebase Email/Mật khẩu (Admin/Moderator)
                   </div>
                   <input
-                    type="email"
-                    value={fbEmail}
-                    onChange={(e) => setFbEmail(e.target.value)}
+                    aria-label="Firebase admin email" type="email"
+                    value={firebaseEmail}
+                    onChange={(e) => setFirebaseEmail(e.target.value)}
                     placeholder="admin@vifarm.test"
                     className="w-full px-3 py-2 rounded-lg bg-surface-high border border-outline-variant/20 text-on-surface font-label text-sm outline-none focus:border-primary"
                     required
                   />
                   <input
-                    type="password"
-                    value={fbPassword}
-                    onChange={(e) => setFbPassword(e.target.value)}
+                    aria-label="Firebase admin password" type="password"
+                    value={firebasePassword}
+                    onChange={(e) => setFirebasePassword(e.target.value)}
                     placeholder="Mật khẩu Firebase"
                     className="w-full px-3 py-2 rounded-lg bg-surface-high border border-outline-variant/20 text-on-surface font-label text-sm outline-none focus:border-primary"
                     required
@@ -113,7 +126,7 @@ export function LoginPage() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg bg-surface-high border border-outline-variant/20 text-on-surface font-label text-sm outline-none focus:border-primary"
-                  placeholder="admin_demo"
+                  placeholder="Tên đăng nhập"
                   required
                 />
               </div>
@@ -135,28 +148,7 @@ export function LoginPage() {
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
                 <span>{loading ? 'Đang xác thực...' : 'Đăng nhập Local Demo'}</span>
               </button>
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUsername('admin_demo');
-                    setPassword('vf_admin_pass_1');
-                  }}
-                  className="text-[11px] font-label px-2 py-1 rounded bg-surface-high text-on-surface-variant hover:text-primary"
-                >
-                  admin_demo (Admin)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUsername('viewer_demo');
-                    setPassword('vf_viewer_pass_1');
-                  }}
-                  className="text-[11px] font-label px-2 py-1 rounded bg-surface-high text-on-surface-variant hover:text-primary"
-                >
-                  viewer_demo (Read-only)
-                </button>
-              </div>
+
             </form>
             )}
           </div>

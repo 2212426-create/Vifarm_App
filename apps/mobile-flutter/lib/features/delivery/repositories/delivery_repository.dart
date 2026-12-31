@@ -1,11 +1,17 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:collection/collection.dart';
 import '../../../core/providers/firebase_providers.dart';
+import '../../../core/services/application_api.dart';
 import '../models/delivery_address_model.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/shipping_configuration.dart';
+
+class MissingShippingConfiguration extends StateError {
+  MissingShippingConfiguration()
+    : super('Gian hàng chưa cấu hình phương thức và phí giao hàng.');
+}
 
 final deliveryRepositoryProvider = Provider<DeliveryRepository>(
   (ref) => DeliveryRepository(firestore: ref.watch(firestoreProvider)),
@@ -66,7 +72,10 @@ class DeliveryRepository {
         });
   }
 
-  Future<String> saveAddress(DeliveryAddressModel address) async {
+  Future<String> saveAddress(
+    DeliveryAddressModel address, {
+    DeliveryAddressModel? expectedAddress,
+  }) async {
     _owner(address.userId);
     if (address.recipientName.trim().isEmpty ||
         !RegExp(
@@ -90,8 +99,41 @@ class DeliveryRepository {
       final defaultId = parent.data()?['defaultDeliveryAddressId'] as String?;
       final priorDefault =
           defaultId != null && defaultId.isNotEmpty && defaultId != target.id
-              ? await tx.get(addresses.doc(defaultId))
-              : null;
+          ? await tx.get(addresses.doc(defaultId))
+          : null;
+      _owner(address.userId);
+      if (expectedAddress != null) {
+        final live = previous.exists
+            ? DeliveryAddressModel.fromMap({
+                ...previous.data()!,
+                'userId': address.userId,
+              }, target.id)
+            : null;
+        if (expectedAddress.id != target.id ||
+            expectedAddress.userId != address.userId ||
+            live == null ||
+            !const DeepCollectionEquality().equals(
+              live.toMap(),
+              expectedAddress.toMap(),
+            )) {
+          throw StateError(
+            'Địa chỉ đã thay đổi hoặc bị xóa. Hãy mở lại trước khi lưu.',
+          );
+        }
+      }
+      if (previous.exists &&
+          defaultId == target.id &&
+          previous.data()?['isDefault'] == true &&
+          address.isDefault &&
+          const DeepCollectionEquality().equals(
+            DeliveryAddressModel.fromMap({
+              ...previous.data()!,
+              'userId': address.userId,
+            }, target.id).toMap(),
+            address.toMap(),
+          )) {
+        return;
+      }
       final now = DateTime.now().millisecondsSinceEpoch;
 
       final isFirstAddress = defaultId == null || defaultId.isEmpty;
@@ -116,7 +158,7 @@ class DeliveryRepository {
       addressMap['createdAt'] = previous.data()?['createdAt'] ?? now;
       addressMap['updatedAt'] = now;
 
-      tx.set(target, addressMap);
+      tx.set(target, addressMap, SetOptions(merge: true));
       final userPayload = <String, dynamic>{
         'addressBookUpdatedAt': now,
         if (effectiveDefault) 'defaultDeliveryAddressId': target.id,
@@ -136,15 +178,36 @@ class DeliveryRepository {
 
   Future<void> setDefaultAddress(String uid, String id) async {
     _owner(uid);
-    final doc = await _firestore
-        .collection('users')
-        .doc(uid)
-        .collection('addresses')
-        .doc(id)
-        .get(const GetOptions(source: Source.server));
-    if (!doc.exists) throw StateError('Địa chỉ không còn tồn tại.');
-    final map = {...doc.data()!, 'userId': uid, 'isDefault': true};
-    await saveAddress(DeliveryAddressModel.fromMap(map, id));
+    final owner = _firestore.collection('users').doc(uid);
+    final addresses = owner.collection('addresses');
+    final target = addresses.doc(id);
+    await _firestore.runTransaction((tx) async {
+      final parent = await tx.get(owner);
+      final current = await tx.get(target);
+      final previousId = parent.data()?['defaultDeliveryAddressId'] as String?;
+      final previous =
+          previousId != null && previousId.isNotEmpty && previousId != id
+          ? await tx.get(addresses.doc(previousId))
+          : null;
+      _owner(uid);
+      if (!parent.exists || !current.exists)
+        throw StateError('Địa chỉ không còn tồn tại.');
+      if (previousId == id && current.data()?['isDefault'] == true) return;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      // A default switch changes flags only. Never normalize/rewrite the
+      // legacy recipient, phone, coordinates or unknown address fields.
+      if (previous?.exists == true) {
+        tx.update(addresses.doc(previousId), {
+          'isDefault': false,
+          'updatedAt': now,
+        });
+      }
+      tx.update(target, {'isDefault': true, 'updatedAt': now});
+      tx.update(owner, {
+        'defaultDeliveryAddressId': id,
+        'addressBookUpdatedAt': now,
+      });
+    });
   }
 
   Future<void> deleteAddress(String uid, String id) async {
@@ -152,6 +215,7 @@ class DeliveryRepository {
     final parent = _firestore.collection('users').doc(uid);
     await _firestore.runTransaction((tx) async {
       final doc = await tx.get(parent);
+      _owner(uid);
       tx.delete(parent.collection('addresses').doc(id));
       tx.set(parent, {
         'addressBookUpdatedAt': DateTime.now().millisecondsSinceEpoch,
@@ -173,54 +237,60 @@ class DeliveryRepository {
             : null,
       );
   Future<ShippingConfiguration> shippingForSeller(String sellerId) async {
-    if (sellerId.isEmpty) return ShippingConfiguration.defaultConfig;
-    try {
-      final stores = await _firestore
-          .collection('stores')
-          .where('ownerId', isEqualTo: sellerId)
-          .limit(5)
-          .get(const GetOptions(source: Source.server));
-
-      if (stores.docs.isEmpty) {
-        debugPrint('[DELIVERY_DIAGNOSTIC] sellerId=$sellerId storeFound=false, returning defaultConfig');
-        return ShippingConfiguration.defaultConfig;
-      }
-
-      final approvedStores = stores.docs
-          .where((doc) => doc.data()['status'] == 'approved')
-          .toList();
-      final targetStore =
-          approvedStores.isNotEmpty ? approvedStores.first : stores.docs.first;
-
-      final data = targetStore.data();
-      final rawConfig = data['shippingConfiguration'];
-      final config = rawConfig is Map
-          ? ShippingConfiguration.fromMap(Map<String, dynamic>.from(rawConfig))
-          : ShippingConfiguration.defaultConfig;
-
-      debugPrint(
-        '[DELIVERY_DIAGNOSTIC] sellerId=$sellerId storeId=${targetStore.id} '
-        'status=${data['status']} shippingConfigExists=${rawConfig is Map} '
-        'methodsCount=${config.methods.length} '
-        'enabledMethods=${config.methods.map((m) => m.id).join(",")}',
-      );
-
-      return config;
-    } catch (e) {
-      debugPrint('[DELIVERY_DIAGNOSTIC] sellerId=$sellerId error=$e, returning defaultConfig');
-      return ShippingConfiguration.defaultConfig;
-    }
+    if (sellerId.isEmpty) throw StateError('Thiếu mã gian hàng.');
+    final stores = await _firestore
+        .collection('stores')
+        .where('ownerId', isEqualTo: sellerId)
+        .where('status', isEqualTo: 'approved')
+        .limit(2)
+        .get(const GetOptions(source: Source.server));
+    if (stores.docs.length != 1)
+      throw StateError('Gian hàng cần được đối soát.');
+    final raw = stores.docs.single.data()['shippingConfiguration'];
+    if (raw is! Map) throw MissingShippingConfiguration();
+    return ShippingConfiguration.fromMap(Map<String, dynamic>.from(raw));
   }
 
   Future<void> saveShipping(
     String storeId,
-    ShippingConfiguration config,
-  ) async {
+    ShippingConfiguration config, {
+    int? expectedRevision,
+  }) async {
     config.validate();
+    if (config.coverageVersion == 2 &&
+        !const bool.fromEnvironment('ENABLE_METHOD_SHIPPING_V2')) {
+      throw StateError(
+        'Phạm vi riêng chưa được bật cho môi trường này. Cần triển khai backend và Rules đồng bộ trước khi lưu.',
+      );
+    }
+    if (config.coverageVersion == 2) {
+      final health = await ApplicationApi().get('/health');
+      if ((health['capabilities'] as Map?)?['methodShippingScopes'] != true) {
+        throw StateError(
+          'Backend hiện tại chưa hỗ trợ phạm vi riêng. Chưa thay đổi cấu hình gian hàng.',
+        );
+      }
+    }
     final ref = _firestore.collection('stores').doc(storeId);
     await _firestore.runTransaction((tx) async {
       final doc = await tx.get(ref);
       _owner(doc.data()?['ownerId'] as String? ?? '');
+      final existing = doc.data()?['shippingConfiguration'];
+      if (existing is Map &&
+          existing['coverageVersion'] == 2 &&
+          config.coverageVersion != 2) {
+        throw StateError(
+          'Không thể ghi đè phạm vi riêng bằng cấu hình cũ. Hãy cập nhật ứng dụng.',
+        );
+      }
+      final currentRevision = existing is Map
+          ? (existing['revision'] as num?)?.toInt() ?? 0
+          : 0;
+      if (expectedRevision != null && currentRevision != expectedRevision) {
+        throw StateError(
+          'Cấu hình đã thay đổi ở phiên khác. Hãy tải lại trước khi lưu.',
+        );
+      }
       tx.update(ref, {'shippingConfiguration': config.toMap()});
     });
   }

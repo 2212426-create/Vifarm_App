@@ -20,7 +20,7 @@ const List<PresetRegion> defaultPresetRegions = [
   PresetRegion('Hà Nội', 21.0285, 105.8542),
   PresetRegion('TP. Hồ Chí Minh', 10.8231, 106.6297),
   if (kDebugMode)
-    PresetRegion('Bến Thành (test)', 10.7725, 106.6980),
+    PresetRegion('Bến Thành (TP. Hồ Chí Minh)', 10.7725, 106.6980),
 ];
 
 class NearMeLocationState {
@@ -165,23 +165,28 @@ class NearMeLocationNotifier extends StateNotifier<NearMeLocationState> {
         return false;
       }
 
-            String displayStr =
+      String displayStr =
           '${position.isMocked ? "Vị trí giả lập" : "GPS"} '
           '(${position.latitude.toStringAsFixed(4)}, ${position.longitude.toStringAsFixed(4)}) '
-          '±${position.accuracy.round()} m';
+          '±${position.accuracy.round()}m';
       String regionName = 'Vị trí hiện tại';
 
       try {
-        final geocoded = await reverseGeocode(position.latitude, position.longitude);
+        final geocoded = await reverseGeocode(
+          position.latitude,
+          position.longitude,
+        );
         if (geocoded != null) {
           if (geocoded.region.isNotEmpty) {
             regionName = geocoded.region;
           }
-          displayStr = '${geocoded.fullAddress} (±${position.accuracy.round()}m)';
+          displayStr =
+              '${geocoded.fullAddress} (±${position.accuracy.round()}m)';
         }
       } catch (err) {
         debugPrint('Geocoding lookup error: $err');
       }
+      if (!mounted || request != _request) return false;
 
       state = NearMeLocationState(
         isGps: true,

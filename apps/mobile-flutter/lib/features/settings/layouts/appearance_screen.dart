@@ -1,3 +1,4 @@
+import '../../../core/router/detail_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,7 +13,7 @@ class AppearanceScreen extends ConsumerWidget {
     final currentThemeMode = ref.watch(themeNotifierProvider);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: DetailAppBar(
         title: const Text('Giao diện hiển thị'),
       ),
       body: ListView(

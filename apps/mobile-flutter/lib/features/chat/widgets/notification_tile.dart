@@ -1,46 +1,74 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/notification_model.dart';
+import '../models/notification_time.dart';
 
 /// Widget hiển thị một dòng thông báo (Like, Comment, Follow, Chat, Warning)
 /// Port từ NotificationAdapter.java và InboxActivity.java
-class NotificationTile extends StatelessWidget {
+class NotificationTile extends StatefulWidget {
   final NotificationModel notification;
+  final Future<void> Function()? onRead;
+  final bool Function()? canOpen;
 
   const NotificationTile({
     super.key,
     required this.notification,
+    this.onRead,
+    this.canOpen,
   });
+
+  @override
+  State<NotificationTile> createState() => _NotificationTileState();
+}
+
+class _NotificationTileState extends State<NotificationTile> {
+  NotificationModel get notification => widget.notification;
+  bool _opening = false;
 
   /// Tính toán thời gian tương đối giống Java
   String _formatTime(int timestamp) {
-    if (timestamp <= 0) return '';
-    final difference = DateTime.now().millisecondsSinceEpoch - timestamp;
-    final diffMinutes = difference ~/ (1000 * 60);
-    final diffHours = difference ~/ (1000 * 60 * 60);
-    final diffDays = difference ~/ (1000 * 60 * 60 * 24);
-
-    if (diffMinutes <= 60) {
-      return '${diffMinutes}m';
-    } else if (diffHours <= 24) {
-      return '${diffHours}h';
-    } else {
-      return '${diffDays}d';
-    }
+    return notificationRelativeTime(timestamp);
   }
 
   /// Trả về chuỗi mô tả hành động bằng tiếng Việt
   String _getActionText(String action) {
     if (action.startsWith('APPEAL_REQUEST')) {
       final parts = action.split('|');
-      final reason = parts.length > 2 ? parts[2] : 'Vi phạm tiêu chuẩn cộng đồng';
+      final reason = parts.length > 2
+          ? parts[2]
+          : 'Vi phạm tiêu chuẩn cộng đồng';
       return 'Video bị tố cáo vì: $reason. Bấm vào đây để kháng cáo.';
     }
 
     switch (action) {
+      case 'video_approved':
+        return 'đã phê duyệt video của bạn${notification.assetVersion == null ? '' : ' (phiên bản ${notification.assetVersion})'}.';
+      case 'video_rejected':
+        return 'đã từ chối video của bạn${notification.assetVersion == null ? '' : ' (phiên bản ${notification.assetVersion})'}.';
+      case 'video_appeal_approved':
+        return 'đã chấp nhận khiếu nại video của bạn${notification.assetVersion == null ? '' : ' (phiên bản ${notification.assetVersion})'}.';
+      case 'video_appeal_rejected':
+        return 'đã từ chối khiếu nại video của bạn${notification.assetVersion == null ? '' : ' (phiên bản ${notification.assetVersion})'}.';
+      case AppConstants.actionOrder:
+        return 'đã cập nhật đơn hàng của bạn.';
+      case 'store_approved':
+        return 'hồ sơ gian hàng của bạn đã được phê duyệt.';
+      case 'store_needs_changes':
+        return 'hồ sơ gian hàng của bạn cần bổ sung.';
+      case 'store_rejected':
+        return 'hồ sơ gian hàng của bạn đã bị từ chối.';
+      case 'store_review':
+        return 'đã cập nhật hồ sơ gian hàng của bạn.';
+      case 'quote_requested':
+        return 'đã gửi yêu cầu báo giá.';
+      case 'quote_quoted':
+        return 'đã phản hồi yêu cầu báo giá.';
+      case 'quote_accepted':
+        return 'đã chấp nhận báo giá.';
+      case 'quote_rejected':
+        return 'đã từ chối yêu cầu báo giá của bạn.';
       case AppConstants.actionFollow:
         return 'đã bắt đầu theo dõi bạn.';
       case AppConstants.actionComment:
@@ -50,7 +78,7 @@ class NotificationTile extends StatelessWidget {
       case AppConstants.actionChat:
         return 'đã gửi tin nhắn cho bạn.';
       default:
-        return '';
+        return 'đã gửi một thông báo.';
     }
   }
 
@@ -86,6 +114,23 @@ class NotificationTile extends StatelessWidget {
           iconColor = Colors.purple;
           bgColor = Colors.purple.withValues(alpha: 0.1);
           break;
+        case AppConstants.actionOrder:
+          iconData = Icons.local_shipping_rounded;
+          iconColor = Colors.teal;
+          bgColor = Colors.teal.withValues(alpha: 0.1);
+          break;
+        case 'store_approved':
+        case 'store_needs_changes':
+        case 'store_rejected':
+          iconData = Icons.storefront_rounded;
+          iconColor = Colors.indigo;
+          bgColor = Colors.indigo.withValues(alpha: 0.1);
+          break;
+        case 'quote_rejected':
+          iconData = Icons.request_quote_rounded;
+          iconColor = Colors.deepOrange;
+          bgColor = Colors.deepOrange.withValues(alpha: 0.1);
+          break;
         default:
           iconData = Icons.notifications_rounded;
           iconColor = Colors.grey;
@@ -96,131 +141,73 @@ class NotificationTile extends StatelessWidget {
     return Container(
       width: 44,
       height: 44,
-      decoration: BoxDecoration(
-        color: bgColor,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: bgColor, shape: BoxShape.circle),
       child: Icon(iconData, color: iconColor, size: 22),
     );
   }
 
-  /// Hiển thị Dialog kháng cáo gửi lên Firestore collection "reports"
-  /// Port từ InboxActivity.showAppealDialog()
-  void _showAppealDialog(BuildContext context, String reportId) {
-    final docRef = FirebaseFirestore.instance.collection(AppConstants.reportsCollection).doc(reportId);
-
-    docRef.get().then((doc) {
-      if (!context.mounted) return;
-      if (!doc.exists) return;
-      final currentAppeal = doc.data()?['appeal'] as String?;
-      if (currentAppeal != null && currentAppeal.isNotEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Bạn đã gửi kháng cáo cho báo cáo này rồi.')),
-        );
-        return;
-      }
-
-      final controller = TextEditingController();
-
-      showDialog(
-        context: context,
-        builder: (context) => AlertDialog(
-          backgroundColor: const Color(0xFF1E1E1E),
-          title: const Text(
-            'Kháng cáo vi phạm',
-            style: TextStyle(color: Colors.white),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Vui lòng giải thích để quản trị viên xem xét lại.',
-                style: TextStyle(color: AppTheme.textSecondary, fontSize: 14),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                maxLines: 3,
-                style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(
-                  hintText: 'Nhập lý do kháng cáo của bạn...',
-                  hintStyle: TextStyle(color: AppTheme.textHint),
-                  enabledBorder: OutlineInputBorder(
-                    borderSide: BorderSide(color: AppTheme.dividerColor),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderSide: BorderSide(color: Color(0xFFFE2C55)),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Hủy', style: TextStyle(color: Colors.grey)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFE2C55),
-              ),
-              onPressed: () {
-                final appealText = controller.text.trim();
-                if (appealText.isNotEmpty) {
-                  docRef.update({
-                    'appeal': appealText,
-                    'status': 'pending',
-                  }).then((_) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Đã gửi kháng cáo!')),
-                      );
-                      Navigator.pop(context);
-                    }
-                  }).catchError((_) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Lỗi khi gửi kháng cáo')),
-                      );
-                    }
-                  });
-                }
-              },
-              child: const Text('Gửi', style: TextStyle(color: Colors.white)),
-            ),
-          ],
-        ),
-      );
-    });
-  }
-
+  // Legacy report IDs are staff-only. Open the current owner-scoped flow;
+  // its submission validates the video version, decision and evidence.
   @override
   Widget build(BuildContext context) {
     final isAppeal = notification.action.startsWith('APPEAL_REQUEST');
+    final colors = Theme.of(context).colorScheme;
 
     return InkWell(
-      onTap: () {
-        if (isAppeal) {
-          final parts = notification.action.split('|');
-          if (parts.length > 1) {
-            _showAppealDialog(context, parts[1]);
+      onTap: () async {
+        if (_opening || widget.canOpen?.call() == false) return;
+        _opening = true;
+        final notification = widget.notification;
+        final onRead = widget.onRead;
+        final target = notification.targetLocation;
+        try {
+          if (target == null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Thông báo này chưa có liên kết hợp lệ. Trạng thái đọc được giữ nguyên.',
+                ),
+              ),
+            );
+            return;
           }
-        } else if (notification.action == AppConstants.actionLike &&
-            notification.videoId != null &&
-            notification.videoId!.isNotEmpty) {
-          // Khi ai đó tim video -> Mở video đó
-          context.push('/video/${notification.videoId}');
-        } else if (notification.action == AppConstants.actionComment &&
-            notification.videoId != null &&
-            notification.videoId!.isNotEmpty) {
-          // Khi ai đó bình luận video -> Mở video đó và tự động hiển thị comment sheet để reply
-          context.push('/video/${notification.videoId}?showComments=true');
+          if (!notification.isRead && onRead != null) {
+            try {
+              await onRead();
+            } catch (_) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Chưa thể đánh dấu đã đọc. Vui lòng thử lại.',
+                    ),
+                  ),
+                );
+              }
+              return;
+            }
+            if (!context.mounted) return;
+          }
+          if (!context.mounted ||
+              widget.notification.notificationId !=
+                  notification.notificationId ||
+              widget.canOpen?.call() == false) {
+            return;
+          }
+          // Keep this tile single-flight until the destination closes. An
+          // already-read notice has no acknowledgement await to debounce taps.
+          await context.push(target);
+        } finally {
+          _opening = false;
         }
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: const BoxDecoration(
-          border: Border(
+        decoration: BoxDecoration(
+          color: notification.isRead
+              ? null
+              : colors.primaryContainer.withValues(alpha: 0.18),
+          border: const Border(
             bottom: BorderSide(color: AppTheme.dividerColor, width: 0.5),
           ),
         ),
@@ -229,14 +216,23 @@ class NotificationTile extends StatelessWidget {
           children: [
             _getNotificationIcon(notification.action),
             const SizedBox(width: 12),
+            if (!notification.isRead) ...[
+              Icon(
+                Icons.circle,
+                size: 8,
+                color: colors.primary,
+                semanticLabel: 'Chưa đọc',
+              ),
+              const SizedBox(width: 8),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     '@${notification.fromUsername}',
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: colors.onSurface,
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
                     ),
@@ -244,15 +240,17 @@ class NotificationTile extends StatelessWidget {
                   const SizedBox(height: 4),
                   RichText(
                     text: TextSpan(
-                      style: const TextStyle(
-                        color: AppTheme.textSecondary,
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
                         fontSize: 14,
                       ),
                       children: [
                         TextSpan(
                           text: _getActionText(notification.action),
                           style: TextStyle(
-                            color: isAppeal ? Colors.orange : AppTheme.textSecondary,
+                            color: isAppeal
+                                ? Colors.orange
+                                : colors.onSurfaceVariant,
                           ),
                         ),
                         const TextSpan(text: '  '),

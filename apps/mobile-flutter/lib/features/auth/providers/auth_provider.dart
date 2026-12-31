@@ -1,7 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/constants/app_constants.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../models/profile_model.dart';
 import '../models/user_model.dart';
@@ -10,11 +9,16 @@ export '../../../core/providers/firebase_providers.dart' show authStateProvider;
 import '../repositories/auth_repository.dart';
 import 'local_demo_auth_provider.dart';
 
-/// Provider xác định ứng dụng có đang chạy chế độ Local Demo Coordinator hay không
-final isLocalDemoModeProvider = Provider<bool>((ref) {
-  final demoSession = ref.watch(localDemoAuthProvider);
-  return AppConstants.localDemoMode || demoSession.isLoggedIn;
+final effectiveUserIdProvider = Provider<String?>((ref) {
+  if (ref.watch(isLocalDemoModeProvider)) {
+    final demo = ref.watch(localDemoAuthProvider);
+    return demo.isLoggedIn ? demo.user?.userId : null;
+  }
+  return ref.watch(currentUserProvider)?.uid;
 });
+final isAuthenticatedProvider = Provider<bool>(
+  (ref) => ref.watch(effectiveUserIdProvider) != null,
+);
 
 /// Provider cho AuthRepository
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
@@ -51,7 +55,9 @@ final sessionProvider = FutureProvider<SessionData?>((ref) {
   if (status.status == 'banned') {
     throw const SessionException('user-disabled', 'get', 'users/{uid}');
   }
-  return repository.bootstrap(user, initialize: true);
+  // Existing sign-ins must never recreate a missing account/profile as a side
+  // effect of a provider refresh. Signup has an explicit initialization path.
+  return repository.bootstrap(user);
 });
 
 /// Provider cho user hiện tại (nullable)

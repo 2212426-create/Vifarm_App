@@ -21,10 +21,12 @@ class FeedAuthorAvatar extends ConsumerStatefulWidget {
 class _FeedAuthorAvatarState extends ConsumerState<FeedAuthorAvatar> {
   bool _busy = false;
   bool? _optimistic;
+  int _generation = 0;
   @override
   void didUpdateWidget(covariant FeedAuthorAvatar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.authorId != widget.authorId) {
+      _generation++;
       _optimistic = null;
       _busy = false;
     }
@@ -33,6 +35,15 @@ class _FeedAuthorAvatarState extends ConsumerState<FeedAuthorAvatar> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider);
+    ref.listen(currentUserProvider, (previous, next) {
+      if (previous?.uid != next?.uid) {
+        _generation++;
+        setState(() {
+          _busy = false;
+          _optimistic = null;
+        });
+      }
+    });
     final profile = ref
         .watch(userProfileStreamProvider(widget.authorId))
         .valueOrNull;
@@ -133,6 +144,16 @@ class _FeedAuthorAvatarState extends ConsumerState<FeedAuthorAvatar> {
                                   }
                                   if (_busy) return;
                                   final author = widget.authorId;
+                                  final generation = ++_generation;
+                                  final messenger = ScaffoldMessenger.of(
+                                    context,
+                                  );
+                                  bool currentAction() =>
+                                      mounted &&
+                                      generation == _generation &&
+                                      widget.authorId == author &&
+                                      ref.read(currentUserProvider)?.uid ==
+                                          user.uid;
                                   setState(() {
                                     _busy = true;
                                     _optimistic = true;
@@ -153,17 +174,13 @@ class _FeedAuthorAvatarState extends ConsumerState<FeedAuthorAvatar> {
                                                   ?.username ??
                                               '',
                                         );
-                                    if (!changed &&
-                                        mounted &&
-                                        widget.authorId == author) {
+                                    if (!changed && currentAction()) {
                                       setState(() => _optimistic = null);
                                     }
                                   } catch (_) {
-                                    if (mounted && widget.authorId == author) {
+                                    if (currentAction()) {
                                       setState(() => _optimistic = null);
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
+                                      messenger.showSnackBar(
                                         const SnackBar(
                                           content: Text(
                                             'Chưa theo dõi được. Vui lòng thử lại.',
@@ -172,7 +189,7 @@ class _FeedAuthorAvatarState extends ConsumerState<FeedAuthorAvatar> {
                                       );
                                     }
                                   } finally {
-                                    if (mounted && widget.authorId == author) {
+                                    if (currentAction()) {
                                       setState(() => _busy = false);
                                     }
                                   }

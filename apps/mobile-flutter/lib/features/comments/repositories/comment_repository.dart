@@ -3,15 +3,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import '../../../core/constants/app_constants.dart';
-import '../../video_feed/repositories/video_repository.dart';
 import '../models/comment_model.dart';
+import '../../video_feed/models/video_access.dart';
 
 /// Repository quản lý bình luận trên Firestore & Realtime Database
 class CommentRepository {
   final FirebaseFirestore _firestore;
-  final FirebaseDatabase _database;
   final String? Function() _currentUid;
 
   CommentRepository({
@@ -19,7 +17,6 @@ class CommentRepository {
     required FirebaseDatabase database,
     String? Function()? currentUid,
   }) : _firestore = firestore,
-       _database = database,
        _currentUid =
            currentUid ?? (() => FirebaseAuth.instance.currentUser?.uid);
 
@@ -53,7 +50,8 @@ class CommentRepository {
     final videoRef = _firestore
         .collection(AppConstants.videosCollection)
         .doc(comment.videoId);
-    final created = await _firestore.runTransaction((tx) async {
+    final eventRef = _firestore.collection('social_events').doc();
+    await _firestore.runTransaction((tx) async {
       final existing = await tx.get(commentRef);
       if (existing.exists) {
         final previous = existing.data()!;
@@ -67,6 +65,11 @@ class CommentRepository {
       }
       final video = await tx.get(videoRef);
       if (!video.exists) throw StateError('Video không còn tồn tại.');
+      if (_currentUid() != comment.authorId ||
+          video.data()?['isPublic'] != true ||
+          videoAccess(video.data()!, comment.authorId) != VideoAccess.allowed) {
+        throw StateError('Video chưa đủ điều kiện công khai; không thể đăng bình luận.');
+      }
       DocumentReference<Map<String, dynamic>>? parentRef;
       Map<String, dynamic>? parent;
       if (comment.parentId.isNotEmpty) {
@@ -75,87 +78,45 @@ class CommentRepository {
             .doc(comment.parentId);
         final snapshot = await tx.get(parentRef);
         parent = snapshot.data();
-        if (parent == null || parent['videoId'] != comment.videoId) {
+        if (parent == null ||
+            parent['isDeleted'] == true ||
+            parent['parentId'] != '' ||
+            parent['videoId'] != comment.videoId) {
           throw StateError('Bình luận được trả lời không còn hợp lệ.');
         }
       }
-      tx.set(commentRef, comment.toMap());
+      final targetUid = video.data()!['authorId'];
+      tx.set(commentRef, {
+        ...comment.toMap(),
+        'isDeleted': false,
+        if (targetUid != comment.authorId) 'notificationEventId': eventRef.id,
+      });
+      if (targetUid != comment.authorId)
+        tx.set(eventRef, {
+          'actorUid': comment.authorId,
+          'targetUid': targetUid,
+          'type': 'comment',
+          'status': 'pending',
+          'createdAt': FieldValue.serverTimestamp(),
+          'videoId': comment.videoId,
+          'commentId': comment.commentId,
+        });
       tx.update(videoRef, {
+        'lastCommentId': comment.commentId,
         'totalComments':
             ((video.data()?['totalComments'] as num?)?.toInt() ?? 0) + 1,
       });
       if (parentRef != null) {
         tx.update(parentRef, {
+          'lastReplyId': comment.commentId,
           'totalReplies': ((parent?['totalReplies'] as num?)?.toInt() ?? 0) + 1,
           'replyIds': FieldValue.arrayUnion([comment.commentId]),
         });
       }
       return true;
     });
-    if (!created) return;
-    if (comment.parentId.isNotEmpty &&
-        repliedCommentAuthorId != null &&
-        repliedCommentAuthorId.isNotEmpty &&
-        repliedCommentAuthorId != comment.authorId) {
-      await _pushCommentNotification(
-        targetUid: repliedCommentAuthorId,
-        fromUsername: currentUsername,
-        videoId: comment.videoId,
-      );
-    }
-
-    // 3. Gửi thông báo bình luận đến chủ video (nếu người bình luận không phải chủ video)
-    if (authorVideoId != comment.authorId) {
-      await _pushCommentNotification(
-        targetUid: authorVideoId,
-        fromUsername: currentUsername,
-        videoId: comment.videoId,
-      );
-    }
-
-    // 5. Ghi nhận sở thích (Comment weight: 3)
-    try {
-      final videoDoc = await videoRef.get();
-      final hashtags = (videoDoc.data()?['hashtags'] as List?)
-          ?.map((e) => e.toString())
-          .toList();
-      await VideoRepository(
-        firestore: _firestore,
-        database: _database,
-      ).recordInterest(tags: hashtags, currentUid: comment.authorId, weight: 3);
-    } catch (error) {
-      debugPrint(
-        'Comment acknowledged; interest signal failed: ${error.runtimeType}',
-      );
-    }
   }
 
-  /// Gửi thông báo bình luận qua Realtime Database
-  Future<void> _pushCommentNotification({
-    required String targetUid,
-    required String fromUsername,
-    required String videoId,
-  }) async {
-    try {
-      final notifRef = _database
-          .ref(AppConstants.notificationsPath)
-          .child(targetUid)
-          .push();
-
-      await notifRef.set({
-        'fromUsername': fromUsername.isNotEmpty ? fromUsername : 'Ai đó',
-        'action': AppConstants.actionComment,
-        'timestamp': DateTime.now().millisecondsSinceEpoch,
-        'videoId': videoId,
-      });
-    } catch (error) {
-      debugPrint(
-        'Comment acknowledged; notification failed: ${error.runtimeType}',
-      );
-    }
-  }
-
-  /// Thích hoặc Bỏ thích bình luận
   Future<void> toggleCommentLike({
     required String commentId,
     required String currentUid,
@@ -203,6 +164,41 @@ class CommentRepository {
         });
   }
 
+  /// Only the author may edit content; counters and thread metadata are intact.
+  Future<void> editComment({
+    required String commentId,
+    required String videoId,
+    required String expectedContent,
+    required String content,
+  }) async {
+    final uid = _currentUid();
+    final text = content.trim();
+    if (uid == null || commentId.isEmpty || videoId.isEmpty) {
+      throw StateError('Vui lòng đăng nhập đúng tài khoản.');
+    }
+    if (text.isEmpty || text.length > 4000) {
+      throw StateError('Bình luận phải có từ 1 đến 4000 ký tự.');
+    }
+    final target = _firestore
+        .collection(AppConstants.commentsCollection)
+        .doc(commentId);
+    await _firestore.runTransaction((tx) async {
+      final data = (await tx.get(target)).data();
+      if (_currentUid() != uid ||
+          data == null ||
+          data['authorId'] != uid ||
+          data['videoId'] != videoId ||
+          data['isDeleted'] == true) {
+        throw StateError('Không còn quyền sửa bình luận này.');
+      }
+      if (data['content'] == text) return; // Acknowledged retry, no new write.
+      if (data['content'] != expectedContent) {
+        throw StateError('Bình luận đã thay đổi. Hãy mở lại trước khi sửa.');
+      }
+      tx.update(target, {'content': text});
+    });
+  }
+
   /// Xóa bình luận
   Future<void> deleteComment({
     required String commentId,
@@ -230,9 +226,15 @@ class CommentRepository {
                 .collection(AppConstants.commentsCollection)
                 .doc(storedParent);
       final parent = parentRef == null ? null : await tx.get(parentRef);
-      tx.delete(ref);
+      if (data['isDeleted'] == true) return;
+      tx.update(ref, {
+        'isDeleted': true,
+        'content': '',
+        'deletedAt': FieldValue.serverTimestamp(),
+      });
       if (video.exists) {
         tx.update(videoRef, {
+          'lastCommentId': commentId,
           'totalComments':
               (((video.data()?['totalComments'] as num?)?.toInt() ?? 0) - 1)
                   .clamp(0, 2147483647),
@@ -240,6 +242,7 @@ class CommentRepository {
       }
       if (parent?.exists == true) {
         tx.update(parentRef!, {
+          'lastReplyId': commentId,
           'totalReplies':
               (((parent!.data()?['totalReplies'] as num?)?.toInt() ?? 0) - 1)
                   .clamp(0, 2147483647),

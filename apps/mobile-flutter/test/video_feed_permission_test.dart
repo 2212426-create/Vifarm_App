@@ -1,3 +1,5 @@
+import 'package:toptop_flutter/features/video_feed/models/video_model.dart';
+import 'package:toptop_flutter/features/video_feed/providers/paged_video_feed.dart';
 import 'package:toptop_flutter/features/auth/providers/auth_provider.dart';
 // Test boundaries only; these doubles do not certify production Rules.
 // ignore_for_file: subtype_of_sealed_class
@@ -9,7 +11,6 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:toptop_flutter/features/video_feed/models/video_model.dart';
 import 'package:toptop_flutter/features/video_feed/providers/video_provider.dart';
 import 'package:toptop_flutter/features/video_feed/repositories/video_feed_query.dart';
 import 'package:toptop_flutter/features/video_feed/repositories/video_repository.dart';
@@ -230,6 +231,17 @@ class FeedUser implements User {
 }
 
 class SessionRepo implements VideoRepository {
+  @override
+  Future<FeedPage> fetchRecommendedVideosPage({
+    String? currentUid,
+    DocumentSnapshot<Map<String, dynamic>>? startAfter,
+    int pageSize = 12,
+    Set<String> excludeIds = const {},
+  }) async {
+    calls.add(currentUid);
+    return const FeedPage(videos: [], hasMore: false);
+  }
+
   final calls = <String?>[];
   @override
   Future<List<VideoModel>> getRecommendedVideos(String? uid) async {
@@ -252,6 +264,13 @@ class NoVolume implements VolumeSyncService {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+class _FeedOverride extends PagedVideoFeed {
+  final Future<List<VideoModel>> Function() load;
+  _FeedOverride(this.load);
+  @override
+  Future<List<VideoModel>> build() => load();
+}
+
 void main() {
   testWidgets(
     'Error is readable, retry targets one tab, other tabs remain usable',
@@ -260,17 +279,21 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-              currentUserProvider.overrideWithValue(FeedUser('viewer')),
+            currentUserProvider.overrideWithValue(FeedUser('viewer')),
             volumeSyncServiceProvider.overrideWithValue(NoVolume()),
             adsStreamProvider.overrideWith((ref) => Stream.value([])),
-            videoFeedProvider.overrideWith((ref) async {
-              attempts++;
-              throw FirebaseException(
-                plugin: 'cloud_firestore',
-                code: 'permission-denied',
-              );
-            }),
-            lamDongVideoFeedProvider.overrideWith((ref) async => []),
+            videoFeedProvider.overrideWith(
+              () => _FeedOverride(() async {
+                attempts++;
+                throw FirebaseException(
+                  plugin: 'cloud_firestore',
+                  code: 'permission-denied',
+                );
+              }),
+            ),
+            lamDongVideoFeedProvider.overrideWith(
+              () => _FeedOverride(() async => []),
+            ),
             followingVideoFeedProvider.overrideWith((ref) async => []),
           ],
           child: const MaterialApp(home: VideoFeedScreen()),

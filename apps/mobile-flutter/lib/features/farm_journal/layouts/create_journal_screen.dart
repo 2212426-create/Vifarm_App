@@ -1,3 +1,4 @@
+import '../../../core/router/detail_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,7 +13,8 @@ class CreateJournalScreen extends ConsumerStatefulWidget {
   const CreateJournalScreen({super.key});
 
   @override
-  ConsumerState<CreateJournalScreen> createState() => _CreateJournalScreenState();
+  ConsumerState<CreateJournalScreen> createState() =>
+      _CreateJournalScreenState();
 }
 
 class _CreateJournalScreenState extends ConsumerState<CreateJournalScreen> {
@@ -28,6 +30,7 @@ class _CreateJournalScreenState extends ConsumerState<CreateJournalScreen> {
   late DateTime _startDate;
   String _privacy = 'public'; // 'public' | 'private'
   bool _isLoading = false;
+  String? _pendingJournalId;
 
   @override
   void initState() {
@@ -47,18 +50,24 @@ class _CreateJournalScreenState extends ConsumerState<CreateJournalScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isLoading || !_formKey.currentState!.validate()) return;
 
     final now = DateTime.now();
     final currentToday = DateUtils.dateOnly(now);
-    final currentEarliest = JournalModel.getEarliestAllowedStartDate(currentToday);
+    final currentEarliest = JournalModel.getEarliestAllowedStartDate(
+      currentToday,
+    );
 
     if (!JournalModel.isValidStartDate(_startDate, now)) {
-      final earliestStr = '${currentEarliest.day.toString().padLeft(2, '0')}/${currentEarliest.month.toString().padLeft(2, '0')}/${currentEarliest.year}';
-      final todayStr = '${currentToday.day.toString().padLeft(2, '0')}/${currentToday.month.toString().padLeft(2, '0')}/${currentToday.year}';
+      final earliestStr =
+          '${currentEarliest.day.toString().padLeft(2, '0')}/${currentEarliest.month.toString().padLeft(2, '0')}/${currentEarliest.year}';
+      final todayStr =
+          '${currentToday.day.toString().padLeft(2, '0')}/${currentToday.month.toString().padLeft(2, '0')}/${currentToday.year}';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Ngày bắt đầu phải nằm trong khoảng $earliestStr đến $todayStr.'),
+          content: Text(
+            'Ngày bắt đầu phải nằm trong khoảng $earliestStr đến $todayStr.',
+          ),
           backgroundColor: Colors.red,
         ),
       );
@@ -74,19 +83,24 @@ class _CreateJournalScreenState extends ConsumerState<CreateJournalScreen> {
     }
 
     final userProfile = ref.read(currentUserProfileProvider).valueOrNull;
-    final ownerName = userProfile?.username ?? currentUser.email?.split('@')[0] ?? '';
+    final ownerName =
+        userProfile?.username ?? currentUser.email?.split('@')[0] ?? '';
 
     setState(() => _isLoading = true);
-
+    var committed = false;
     try {
       final journal = JournalModel(
-        id: '',
+        id: _pendingJournalId ??= ref
+            .read(journalRepositoryProvider)
+            .newJournalId(),
         ownerId: currentUser.uid,
         ownerName: ownerName,
         name: _nameController.text.trim(),
         farmLocation: _locationController.text.trim(),
         crop: _cropController.text.trim(),
-        variety: _varietyController.text.trim().isNotEmpty ? _varietyController.text.trim() : null,
+        variety: _varietyController.text.trim().isNotEmpty
+            ? _varietyController.text.trim()
+            : null,
         startDate: DateUtils.dateOnly(_startDate).millisecondsSinceEpoch,
         region: _regionController.text.trim(),
         description: _descriptionController.text.trim(),
@@ -95,22 +109,25 @@ class _CreateJournalScreenState extends ConsumerState<CreateJournalScreen> {
         createdAt: DateTime.now().millisecondsSinceEpoch,
       );
 
-      final newJournalId = await ref.read(journalRepositoryProvider).createJournal(journal);
+      final newJournalId = await ref
+          .read(journalRepositoryProvider)
+          .createJournal(journal);
+      committed = true;
 
-      if (mounted) {
+      if (mounted && ref.read(currentUserProvider)?.uid == currentUser.uid) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Tạo hồ sơ nhật ký thành công!')),
         );
         context.pushReplacement('/journal/$newJournalId');
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Lỗi khi tạo nhật ký: $e')),
-        );
+      if (mounted && ref.read(currentUserProvider)?.uid == currentUser.uid) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Lỗi khi tạo nhật ký: $e')));
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && !committed) setState(() => _isLoading = false);
     }
   }
 
@@ -120,9 +137,7 @@ class _CreateJournalScreenState extends ConsumerState<CreateJournalScreen> {
     final earliestAllowedDate = JournalModel.getEarliestAllowedStartDate(today);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Thêm Nhật Ký Mùa Vụ'),
-      ),
+      appBar: DetailAppBar(title: const Text('Thêm Nhật Ký Mùa Vụ')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Form(
@@ -132,7 +147,11 @@ class _CreateJournalScreenState extends ConsumerState<CreateJournalScreen> {
             children: [
               const Text(
                 'Thông tin vườn / Mùa vụ',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.primary),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primary,
+                ),
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -141,7 +160,9 @@ class _CreateJournalScreenState extends ConsumerState<CreateJournalScreen> {
                   labelText: 'Tên nhật ký / Mùa vụ *',
                   hintText: 'VD: Nhật ký Sầu Riêng Ri6 2026 - Lô A1',
                 ),
-                validator: (val) => val == null || val.trim().isEmpty ? 'Vui lòng nhập tên nhật ký' : null,
+                validator: (val) => val == null || val.trim().isEmpty
+                    ? 'Vui lòng nhập tên nhật ký'
+                    : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -150,7 +171,9 @@ class _CreateJournalScreenState extends ConsumerState<CreateJournalScreen> {
                   labelText: 'Loại cây trồng *',
                   hintText: 'VD: Sầu riêng, Cà phê, Lúa, Dưa lưới...',
                 ),
-                validator: (val) => val == null || val.trim().isEmpty ? 'Vui lòng nhập loại cây trồng' : null,
+                validator: (val) => val == null || val.trim().isEmpty
+                    ? 'Vui lòng nhập loại cây trồng'
+                    : null,
               ),
               const SizedBox(height: 12),
               Row(
@@ -172,7 +195,9 @@ class _CreateJournalScreenState extends ConsumerState<CreateJournalScreen> {
                         labelText: 'Tỉnh / Khu vực *',
                         hintText: 'VD: Lâm Đồng',
                       ),
-                      validator: (val) => val == null || val.trim().isEmpty ? 'Vui lòng nhập khu vực' : null,
+                      validator: (val) => val == null || val.trim().isEmpty
+                          ? 'Vui lòng nhập khu vực'
+                          : null,
                     ),
                   ),
                 ],
@@ -184,7 +209,9 @@ class _CreateJournalScreenState extends ConsumerState<CreateJournalScreen> {
                   labelText: 'Vườn / Lô / Thửa đất *',
                   hintText: 'VD: Vườn nhà - Thôn 3, Đức Trọng',
                 ),
-                validator: (val) => val == null || val.trim().isEmpty ? 'Vui lòng nhập vị trí vườn' : null,
+                validator: (val) => val == null || val.trim().isEmpty
+                    ? 'Vui lòng nhập vị trí vườn'
+                    : null,
               ),
               const SizedBox(height: 16),
 
@@ -197,18 +224,30 @@ class _CreateJournalScreenState extends ConsumerState<CreateJournalScreen> {
                     title: const Text('Ngày bắt đầu mùa vụ *'),
                     subtitle: Text(
                       '${_startDate.day.toString().padLeft(2, '0')}/${_startDate.month.toString().padLeft(2, '0')}/${_startDate.year}',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.primary),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: AppColors.primary,
+                      ),
                     ),
-                    trailing: const Icon(Icons.calendar_today, color: AppColors.primary),
+                    trailing: const Icon(
+                      Icons.calendar_today,
+                      color: AppColors.primary,
+                    ),
                     onTap: () async {
                       final currentToday = DateUtils.dateOnly(DateTime.now());
-                      final currentEarliest = JournalModel.getEarliestAllowedStartDate(currentToday);
+                      final currentEarliest =
+                          JournalModel.getEarliestAllowedStartDate(
+                            currentToday,
+                          );
 
                       final picked = await showDatePicker(
                         context: context,
                         initialDate: _startDate.isBefore(currentEarliest)
                             ? currentEarliest
-                            : (_startDate.isAfter(currentToday) ? currentToday : _startDate),
+                            : (_startDate.isAfter(currentToday)
+                                  ? currentToday
+                                  : _startDate),
                         firstDate: currentEarliest,
                         lastDate: currentToday,
                       );
@@ -230,13 +269,17 @@ class _CreateJournalScreenState extends ConsumerState<CreateJournalScreen> {
                 maxLines: 3,
                 decoration: const InputDecoration(
                   labelText: 'Mô tả / Ghi chú ban đầu',
-                  hintText: 'Mục tiêu năng suất, diện tích, quy trình chăm sóc...',
+                  hintText:
+                      'Mục tiêu năng suất, diện tích, quy trình chăm sóc...',
                 ),
               ),
               const SizedBox(height: 16),
 
               // Quyền riêng tư
-              const Text('Quyền riêng tư:', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text(
+                'Quyền riêng tư:',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               Row(
                 children: [
                   Expanded(

@@ -1,3 +1,4 @@
+import '../../../core/media/cloudinary_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,7 +25,7 @@ class _AddMembersSheetState extends ConsumerState<AddMembersSheet> {
   bool _isUpdating = false;
 
   Future<void> _addMembers() async {
-    if (_selectedUserIds.isEmpty) return;
+    if (_isUpdating || _selectedUserIds.isEmpty) return;
     setState(() => _isUpdating = true);
 
     try {
@@ -97,7 +98,12 @@ class _AddMembersSheetState extends ConsumerState<AddMembersSheet> {
                         title: Text(user.username),
                         secondary: CircleAvatar(
                           backgroundImage: user.avatarUrl.isNotEmpty
-                              ? NetworkImage(user.avatarUrl)
+                              ? NetworkImage(
+                                  cloudinaryImageDelivery(
+                                    user.avatarUrl,
+                                    displayWidth: 40,
+                                  ),
+                                )
                               : null,
                           child: user.avatarUrl.isEmpty
                               ? const Icon(Icons.person)

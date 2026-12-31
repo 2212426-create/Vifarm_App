@@ -39,6 +39,7 @@ apps/mobile-android/app/build/
 
 apps/admin-web/node_modules/
 apps/admin-web/dist/
+apps/admin-web/dist-*/
 apps/admin-web/.env
 
 # Share page: separate repo deployed to GitHub Pages (HubertPhung/vifarm-share-page)
@@ -90,3 +91,67 @@ logs/
 services/video-fingerprint/runtime_clean_backup/
 /*.py
 manifest.json
+
+# Local recovery tooling and private backup evidence
+.tooling/
+**/.npm-cache/
+docs/recovery-evidence/source-before.zip
+**/node_modules/
+
+# Local credentials and private data. Keep documented environment templates.
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+application_default_credentials.json
+**/private-storage/
+**/firebase_export/
+/firebase/backups/
+
+# Generated output and local handoff archives.
+*.log
+*.bak
+.pytest_cache/
+__pycache__/
+*.py[cod]
+/Microsoft/
+/ViFarm_Nhom32_ChinhSua/
+/ViFarm_Nhom32_Codex_Database_Recovery/
+/ViFarm_Nhom32_Codex_Database_Recovery.zip
+/32_*.docx
+/docs/report-evidence/
+/docs/recovery-evidence/
+/docs/ViFarm_BaoVe_*.zip
+/docs/defense-2026-12-26/
+/docs/individual-study/
+/docs/promotion-study/
+/docs/report-review/
+/docs/application-recovery/e2e-20261219/
+/docs/application-recovery/production-inventory/**
+!/docs/application-recovery/production-inventory/20261222-160817-586Z/
+!/docs/application-recovery/production-inventory/20261222-160817-586Z/published-rtdb-rules.json
+/*_RESULTS.csv
+/VF_AI_*_REPORT.md
+/VF_AI_*_COMPLETION_REPORT.md
+/VIFARM_FINAL_TEST_RESULTS.md
+/VIFARM_IMPLEMENTATION_TRACKER.md
+/scripts/apply_vifarm_approved_cleanup.cjs
+/scripts/apply_vifarm_approved_cleanup.ps1
+/VIDEO_PERFORMANCE_*.csv
+/apps/mobile-flutter/docs/system-qa/evidence/
+/apps/mobile-flutter/docs/functional-uiux-evidence/*.png
+/apps/mobile-flutter/docs/functional-uiux-evidence/*.xml
+/apps/mobile-flutter/docs/marketplace-stabilization-evidence/*.png
+/apps/mobile-flutter/docs/marketplace-stabilization-evidence/*.xml
+/apps/mobile-flutter/docs/transaction-integrity-evidence/*.png
+/apps/mobile-flutter/docs/transaction-integrity-evidence/*.xml
+/apps/mobile-flutter/docs/video-feed-hotfix-evidence/*.png
+/apps/mobile-flutter/docs/video-feed-hotfix-evidence/*.mp4
+/apps/mobile-flutter/docs/video-feed-hotfix-evidence/*.xml
+/apps/mobile-flutter/docs/video-feed-hotfix-evidence/*.json

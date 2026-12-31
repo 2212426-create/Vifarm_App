@@ -16,29 +16,52 @@ final searchRepositoryProvider = Provider<SearchRepository>((ref) {
 });
 
 /// StateProvider lưu trữ từ khóa tìm kiếm hiện tại
-final searchQueryProvider = StateProvider<String>((ref) => '');
+final searchQueryProvider = StateProvider<String>((ref) {
+  ref.watch(currentUserProvider.select((user) => user?.uid));
+  return '';
+});
 
 /// StateNotifier quản lý lịch sử tìm kiếm người dùng (lưu trữ trong SharedPreferences)
 class SearchHistoryNotifier extends StateNotifier<List<String>> {
-  SearchHistoryNotifier() : super([]) {
-    _loadHistory();
+  SearchHistoryNotifier({this.userId}) : super([]) {
+    _ready = _loadHistory();
   }
 
-  static const String _prefsKey = 'search_history';
+  final String? userId;
+  late final Future<void> _ready;
+  String? get _prefsKey => userId == null ? null : 'search_history.v2.$userId';
+  int _version = 0;
+  Future<void> _writes = Future.value();
+
+  Future<void> _persist(List<String> snapshot) {
+    final key = _prefsKey;
+    if (key == null) return Future.value(); // Guest history stays in memory.
+    _writes = _writes.catchError((Object _) {}).then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(key, snapshot);
+    });
+    return _writes;
+  }
 
   /// Tải lịch sử từ bộ nhớ cục bộ
   Future<void> _loadHistory() async {
     try {
+      final key = _prefsKey;
+      if (key == null) return;
+      final version = _version;
       final prefs = await SharedPreferences.getInstance();
-      final history = prefs.getStringList(_prefsKey) ?? [];
-      state = history;
+      final history = prefs.getStringList(key) ?? [];
+      if (mounted && version == _version) state = history;
     } catch (_) {}
   }
 
   /// Thêm một từ khóa tìm kiếm mới vào lịch sử
   Future<void> addQuery(String query, WidgetRef? ref) async {
     final cleanQuery = query.trim();
-    if (cleanQuery.isEmpty) return;
+    if (!mounted || cleanQuery.isEmpty) return;
+    final actor = ref?.read(currentUserProvider)?.uid;
+    await _ready;
+    if (!mounted) return;
 
     final newList = List<String>.from(state);
     newList.remove(cleanQuery); // Xóa nếu đã tồn tại để đưa lên đầu
@@ -48,19 +71,19 @@ class SearchHistoryNotifier extends StateNotifier<List<String>> {
       newList.removeLast(); // Giới hạn tối đa 10 mục
     }
 
+    ++_version;
     state = newList;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_prefsKey, newList);
+    await _persist(List.unmodifiable(newList));
 
     // Ghi nhận sở thích từ tìm kiếm (Search weight: 2)
-    if (ref != null) {
+    if (ref != null && mounted && actor != null && actor == userId) {
       final user = ref.read(currentUserProvider);
-      if (user != null) {
-        ref
+      if (user?.uid == actor) {
+        await ref
             .read(videoRepositoryProvider)
             .recordInterest(
               tags: [cleanQuery], // Coi từ khóa là 1 tag tiềm năng
-              currentUid: user.uid,
+              currentUid: actor,
               weight: 2,
             );
       }
@@ -69,22 +92,26 @@ class SearchHistoryNotifier extends StateNotifier<List<String>> {
 
   /// Xóa toàn bộ lịch sử tìm kiếm
   Future<void> clearHistory() async {
+    await _ready;
+    if (!mounted) return;
+    ++_version;
     state = [];
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_prefsKey);
+    await _persist(const []);
   }
 
   Future<void> removeQuery(String query) async {
+    await _ready;
+    if (!mounted) return;
+    ++_version;
     state = state.where((item) => item != query).toList();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_prefsKey, state);
+    await _persist(List.unmodifiable(state));
   }
 }
 
 /// Provider lịch sử tìm kiếm
 final searchHistoryProvider =
     StateNotifierProvider<SearchHistoryNotifier, List<String>>((ref) {
-      return SearchHistoryNotifier();
+      return SearchHistoryNotifier(userId: ref.watch(currentUserProvider)?.uid);
     });
 
 /// FutureProvider danh sách hashtag thịnh hành

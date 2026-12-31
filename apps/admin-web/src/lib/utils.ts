@@ -12,6 +12,7 @@ export function cn(...inputs: (string | undefined | null | false)[]) {
  * Format timestamp to Vietnamese relative time string
  */
 export function formatTimeAgo(timestamp: number): string {
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return 'Chưa có thời gian';
   const diff = Date.now() - timestamp;
   const mins = Math.floor(diff / 60000);
   const hours = Math.floor(diff / 3600000);

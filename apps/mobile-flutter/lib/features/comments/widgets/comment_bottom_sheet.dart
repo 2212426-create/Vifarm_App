@@ -1,3 +1,4 @@
+import '../../../core/media/cloudinary_image.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -313,7 +314,7 @@ class _CommentBottomSheetState extends ConsumerState<CommentBottomSheet> {
                       backgroundColor: Colors.grey[800],
                       backgroundImage: myAvatarUrl.isNotEmpty
                           ? CachedNetworkImageProvider(
-                              myAvatarUrl,
+                              cloudinaryImageDelivery(myAvatarUrl, displayWidth: 40),
                               maxWidth: 80,
                             )
                           : null,

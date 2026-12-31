@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" type="FlutterRunConfigurationType" factoryName="Flutter">
+    <option name="filePath" value="$PROJECT_DIR$/lib/main.dart" />
+    <option name="additionalArgs" value="--web-hostname=127.0.0.1 --web-port=8082 --dart-define=USE_FIREBASE_EMULATORS=true --dart-define=ALLOW_LOCAL_API=true --dart-define=VIFARM_API_URL=http://127.0.0.1:61603 --dart-define=QA_MEDIA_API_URL=http://127.0.0.1:61603 --dart-define=QA_MEDIA_DELIVERY_ORIGIN=https://media.vifarm-qa.test" />
+    <method v="2" />
+  </configuration>
+</component>

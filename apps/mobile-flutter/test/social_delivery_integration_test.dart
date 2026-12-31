@@ -15,6 +15,7 @@ import 'package:toptop_flutter/features/delivery/repositories/delivery_repositor
 import 'package:toptop_flutter/features/orders/models/order_policy.dart';
 import 'package:toptop_flutter/features/orders/repositories/order_repository.dart';
 import 'package:toptop_flutter/features/profile/repositories/profile_repository.dart';
+import 'package:toptop_flutter/core/services/application_api.dart';
 import 'marketplace_stabilization_test.dart' show TestBuyer;
 import 'marketplace_transactions_test.dart' as fixtures;
 import 'support/memory_firestore.dart';
@@ -22,6 +23,46 @@ import 'support/memory_firestore.dart';
 class NoDatabase implements FirebaseDatabase {
   @override
   dynamic noSuchMethod(Invocation invocation) => throw StateError('No network');
+}
+
+class RecordingOrderApi extends ApplicationApi {
+  final List<String> paths = [];
+
+  @override
+  Future<Map<String, dynamic>> post(
+    String path,
+    Map<String, dynamic> body, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    paths.add(path);
+    if (path == '/v1/checkout') {
+      expect(body['requestId'], 'stable-request');
+      expect(body['items'], hasLength(1));
+      return {
+        'orderIds': ['server-order'],
+      };
+    }
+    expect(body['status'], 'completed');
+    return {'status': 'completed'};
+  }
+}
+
+class StatusAttemptApi extends ApplicationApi {
+  final requests = <Map<String, dynamic>>[];
+  bool loseAck = false;
+  @override
+  Future<Map<String, dynamic>> post(
+    String path,
+    Map<String, dynamic> body, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    requests.add(Map.of(body));
+    if (loseAck) {
+      loseAck = false;
+      throw StateError('Committed but ACK lost');
+    }
+    return {'status': body['status']};
+  }
 }
 
 DeliveryAddressModel address(String id, {bool isDefault = true}) =>
@@ -57,6 +98,165 @@ CartGroupModel fixturesGroup(CartItemModel item) => CartGroupModel(
 );
 
 void main() {
+  test(
+    'Order actions retry one ID but a later delivery attempt has a new ID and snapshot',
+    () async {
+      final db = MemoryFirestore({});
+      final api = StatusAttemptApi()..loseAck = true;
+      var uid = 'seller';
+      final repo = OrderRepository(
+        firestore: db,
+        currentUid: () => uid,
+        api: api,
+      );
+      await expectLater(
+        repo.updateOrderStatus(
+          orderId: 'o',
+          newStatus: 'shipping',
+          expectedUpdatedAt: 10,
+        ),
+        throwsStateError,
+      );
+      await repo.updateOrderStatus(
+        orderId: 'o',
+        newStatus: 'shipping',
+        expectedUpdatedAt: 10,
+      );
+      expect(api.requests[0]['requestId'], api.requests[1]['requestId']);
+      await repo.updateOrderStatus(
+        orderId: 'o',
+        newStatus: 'delivery_failed',
+        expectedUpdatedAt: 20,
+      );
+      await repo.updateOrderStatus(
+        orderId: 'o',
+        newStatus: 'shipping',
+        expectedUpdatedAt: 30,
+      );
+      expect(
+        api.requests.last['requestId'],
+        isNot(api.requests.first['requestId']),
+      );
+      expect(api.requests.last['expectedUpdatedAt'], 30);
+      uid = 'other';
+      await repo.updateOrderStatus(
+        orderId: 'o',
+        newStatus: 'shipping',
+        expectedUpdatedAt: 30,
+      );
+      expect(
+        api.requests.last['requestId'],
+        isNot(api.requests[3]['requestId']),
+      );
+      expect(db.commits, 0);
+    },
+  );
+  test(
+    'Seller delivery terms allow disabled pickup and blank optional fields without invented values',
+    () async {
+      final db = MemoryFirestore({
+        'stores/s': {'ownerId': 'seller', 'status': 'approved'},
+      });
+      final data = <String, dynamic>{
+        'methods': [
+          {'id': 'standard', 'name': 'Giao hàng tiêu chuẩn', 'fee': 200000},
+          {'id': 'local_express', 'name': 'Giao nhanh nội vùng', 'fee': 5000},
+          {'id': 'seller_delivery', 'name': 'Nhà vườn tự giao', 'fee': 40000},
+        ],
+        'provinces': ['Lâm Đồng'],
+        'pickupAddress': '',
+        'conditions': '',
+        'preparationTime': '',
+        'revision': 1,
+      };
+      final repo = DeliveryRepository(
+        firestore: db,
+        currentUid: () => 'seller',
+      );
+      await repo.saveShipping(
+        's',
+        ShippingConfiguration.fromMap(data),
+        expectedRevision: 0,
+      );
+      final saved = db.documents['stores/s']!['shippingConfiguration'] as Map;
+      expect((saved['methods'] as List).map((m) => m['fee']), [
+        200000,
+        5000,
+        40000,
+      ]);
+      expect(saved['pickupAddress'], '');
+      expect(saved['conditions'], '');
+      expect(saved['preparationTime'], '');
+      expect(
+        ShippingConfiguration.fromMap(
+          data,
+        ).available('Lâm Đồng').map((m) => m.baseFee),
+        [200000, 5000, 40000],
+      );
+      final free = {
+        ...data,
+        'methods': [
+          {'id': 'standard', 'name': 'Miễn phí', 'fee': 0},
+        ],
+        'revision': 2,
+      };
+      await repo.saveShipping(
+        's',
+        ShippingConfiguration.fromMap(free),
+        expectedRevision: 1,
+      );
+      await expectLater(
+        repo.saveShipping(
+          's',
+          ShippingConfiguration.fromMap(data),
+          expectedRevision: 1,
+        ),
+        throwsStateError,
+      );
+      final after = db.documents['stores/s']!['shippingConfiguration'] as Map;
+      expect(after['revision'], 2);
+      expect((after['methods'] as List).single['fee'], 0);
+    },
+  );
+
+  test('Shipping rejects no enabled methods and blank delivery regions', () {
+    expect(
+      () => ShippingConfiguration.fromMap({...config(), 'methods': []}),
+      throwsStateError,
+    );
+    expect(
+      () => ShippingConfiguration.fromMap({
+        ...config(),
+        'provinces': ['  '],
+      }),
+      throwsStateError,
+    );
+  });
+  test(
+    'Stale seller settings cannot overwrite another shipping revision',
+    () async {
+      final db = MemoryFirestore({
+        'stores/s': {'ownerId': 'seller', 'shippingConfiguration': config()},
+      });
+      final repo = DeliveryRepository(
+        firestore: db,
+        currentUid: () => 'seller',
+      );
+      await expectLater(
+        repo.saveShipping(
+          's',
+          ShippingConfiguration.fromMap(config(fee: 22000)),
+          expectedRevision: 9,
+        ),
+        throwsStateError,
+      );
+      expect(db.commits, 0);
+      expect(
+        (db.documents['stores/s']!['shippingConfiguration'] as Map)['revision'],
+        10,
+      );
+    },
+  );
   test(
     'Address default change and target save rollback as one transaction',
     () async {
@@ -131,18 +331,20 @@ void main() {
     expect(db.commits, 0);
   });
   test(
-    'Default production repository blocks cart, quote lifecycle writes',
+    'Normal repository delegates checkout and status to API without client stock writes',
     () async {
       final db = fixtures.database();
-      final repo = OrderRepository(firestore: db, currentUid: () => 'buyer');
-      await expectLater(
-        fixtures.checkout(repo, [fixtures.line('p1', 'seller1')]),
-        throwsStateError,
+      final api = RecordingOrderApi();
+      final repo = OrderRepository(
+        firestore: db,
+        currentUid: () => 'buyer',
+        api: api,
       );
-      await expectLater(
-        repo.updateOrderStatus(orderId: 'anything', newStatus: 'completed'),
-        throwsStateError,
-      );
+      expect(await fixtures.checkout(repo, [fixtures.line('p1', 'seller1')]), [
+        'server-order',
+      ]);
+      await repo.updateOrderStatus(orderId: 'anything', newStatus: 'completed');
+      expect(api.paths, ['/v1/checkout', '/v1/orders/anything/status']);
       expect(db.commits, 0);
       expect(db.documents['products/p1']!['stock'], 10);
     },

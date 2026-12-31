@@ -15,6 +15,8 @@ import 'package:toptop_flutter/features/search/layouts/search_screen.dart';
 import 'package:toptop_flutter/features/search/providers/search_provider.dart';
 import 'package:toptop_flutter/features/search/repositories/search_repository.dart';
 import 'package:toptop_flutter/features/video_feed/models/video_model.dart';
+import 'package:toptop_flutter/features/products/models/product_model.dart';
+import 'package:toptop_flutter/features/store/models/store_model.dart';
 import 'support/memory_firestore.dart';
 
 class SearchDb extends MemoryFirestore {
@@ -27,6 +29,28 @@ class WidgetSearchRepo extends SearchRepository {
   Future<List<String>> loadTrendingTags() async => [];
   @override
   Future<List<VideoModel>> loadTrendingVideos() async => [];
+}
+
+class RetryProductsRepo extends WidgetSearchRepo {
+  RetryProductsRepo(super.firestore);
+  bool fail = true;
+  int calls = 0;
+  @override
+  Future<List<ProductModel>> searchProducts(String query) async {
+    calls++;
+    if (fail)
+      throw FirebaseException(plugin: 'cloud_firestore', code: 'unavailable');
+    return [];
+  }
+
+  @override
+  Future<List<StoreModel>> searchStores(String key) async => [];
+
+  @override
+  Future<List<VideoModel>> searchVideos(
+    String key, {
+    bool techniquesOnly = false,
+  }) async => [];
 }
 
 class DeniedQuery implements CollectionReference<Map<String, dynamic>> {
@@ -49,7 +73,135 @@ class DeniedDb extends MemoryFirestore {
       DeniedQuery();
 }
 
+// Legacy deployments may lack prefix/range indexes; use real repository fallback.
+class LegacyProductSearchDb extends MemoryFirestore {
+  LegacyProductSearchDb(super.documents);
+  @override
+  CollectionReference<Map<String, dynamic>> collection(String path) =>
+      path == 'products'
+      ? LegacyProductSearchQuery(super.collection(path))
+      : super.collection(path);
+}
+
+class LegacyProductSearchQuery
+    implements CollectionReference<Map<String, dynamic>> {
+  final CollectionReference<Map<String, dynamic>> source;
+  LegacyProductSearchQuery(this.source);
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #orderBy ||
+        invocation.memberName == #where &&
+            invocation.namedArguments[#arrayContains] != null) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        code: 'failed-precondition',
+      );
+    }
+    if (invocation.memberName == #where) return this;
+    if (invocation.memberName == #limit) {
+      return source.limit(invocation.positionalArguments.first as int);
+    }
+    return super.noSuchMethod(invocation);
+  }
+}
+
 void main() {
+  testWidgets(
+    'all-results product error exposes retry instead of claiming no matches',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = RetryProductsRepo(SearchDb({}));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            searchRepositoryProvider.overrideWithValue(repo),
+            currentUserProvider.overrideWithValue(null),
+          ],
+          child: const MaterialApp(home: SearchScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'a');
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      final retry = find.text('Không tải được kết quả nông sản. Thử lại');
+      expect(retry, findsOneWidget);
+      expect(find.text('Không tìm thấy kết quả phù hợp.'), findsNothing);
+      repo.fail = false;
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(repo.calls, 2);
+      expect(find.text('Không tìm thấy kết quả phù hợp.'), findsOneWidget);
+    },
+  );
+  test(
+    'search history is UID-scoped and preserves unattributed legacy storage',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'search_history': ['legacy-private'],
+        'search_history.v2.alice': ['old-alice'],
+        'search_history.v2.bob': ['old-bob'],
+      });
+      final alice = SearchHistoryNotifier(userId: 'alice');
+      final bob = SearchHistoryNotifier(userId: 'bob');
+      addTearDown(alice.dispose);
+      addTearDown(bob.dispose);
+      await alice.addQuery('new-alice', null);
+      await bob.addQuery('new-bob', null);
+      expect(alice.state, ['new-alice', 'old-alice']);
+      expect(bob.state, ['new-bob', 'old-bob']);
+      await alice.clearHistory();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('search_history.v2.bob'), [
+        'new-bob',
+        'old-bob',
+      ]);
+      expect(prefs.getStringList('search_history'), ['legacy-private']);
+    },
+  );
+  test(
+    'disposed search history cannot publish a late preference load',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'search_history.v2.alice': ['private'],
+      });
+      final notifier = SearchHistoryNotifier(userId: 'alice');
+      notifier.dispose();
+      await Future<void>.delayed(Duration.zero);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('search_history.v2.alice'), ['private']);
+    },
+  );
+
+  test(
+    'malformed legacy search text cannot abort other valid product results',
+    () async {
+      final db = LegacyProductSearchDb({
+        'products/bad_name': {
+          'status': 'active',
+          'moderationStatus': 'approved',
+          'name': 42,
+        },
+        'products/bad_alias': {
+          'status': 'active',
+          'moderationStatus': 'approved',
+          'name': 'Other',
+          'username': 42,
+          'fullname': [],
+        },
+        'products/good': {
+          'status': 'active',
+          'moderationStatus': 'approved',
+          'name': 'Farm produce',
+        },
+      });
+      final products = await SearchRepository(
+        firestore: db,
+      ).searchProducts('farm');
+      expect(products.map((product) => product.id), ['good']);
+      expect(db.commits, 0);
+    },
+  );
   test(
     'Follow list sentinel cannot consume a row and hide the next page',
     () async {

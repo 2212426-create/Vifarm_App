@@ -30,7 +30,7 @@
     <rect width="250" height="340" rx="10" fill="#f8fafc" stroke="#0284c7" stroke-width="2" filter="url(#shadow)" />
     <rect x="10" y="10" width="230" height="35" rx="6" fill="#0284c7" />
     <text x="125" y="33" fill="#ffffff" class="node-title" text-anchor="middle">ỨNG DỤNG TOPTOP (FLUTTER)</text>
-    
+
     <g transform="translate(20, 60)">
       <rect width="210" height="50" rx="6" fill="#ffffff" stroke="#cbd5e1" />
       <text x="105" y="20" fill="#0f172a" font-size="11" font-weight="600" text-anchor="middle">VideoFeedScreen (Feed lướt)</text>

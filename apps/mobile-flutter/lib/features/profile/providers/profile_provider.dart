@@ -12,9 +12,10 @@ import '../repositories/profile_repository.dart';
 // Same token lifecycle as Firebase client permissions: wait for restoration and
 // invalidate user-scoped reads on sign-out/account changes/token refresh.
 final followSessionProvider = StreamProvider<User?>((ref) async* {
-  await ref.watch(authStateProvider.future);
-  final session = await ref.watch(sessionProvider.future);
-  final identity = ref.read(authStateProvider).valueOrNull;
+  final identityFuture = ref.watch(authStateProvider.future);
+  final sessionFuture = ref.watch(sessionProvider.future);
+  final identity = await identityFuture;
+  final session = await sessionFuture;
   yield session?.uid == identity?.uid ? identity : null;
 });
 
@@ -28,12 +29,32 @@ final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
 });
 
 /// StreamProvider theo dõi chi tiết hồ sơ người dùng
-final userProfileStreamProvider = StreamProvider.family<ProfileModel?, String>((
-  ref,
-  uid,
-) {
-  return ref.watch(profileRepositoryProvider).watchProfile(uid);
-});
+final userProfileStreamProvider = StreamProvider.autoDispose
+    .family<ProfileModel?, String>((ref, uid) {
+      final repository = ref.watch(profileRepositoryProvider);
+      final accountRepository = ref.watch(authRepositoryProvider);
+      final session = ref.watch(sessionProvider);
+      final identity = ref.watch(authStateProvider).valueOrNull;
+      final verified = session.valueOrNull;
+      final live = repository.watchProfile(uid);
+      if (!session.isLoading &&
+          !session.hasError &&
+          identity?.uid == uid &&
+          verified?.uid == uid) {
+        // Bootstrap already verified this exact owner's profile on the server.
+        // Render it while attaching the live listener instead of displaying an
+        // unbounded second spinner when the SDK listener has not emitted yet.
+        return (() async* {
+          yield verified!.profile;
+          await for (final profile in live) {
+            // A missing listener snapshot is not independent confirmation of
+            // deletion. Recheck only this signed-in owner's document.
+            yield profile ?? await accountRepository.getProfile(uid);
+          }
+        })();
+      }
+      return live;
+    });
 
 /// StreamProvider theo dõi danh sách video tóm tắt của một người dùng
 final userVideosStreamProvider =
@@ -70,6 +91,7 @@ final followingFutureProvider =
 
 final relationshipStatusProvider = StreamProvider.autoDispose
     .family<bool, ({String currentUid, String targetUid})>((ref, ids) async* {
+      final repository = ref.watch(profileRepositoryProvider);
       if (ids.currentUid.isEmpty || ids.targetUid.isEmpty) {
         yield false;
         return;
@@ -79,22 +101,21 @@ final relationshipStatusProvider = StreamProvider.autoDispose
         yield false;
         return;
       }
-      yield* ref
-          .watch(profileRepositoryProvider)
-          .watchFollowStatus(
-            currentUid: ids.currentUid,
-            targetUid: ids.targetUid,
-          );
+      yield* repository.watchFollowStatus(
+        currentUid: ids.currentUid,
+        targetUid: ids.targetUid,
+      );
     });
 final followCountProvider = StreamProvider.autoDispose
     .family<int, ({String uid, String relation})>((ref, key) async* {
+      final repository = ref.watch(profileRepositoryProvider);
       if (key.uid.isEmpty) {
         yield 0;
         return;
       }
-      yield* ref
-          .watch(profileRepositoryProvider)
-          .watchFollowCount(key.uid, key.relation);
+      final session = await ref.watch(followSessionProvider.future);
+      if (session == null) throw FirebaseAuthException(code: 'unauthenticated');
+      yield* repository.watchFollowCount(key.uid, key.relation);
     });
 
 final connectionListProvider = StreamProvider.autoDispose
@@ -102,9 +123,8 @@ final connectionListProvider = StreamProvider.autoDispose
       ref,
       key,
     ) async* {
+      final repository = ref.watch(profileRepositoryProvider);
       final session = await ref.watch(followSessionProvider.future);
       if (session == null) throw FirebaseAuthException(code: 'unauthenticated');
-      yield* ref
-          .watch(profileRepositoryProvider)
-          .watchConnections(key.uid, key.relation, key.limit);
+      yield* repository.watchConnections(key.uid, key.relation, key.limit);
     });

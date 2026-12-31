@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, User as UserIcon, Mail, Phone, Calendar, Shield, Activity, Users, Heart } from 'lucide-react';
 import { User, UserRole, UserStatus } from '../types';
 import { clsx } from 'clsx';
+import { Avatar } from './Avatar';
+import { UserFollowCounts } from './UserFollowCounts';
 
 interface UserModalProps {
   user: User | null;
@@ -9,9 +11,14 @@ interface UserModalProps {
   onClose: () => void;
   onUpdateStatus: (userId: string, status: UserStatus) => void;
   onUpdateRole: (userId: string, role: UserRole) => void;
+  canManage?: boolean;
+  saving?: boolean;
 }
 
-export function UserModal({ user, isOpen, onClose, onUpdateStatus, onUpdateRole }: UserModalProps) {
+export function UserModal({ user, isOpen, onClose, onUpdateStatus, onUpdateRole, canManage = false, saving = false }: UserModalProps) {
+  const [role, setRole] = useState<UserRole>(user?.role ?? 'user');
+  const [status, setStatus] = useState<UserStatus>(user?.status ?? 'active');
+  useEffect(() => { setRole(user?.role ?? 'user'); setStatus(user?.status ?? 'active'); }, [user?.userId, user?.role, user?.status]);
   if (!isOpen || !user) return null;
 
   return (
@@ -32,15 +39,7 @@ export function UserModal({ user, isOpen, onClose, onUpdateStatus, onUpdateRole 
         <div className="p-6 space-y-8 flex-1">
           {/* Profile Header */}
           <div className="flex items-center gap-6">
-            <div className="w-24 h-24 rounded-full bg-surface-high border-2 border-primary/20 overflow-hidden flex-shrink-0">
-              {user.avatarUrl ? (
-                <img src={user.avatarUrl} alt={user.username} className="w-full h-full object-cover" />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-primary font-headline text-3xl">
-                  {user.username.charAt(0).toUpperCase()}
-                </div>
-              )}
-            </div>
+            <Avatar src={user.avatarUrl} name={user.username} className="w-24 h-24" textClassName="text-primary font-headline text-3xl" />
             <div>
               <h3 className="text-2xl font-bold text-on-surface flex items-center gap-2">
                 {user.username}
@@ -70,17 +69,8 @@ export function UserModal({ user, isOpen, onClose, onUpdateStatus, onUpdateRole 
           </div>
 
           {/* Stats Grid */}
-          <div className="grid grid-cols-3 gap-4">
-            <div className="bg-surface-low p-4 rounded-xl border border-outline-variant/10 text-center">
-              <Users className="w-6 h-6 text-primary mx-auto mb-2" />
-              <div className="text-2xl font-bold text-on-surface">{user.followers.toLocaleString()}</div>
-              <div className="text-xs text-on-surface-variant font-label mt-1">Người theo dõi</div>
-            </div>
-            <div className="bg-surface-low p-4 rounded-xl border border-outline-variant/10 text-center">
-              <UserIcon className="w-6 h-6 text-secondary mx-auto mb-2" />
-              <div className="text-2xl font-bold text-on-surface">{user.following.toLocaleString()}</div>
-              <div className="text-xs text-on-surface-variant font-label mt-1">Đang theo dõi</div>
-            </div>
+          <UserFollowCounts uid={user.userId} />
+          <div className="grid gap-4">
             <div className="bg-surface-low p-4 rounded-xl border border-outline-variant/10 text-center">
               <Heart className="w-6 h-6 text-error mx-auto mb-2" />
               <div className="text-2xl font-bold text-on-surface">{user.likes.toLocaleString()}</div>
@@ -117,13 +107,33 @@ export function UserModal({ user, isOpen, onClose, onUpdateStatus, onUpdateRole 
                 <Activity className="w-5 h-5 text-on-surface-variant" />
                 <div>
                   <div className="text-xs text-on-surface-variant font-label">Ngày tham gia</div>
-                  <div className="text-sm font-medium text-on-surface">{new Date(user.createdAt).toLocaleDateString('vi-VN')}</div>
+                  <div className="text-sm font-medium text-on-surface">{user.createdAt > 0 ? new Date(user.createdAt).toLocaleDateString('vi-VN') : 'Chưa có dữ liệu'}</div>
                 </div>
               </div>
             </div>
           </div>
 
 
+          {canManage && <fieldset disabled={saving} className="border border-outline-variant/30 rounded-lg p-4 space-y-4">
+            <legend className="px-2 font-semibold">Quản trị tài khoản</legend>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="flex-1 min-w-40">Vai trò
+                <select aria-label="Vai trò tài khoản" className="block w-full bg-surface-high p-2 rounded" value={role} onChange={e => setRole(e.target.value as UserRole)}>
+                  <option value="user">User</option><option value="viewer">Viewer</option><option value="moderator">Moderator</option><option value="admin">Admin</option>
+                </select>
+              </label>
+              <button disabled={saving || role === user.role} onClick={() => onUpdateRole(user.userId, role)} className="p-2 rounded bg-primary text-on-primary disabled:opacity-50">Cập nhật quyền</button>
+            </div>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="flex-1 min-w-40">Trạng thái
+                <select aria-label="Trạng thái tài khoản" className="block w-full bg-surface-high p-2 rounded" value={status} onChange={e => setStatus(e.target.value as UserStatus)}>
+                  <option value="active">Hoạt động</option><option value="warned">Cảnh cáo</option><option value="banned">Bị khóa</option>
+                </select>
+              </label>
+              <button disabled={saving || status === user.status} onClick={() => onUpdateStatus(user.userId, status)} className="p-2 rounded bg-primary text-on-primary disabled:opacity-50">Cập nhật trạng thái</button>
+            </div>
+            {saving && <p role="status">Đang cập nhật…</p>}
+          </fieldset>}
         </div>
       </div>
     </div>

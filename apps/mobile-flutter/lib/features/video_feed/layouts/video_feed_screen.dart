@@ -1,24 +1,64 @@
 import '../../../core/router/auth_navigation.dart';
 import '../../auth/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../shared/widgets/shimmer_loading.dart';
 import '../providers/video_provider.dart';
+
 import '../widgets/video_action_bar.dart';
 import '../widgets/video_overlay.dart';
 import '../widgets/video_player_widget.dart';
 import '../widgets/ad_player_widget.dart';
 import '../models/feed_item.dart';
 import '../services/volume_sync_service.dart';
+import '../services/video_controller_pool.dart';
 
 /// Màn hình chính phát video cuộn dọc (Video Feed)
-class VideoFeedScreen extends ConsumerWidget {
+class VideoFeedScreen extends ConsumerStatefulWidget {
   const VideoFeedScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<VideoFeedScreen> createState() => _VideoFeedScreenState();
+}
+
+class _VideoFeedScreenState extends ConsumerState<VideoFeedScreen>
+    with WidgetsBindingObserver {
+  List<FeedItem>? _items;
+  int _index = 0;
+  HomeTab? _tab;
+  late VideoControllerPool _pool;
+  bool _disposed = false;
+  final _pages = PageController(keepPage: false);
+  @override
+  void initState() {
+    super.initState();
+    _pool = ref.read(videoControllerPoolProvider);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _pages.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_disposed) _pool.setAppResumed(state == AppLifecycleState.resumed);
+  }
+
+  void _syncPool(List<FeedItem> items) {
+    if (!_disposed)
+      _pool.updateFeedPosition(items: items, currentIndex: _index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(volumeSyncServiceProvider);
     final feedState = ref.watch(homeFeedProvider);
     final selectedTab = ref.watch(homeTabProvider);
@@ -37,6 +77,37 @@ class VideoFeedScreen extends ConsumerWidget {
               skipLoadingOnReload: false,
               skipLoadingOnRefresh: false,
               data: (items) {
+                if (_tab != selectedTab) {
+                  _index = 0;
+                  _tab = selectedTab;
+                  _items = null;
+                }
+                if (!identical(_items, items)) {
+                  final previous = _items;
+                  final current = previous != null && _index < previous.length
+                      ? previous[_index]
+                      : null;
+                  // An optional ad appearing/disappearing before this page must
+                  // not move the user to a different ordinary video.
+                  if (current is VideoItem) {
+                    final retained = items.indexWhere(
+                      (item) => item is VideoItem && item.id == current.id,
+                    );
+                    if (retained >= 0) _index = retained;
+                  }
+                  _index = items.isEmpty
+                      ? 0
+                      : _index.clamp(0, items.length - 1).toInt();
+                  _items = items;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && identical(_items, items)) {
+                      if (_pages.hasClients && _pages.page?.round() != _index) {
+                        _pages.jumpToPage(_index);
+                      }
+                      _syncPool(items);
+                    }
+                  });
+                }
                 if (items.isEmpty) {
                   return Center(
                     child: Column(
@@ -53,11 +124,27 @@ class VideoFeedScreen extends ConsumerWidget {
                               ? 'Chưa có video nào về Lâm Đồng.'
                               : selectedTab == HomeTab.following
                               ? 'Chưa có video từ người bạn theo dõi.'
-                              : 'Chưa có video phù hợp.',
+                              : 'Chưa có video công khai đã được kiểm duyệt.',
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 16,
                           ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            if (selectedTab == HomeTab.lamDong) {
+                              ref.invalidate(lamDongVideoFeedProvider);
+                            } else if (selectedTab == HomeTab.following) {
+                              ref.invalidate(followingVideoFeedProvider);
+                            } else {
+                              ref.invalidate(videoFeedProvider);
+                            }
+                          },
+                          child: const Text('Làm mới feed'),
+                        ),
+                        TextButton(
+                          onPressed: () => context.push('/my-copyright-videos'),
+                          child: const Text('Video của tôi'),
                         ),
                       ],
                     ),
@@ -81,45 +168,79 @@ class VideoFeedScreen extends ConsumerWidget {
                   color: Colors.white,
                   backgroundColor: Colors.black,
                   child: PageView.builder(
+                    controller: _pages,
                     key: ValueKey(selectedTab),
                     scrollDirection: Axis.vertical,
                     itemCount: items.length,
+                    onPageChanged: (index) async {
+                      if (kDebugMode)
+                        debugPrint(
+                          '[Feed] page=$index kind=${items[index] is AdItem ? "ad" : "video"}',
+                        );
+                      _index = index;
+                      _syncPool(items);
+                      if (selectedTab != HomeTab.following &&
+                          index >= items.length - 4) {
+                        try {
+                          await ref
+                              .read(
+                                selectedTab == HomeTab.lamDong
+                                    ? lamDongVideoFeedProvider.notifier
+                                    : videoFeedProvider.notifier,
+                              )
+                              .loadMore();
+                        } catch (_) {
+                          if (context.mounted)
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Không thể tải thêm video. Hãy kéo để thử lại.',
+                                ),
+                              ),
+                            );
+                        }
+                      }
+                    },
                     itemBuilder: (context, index) {
                       final item = items[index];
 
                       // Key theo id: khi quảng cáo được chèn vào sau, các trang dịch chỉ số;
                       // không có key thì State (và VideoPlayerController) của video cũ bị gán cho video khác.
                       if (item is AdItem) {
-                        return AdPlayerWidget(
+                        return Semantics(
                           key: ValueKey('ad_${item.id}_$index'),
-                          ad: item.ad,
+                          identifier: 'feed-ad-${item.id}',
+                          child: AdPlayerWidget(ad: item.ad),
                         );
                       } else if (item is VideoItem) {
                         final video = item.video;
 
-                        return Stack(
+                        return Semantics(
                           key: ValueKey('video_${video.videoId}_$index'),
-                          fit: StackFit.expand,
-                          children: [
-                            VideoPlayerWidget(video: video),
-                            VideoOverlay(
-                              video: video,
-                              onCampaignBadgeTap: () {
-                                ref
-                                    .read(videoRepositoryProvider)
-                                    .recordCampaignClick(video.videoId);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Cảm ơn bạn đã tham gia chiến dịch nông nghiệp Lâm Đồng! 🌲',
+                          identifier: 'feed-video-${video.videoId}',
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              VideoPlayerWidget(video: video),
+                              VideoOverlay(
+                                video: video,
+                                onCampaignBadgeTap: () {
+                                  ref
+                                      .read(videoRepositoryProvider)
+                                      .recordCampaignClick(video.videoId);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Cảm ơn bạn đã tham gia chiến dịch nông nghiệp Lâm Đồng! 🌲',
+                                      ),
+                                      duration: Duration(seconds: 2),
                                     ),
-                                    duration: Duration(seconds: 2),
-                                  ),
-                                );
-                              },
-                            ),
-                            VideoActionBar(video: video),
-                          ],
+                                  );
+                                },
+                              ),
+                              VideoActionBar(video: video),
+                            ],
+                          ),
                         );
                       }
                       return const SizedBox.shrink();

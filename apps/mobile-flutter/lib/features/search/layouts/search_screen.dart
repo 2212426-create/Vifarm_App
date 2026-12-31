@@ -10,6 +10,7 @@ import '../../video_feed/models/video_model.dart';
 import '../../products/models/product_model.dart';
 import '../../store/models/store_model.dart';
 import '../providers/search_provider.dart';
+import '../../auth/providers/auth_provider.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
@@ -38,13 +39,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   void _search(String value, {bool save = false}) {
     _debounce?.cancel();
+    final uid = ref.read(currentUserProvider)?.uid;
     if (save) {
       ref.read(searchQueryProvider.notifier).state = value.trim();
       ref.read(searchHistoryProvider.notifier).addQuery(value, ref);
       FocusScope.of(context).unfocus();
     } else {
       _debounce = Timer(const Duration(milliseconds: 400), () {
-        if (mounted) {
+        if (mounted && ref.read(currentUserProvider)?.uid == uid) {
           ref.read(searchQueryProvider.notifier).state = value.trim();
         }
       });
@@ -58,6 +60,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(currentUserProvider.select((user) => user?.uid), (
+      previous,
+      next,
+    ) {
+      if (previous != next) {
+        _debounce?.cancel();
+        _controller.clear();
+      }
+    });
     final query = ref.watch(searchQueryProvider);
     return DefaultTabController(
       length: 6,
@@ -278,12 +289,36 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         productsAsync.isLoading ||
         storesAsync.isLoading ||
         techniquesAsync.isLoading;
+    final hasAnyError =
+        productsAsync.hasError ||
+        storesAsync.hasError ||
+        techniquesAsync.hasError ||
+        videosAsync.hasError ||
+        usersAsync.hasError;
+    final futureErrors = <Widget>[
+      _futureSearchRetry(
+        productsAsync,
+        () => ref.invalidate(productSearchResultsProvider(query)),
+        'nông sản',
+      ),
+      _futureSearchRetry(
+        storesAsync,
+        () => ref.invalidate(storeSearchResultsProvider(query)),
+        'cửa hàng',
+      ),
+      _futureSearchRetry(
+        techniquesAsync,
+        () => ref.invalidate(techniqueSearchResultsProvider(query)),
+        'kỹ thuật',
+      ),
+    ];
     if (!hasAnyData && searchPending)
       return const Center(child: CircularProgressIndicator());
     if (!hasAnyData) {
       return ListView(
         padding: const EdgeInsets.all(12),
         children: [
+          ...futureErrors,
           _searchContinuation(
             videosAsync,
             () =>
@@ -294,10 +329,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             () =>
                 ref.read(userSearchResultsProvider(query).notifier).loadMore(),
           ),
-          if (!videosAsync.hasMore &&
-              !usersAsync.hasMore &&
-              !videosAsync.hasError &&
-              !usersAsync.hasError)
+          if (!videosAsync.hasMore && !usersAsync.hasMore && !hasAnyError)
             const Center(child: Text('Không tìm thấy kết quả phù hợp.')),
         ],
       );
@@ -309,6 +341,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         return ListView(
           padding: const EdgeInsets.all(12),
           children: [
+            ...futureErrors,
             if (products.isNotEmpty) ...[
               _sectionHeader(
                 'Nông sản (${products.length})',
@@ -378,6 +411,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       ],
     );
   }
+
+  Widget _futureSearchRetry<T>(
+    AsyncValue<List<T>> state,
+    VoidCallback retry,
+    String label,
+  ) => state.hasError
+      ? TextButton(
+          onPressed: retry,
+          child: Text('Không tải được kết quả $label. Thử lại'),
+        )
+      : const SizedBox.shrink();
 
   Widget _searchContinuation<T>(SearchResults<T> state, VoidCallback more) {
     final label = T == VideoModel ? 'video' : 'người dùng';

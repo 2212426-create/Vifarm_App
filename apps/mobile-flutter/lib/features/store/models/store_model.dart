@@ -122,6 +122,8 @@ class StoreModel {
   bool get isApproved => status == 'approved';
   bool get isActive => operatingStatus == 'active';
   bool get canSell => isApproved && isActive;
+  bool get canOwnerChangeOperatingStatus =>
+      isApproved && const ['active', 'closed'].contains(operatingStatus);
 
   factory StoreModel.fromMap(Map<String, dynamic> map, [String? docId]) {
     final ownerIdVal =
@@ -223,6 +225,9 @@ class StoreModel {
         'auditHistory',
         'operatingStatus',
         'createdAt',
+        'verificationDocs',
+        'taxCode',
+        'representative',
       }.contains(key),
     );
   }

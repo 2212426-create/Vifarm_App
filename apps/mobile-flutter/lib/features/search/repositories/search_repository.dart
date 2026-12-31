@@ -30,6 +30,8 @@ class SearchRepository {
     final normalized = TextUtils.normalizeHashtag(key);
     if (normalized.isEmpty) return [];
     final raw = key.trim().replaceAll('#', '');
+    String searchableText(dynamic value) =>
+        value is String ? value.toLowerCase() : '';
     final variants = {
       raw,
       raw.toLowerCase(),
@@ -47,7 +49,9 @@ class SearchRepository {
       for (final doc in snap.docs) {
         map[doc.id] = doc;
       }
-    } catch (_) {}
+    } on FirebaseException catch (error) {
+      if (error.code != 'failed-precondition') rethrow;
+    }
 
     // Strategy 2: orderBy prefix range query
     for (final prefix in variants) {
@@ -62,7 +66,9 @@ class SearchRepository {
         for (final doc in snap.docs) {
           map[doc.id] = doc;
         }
-      } catch (_) {}
+      } on FirebaseException catch (error) {
+        if (error.code != 'failed-precondition') rethrow;
+      }
     }
 
     // Strategy 3: Bounded client-side normalized fallback query if indexed queries return fewer results
@@ -72,11 +78,11 @@ class SearchRepository {
         for (final doc in fallbackSnap.docs) {
           if (map.containsKey(doc.id)) continue;
           final data = doc.data();
-          final val = (data[field] as String? ?? '').toLowerCase();
+          final val = searchableText(data[field]);
           final valNorm = TextUtils.removeDiacritics(val);
-          final username = (data['username'] as String? ?? '').toLowerCase();
+          final username = searchableText(data['username']);
           final usernameNorm = TextUtils.removeDiacritics(username);
-          final fullname = (data['fullname'] as String? ?? '').toLowerCase();
+          final fullname = searchableText(data['fullname']);
           final fullnameNorm = TextUtils.removeDiacritics(fullname);
 
           if (val.contains(raw.toLowerCase()) ||
@@ -89,7 +95,9 @@ class SearchRepository {
             if (map.length >= pageSize) break;
           }
         }
-      } catch (_) {}
+      } on FirebaseException catch (error) {
+        if (error.code != 'failed-precondition') rethrow;
+      }
     }
 
     return map.values.take(pageSize).toList();

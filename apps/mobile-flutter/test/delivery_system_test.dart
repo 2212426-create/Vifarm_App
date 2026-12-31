@@ -3,8 +3,104 @@ import 'package:toptop_flutter/features/delivery/models/delivery_address_model.d
 import 'package:toptop_flutter/features/delivery/models/shipping_method_model.dart';
 import 'package:toptop_flutter/features/orders/models/order_model.dart';
 import 'package:toptop_flutter/features/orders/models/order_policy.dart';
+import 'package:toptop_flutter/features/delivery/repositories/delivery_repository.dart';
+import 'support/memory_firestore.dart';
 
 void main() {
+  Map<String, dynamic> storedAddress() => {
+    'id': 'a',
+    'userId': 'buyer',
+    'recipientName': 'Buyer',
+    'phone': '0900000000',
+    'province': 'Lâm Đồng',
+    'ward': 'Ward',
+    'detailAddress': 'Existing test address',
+    'district': '',
+    'isDefault': true,
+    'createdAt': 1,
+    'updatedAt': 1,
+    'latitude': 11.9,
+    'longitude': 108.4,
+    'deliveryInstructions': 'Preserve this legacy field',
+  };
+
+  test(
+    'setting the current default is idempotent without timestamp writes',
+    () async {
+      final db = MemoryFirestore({
+        'users/buyer': {'defaultDeliveryAddressId': 'a'},
+        'users/buyer/addresses/a': storedAddress(),
+      });
+      final before = Map<String, dynamic>.from(
+        db.documents['users/buyer/addresses/a']!,
+      );
+      await DeliveryRepository(
+        firestore: db,
+        currentUid: () => 'buyer',
+      ).setDefaultAddress('buyer', 'a');
+      expect(db.documents['users/buyer/addresses/a'], before);
+      expect(db.documents['users/buyer'], {'defaultDeliveryAddressId': 'a'});
+    },
+  );
+  test('stale address form cannot overwrite a concurrent edit', () async {
+    final db = MemoryFirestore({
+      'users/buyer': {'defaultDeliveryAddressId': 'a'},
+      'users/buyer/addresses/a': storedAddress(),
+    });
+    final original = DeliveryAddressModel.fromMap(storedAddress(), 'a');
+    db.documents['users/buyer/addresses/a']!['recipientName'] = 'Newer edit';
+    await expectLater(
+      DeliveryRepository(
+        firestore: db,
+        currentUid: () => 'buyer',
+      ).saveAddress(original, expectedAddress: original),
+      throwsStateError,
+    );
+    expect(db.commits, 0);
+    expect(
+      db.documents['users/buyer/addresses/a']!['recipientName'],
+      'Newer edit',
+    );
+  });
+
+  test(
+    'address save preserves legacy fields and rejects a changed session',
+    () async {
+      final original = DeliveryAddressModel.fromMap(storedAddress(), 'a');
+      final db = MemoryFirestore({
+        'users/buyer': {'defaultDeliveryAddressId': 'a'},
+        'users/buyer/addresses/a': storedAddress(),
+      });
+      await DeliveryRepository(
+        firestore: db,
+        currentUid: () => 'buyer',
+      ).saveAddress(original, expectedAddress: original);
+      expect(
+        db.documents['users/buyer/addresses/a']!['deliveryInstructions'],
+        'Preserve this legacy field',
+      );
+      expect(db.documents['users/buyer/addresses/a']!['latitude'], 11.9);
+      String? uid = 'buyer';
+      final changed = MemoryFirestore(
+        {
+          'users/buyer': {'defaultDeliveryAddressId': 'a'},
+          'users/buyer/addresses/a': storedAddress(),
+        },
+        beforeRead: (path) async {
+          uid = 'other';
+        },
+      );
+      await expectLater(
+        DeliveryRepository(
+          firestore: changed,
+          currentUid: () => uid,
+        ).saveAddress(original, expectedAddress: original),
+        throwsStateError,
+      );
+      expect(changed.commits, 0);
+    },
+  );
+
   group('VIFARM Delivery System Unit Tests', () {
     test('DLV-01: DeliveryAddressModel formatting and serialization', () {
       final now = DateTime.now().millisecondsSinceEpoch;
@@ -22,7 +118,10 @@ void main() {
         updatedAt: now,
       );
 
-      expect(address.fullAddress, equals('Số 15 đường 27/4, Liên Nghĩa, Đức Trọng, Lâm Đồng'));
+      expect(
+        address.fullAddress,
+        equals('Số 15 đường 27/4, Liên Nghĩa, Đức Trọng, Lâm Đồng'),
+      );
       expect(address.isDefault, isTrue);
 
       final map = address.toMap();
@@ -90,19 +189,65 @@ void main() {
 
     test('DLV-04: Order delivery state transitions policy', () {
       // Seller transitions
-      expect(canTransitionOrder('confirmed', 'preparing', buyer: false, seller: true), isTrue);
-      expect(canTransitionOrder('preparing', 'shipping', buyer: false, seller: true), isTrue);
-      expect(canTransitionOrder('shipping', 'delivered', buyer: false, seller: true), isTrue);
+      expect(
+        canTransitionOrder(
+          'confirmed',
+          'preparing',
+          buyer: false,
+          seller: true,
+        ),
+        isTrue,
+      );
+      expect(
+        canTransitionOrder('preparing', 'shipping', buyer: false, seller: true),
+        isTrue,
+      );
+      expect(
+        canTransitionOrder('shipping', 'delivered', buyer: false, seller: true),
+        isTrue,
+      );
 
       // Buyer receipt confirmation
-      expect(canTransitionOrder('delivered', 'completed', buyer: true, seller: false), isTrue);
+      expect(
+        canTransitionOrder(
+          'delivered',
+          'completed',
+          buyer: true,
+          seller: false,
+        ),
+        isTrue,
+      );
 
       // Cancellation rules before delivery
-      expect(canTransitionOrder('preparing', 'cancelled', buyer: true, seller: false), isTrue);
-      expect(canTransitionOrder('preparing', 'cancelled', buyer: false, seller: true), isTrue);
+      expect(
+        canTransitionOrder(
+          'preparing',
+          'cancelled',
+          buyer: true,
+          seller: false,
+        ),
+        isTrue,
+      );
+      expect(
+        canTransitionOrder(
+          'preparing',
+          'cancelled',
+          buyer: false,
+          seller: true,
+        ),
+        isTrue,
+      );
 
       // Unauthorized buyer trying to mark as delivered
-      expect(canTransitionOrder('preparing', 'delivered', buyer: true, seller: false), isFalse);
+      expect(
+        canTransitionOrder(
+          'preparing',
+          'delivered',
+          buyer: true,
+          seller: false,
+        ),
+        isFalse,
+      );
     });
   });
 }

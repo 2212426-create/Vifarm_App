@@ -24,7 +24,7 @@ def make_snapshot():
         vid = f"v{j}"
         videos[vid] = normalize_video({"videoId": vid, "videoUri": f"https://cdn/{vid}.mp4",
                                        "watchCount": 10 * j, "totalLikes": j,
-                                       "moderationStatus": "approved"})
+                                       "moderationStatus": "approved", "isPublic": True, "status": "active"})
     videos["v7"]["moderationStatus"] = "rejected"
     videos["v6"]["videoUri"] = ""
     rows = []
@@ -317,8 +317,28 @@ class AuthHttpTests(unittest.TestCase):
             ApiAuth("none")
 
 
+class PublicResponseTests(unittest.TestCase):
+    def test_http_responses_never_redistribute_private_or_withdrawn_videos(self):
+        engine = make_engine()
+        engine.snapshot.videos['v0']['isPublic'] = False
+        engine.snapshot.videos['v1']['status'] = 'hidden'
+        engine.snapshot.videos['v2']['moderationStatus'] = 'pending'
+        engine.snapshot.videos['v3']['mediaState'] = 'deleted'
+        client = TestClient(create_app(engine, auth=ApiAuth('off')))
+        expected = {'v4', 'v5'}
+        for response in [client.post('/api/v1/recommend', json={'k': 100, 'filter_rejected': False}),
+                         client.get('/api/v1/items/popular?k=100')]:
+            self.assertEqual(response.status_code, 200)
+            ids = {item['videoId'] for item in response.json()['recommendations']}
+            self.assertTrue(ids)
+            self.assertTrue(ids <= expected, ids)
+        for result in client.post('/api/v1/compare', json={'k':100, 'filter_rejected':False}).json()['results'].values():
+            self.assertTrue(set(result['video_ids']) <= expected)
+
+
 class FirebaseVerifierTests(unittest.TestCase):
     ISS = "https://securetoken.google.com/proj"
+    TOKEN = "eyJhbGciOiJSUzI1NiIsImtpZCI6ImZpeHR1cmUifQ.eyJzdWIiOiJmaXh0dXJlIn0.c2ln"
 
     def claims(self, **overrides):
         return {"iss": self.ISS, "sub": "uid-1", "aud": "proj", "exp": time.time() + 3600, **overrides}
@@ -326,8 +346,8 @@ class FirebaseVerifierTests(unittest.TestCase):
     def test_valid_token_is_cached_until_expiry(self):
         verifier = FirebaseTokenVerifier("proj")
         with mock.patch("google.oauth2.id_token.verify_firebase_token", return_value=self.claims()) as verify:
-            self.assertEqual(verifier("t"), "uid-1")
-            self.assertEqual(verifier("t"), "uid-1")
+            self.assertEqual(verifier(self.TOKEN), "uid-1")
+            self.assertEqual(verifier(self.TOKEN), "uid-1")
         self.assertEqual(verify.call_count, 1)
         self.assertEqual(verify.call_args.kwargs["audience"], "proj")
 
@@ -336,20 +356,27 @@ class FirebaseVerifierTests(unittest.TestCase):
         with mock.patch("google.oauth2.id_token.verify_firebase_token",
                         return_value=self.claims(iss="https://accounts.google.com")):
             with self.assertRaises(TokenRejected):
-                verifier("t")
+                verifier(self.TOKEN)
 
     def test_bad_signature_is_rejected(self):
         verifier = FirebaseTokenVerifier("proj")
         with mock.patch("google.oauth2.id_token.verify_firebase_token", side_effect=ValueError("sig")):
             with self.assertRaises(TokenRejected):
-                verifier("t")
+                verifier(self.TOKEN)
 
     def test_cert_download_failure_is_unavailable(self):
         from google.auth.exceptions import TransportError
         verifier = FirebaseTokenVerifier("proj")
         with mock.patch("google.oauth2.id_token.verify_firebase_token", side_effect=TransportError("dns")):
             with self.assertRaises(VerifierUnavailable):
-                verifier("t")
+                verifier(self.TOKEN)
+
+    def test_malformed_token_rejected_without_certificate_network(self):
+        verifier = FirebaseTokenVerifier("proj")
+        with mock.patch("google.oauth2.id_token.verify_firebase_token", side_effect=AssertionError("network must not be reached")) as verify:
+            with self.assertRaises(TokenRejected):
+                verifier("forged.token.value")
+        verify.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -1,3 +1,5 @@
+import '../../../core/router/detail_navigation.dart';
+import '../../../core/media/cloudinary_image.dart';
 import '../widgets/video_share_card.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -8,6 +10,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/safe_image.dart';
 import '../repositories/group_chat_repository.dart';
+import '../models/group_ownership.dart';
 import 'package:toptop_flutter/features/chat/providers/chat_provider.dart';
 import 'package:toptop_flutter/features/chat/widgets/add_members_sheet.dart';
 
@@ -47,26 +50,30 @@ class _GroupSettingsScreenState extends ConsumerState<GroupSettingsScreen>
       stream: FirebaseFirestore.instance
           .collection('chats')
           .doc(widget.groupId)
-          .snapshots(),
+          .snapshots(includeMetadataChanges: true),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Thông tin nhóm')),
+            appBar: DetailAppBar(title: const Text('Thông tin nhóm')),
             body: const Center(child: Text('Không thể truy cập nhóm.')),
           );
         }
-        if (!snapshot.hasData) {
+        if (!snapshot.hasData || snapshot.data!.metadata.isFromCache) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Thông tin nhóm')),
+            appBar: DetailAppBar(title: const Text('Thông tin nhóm')),
             body: const Center(child: CircularProgressIndicator()),
           );
         }
 
         final data = snapshot.data!.data() as Map<String, dynamic>?;
-        if (data == null) {
+        if (data == null ||
+            !(data['memberIds'] is List &&
+                (data['memberIds'] as List).contains(
+                  FirebaseAuth.instance.currentUser?.uid,
+                ))) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Thông tin nhóm')),
-            body: const Center(child: Text('Nhóm không còn tồn tại.')),
+            appBar: DetailAppBar(title: const Text('Thông tin nhóm')),
+            body: const Center(child: Text('Không có quyền truy cập nhóm.')),
           );
         }
         final name = data['groupName'] as String? ?? 'Nhóm';
@@ -74,18 +81,18 @@ class _GroupSettingsScreenState extends ConsumerState<GroupSettingsScreen>
         final memberIds = List<String>.from(data['memberIds'] ?? []);
         final currentUid = FirebaseAuth.instance.currentUser?.uid;
         final isPinned = (data['pinnedBy'] as Map?)?[currentUid] == true;
-        final creatorId = data['createdBy'] as String? ?? '';
-        final isAdmin = creatorId == currentUid;
+        final ownerId = groupOwnerId(data) ?? '';
+        final isAdmin = ownerId == currentUid;
         final closed = data['closed'] == true;
 
         return Scaffold(
           backgroundColor: theme.scaffoldBackgroundColor,
-          appBar: AppBar(
+          appBar: DetailAppBar(
             backgroundColor: theme.scaffoldBackgroundColor,
             elevation: 0,
             leading: IconButton(
               icon: Icon(Icons.arrow_back, color: cs.onSurface),
-              onPressed: () => context.pop(),
+              onPressed: () => leaveDetail(context),
             ),
             title: Text(
               'Thông tin nhóm',
@@ -109,7 +116,12 @@ class _GroupSettingsScreenState extends ConsumerState<GroupSettingsScreen>
                           ? AppColors.darkSurface
                           : Colors.grey[200],
                       backgroundImage: SafeImage.isValidUrl(avatarUrl)
-                          ? CachedNetworkImageProvider(avatarUrl)
+                          ? CachedNetworkImageProvider(
+                              cloudinaryImageDelivery(
+                                avatarUrl,
+                                displayWidth: 80,
+                              ),
+                            )
                           : null,
                       child: !SafeImage.isValidUrl(avatarUrl)
                           ? Icon(
@@ -206,7 +218,7 @@ class _GroupSettingsScreenState extends ConsumerState<GroupSettingsScreen>
             body: TabBarView(
               controller: _tabController,
               children: [
-                _buildMembersTab(memberIds, creatorId, currentUid, isDark, cs),
+                _buildMembersTab(memberIds, ownerId, currentUid, isDark, cs),
                 _buildLinksTab(isDark, cs),
                 _buildAlbumTab(),
               ],
@@ -360,7 +372,7 @@ class _GroupSettingsScreenState extends ConsumerState<GroupSettingsScreen>
 
   Widget _buildMembersTab(
     List<String> memberIds,
-    String creatorId,
+    String ownerId,
     String? currentUid,
     bool isDark,
     ColorScheme cs,
@@ -376,7 +388,7 @@ class _GroupSettingsScreenState extends ConsumerState<GroupSettingsScreen>
             final displayName = profile.username.isNotEmpty
                 ? profile.username
                 : 'Thành viên';
-            final isCreator = userId == creatorId;
+            final isOwner = userId == ownerId;
             final isSelf = userId == currentUid;
 
             return ListTile(
@@ -401,7 +413,7 @@ class _GroupSettingsScreenState extends ConsumerState<GroupSettingsScreen>
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  if (isCreator)
+                  if (isOwner)
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 6,

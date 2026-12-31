@@ -16,13 +16,42 @@ import '../../../shared/widgets/universal_share_bottom_sheet.dart';
 import '../../comments/widgets/comment_bottom_sheet.dart';
 
 /// Sidebar chứa các nút tương tác (Avatar, Like, Bình luận, Lưu kỹ thuật, Chia sẻ, Tắt/Bật âm)
-class VideoActionBar extends ConsumerWidget {
+class VideoActionBar extends ConsumerStatefulWidget {
   final VideoModel video;
 
   const VideoActionBar({super.key, required this.video});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<VideoActionBar> createState() => _VideoActionBarState();
+}
+
+class _VideoActionBarState extends ConsumerState<VideoActionBar> {
+  VideoModel get video => widget.video;
+  bool? _savedIntent;
+  bool _bookmarkPending = false;
+  int _bookmarkRevision = 0;
+
+  @override
+  void didUpdateWidget(covariant VideoActionBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.video.videoId != video.videoId) {
+      _bookmarkRevision++;
+      _savedIntent = null;
+      _bookmarkPending = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(currentUserProvider, (previous, next) {
+      if (previous?.uid != next?.uid) {
+        setState(() {
+          _bookmarkRevision++;
+          _savedIntent = null;
+          _bookmarkPending = false;
+        });
+      }
+    });
     return Positioned(
       right: 12,
       bottom: 50,
@@ -72,9 +101,13 @@ class VideoActionBar extends ConsumerWidget {
                     return;
                   }
                   final targetState = !isLiked;
-                  debugPrint('[LIKE_TAP] LIKE_BUTTON_TAP videoId=${video.videoId}, currentUid=${currentUser.uid}');
+                  debugPrint(
+                    '[LIKE_TAP] LIKE_BUTTON_TAP videoId=${video.videoId}, currentUid=${currentUser.uid}',
+                  );
                   debugPrint('[LIKE_TAP] CURRENT_STATE isLiked=$isLiked');
-                  debugPrint('[LIKE_TAP] DESIRED_STATE targetState=$targetState');
+                  debugPrint(
+                    '[LIKE_TAP] DESIRED_STATE targetState=$targetState',
+                  );
 
                   final username =
                       userProfile?.username ??
@@ -91,7 +124,9 @@ class VideoActionBar extends ConsumerWidget {
                           currentUsername: username,
                         );
 
-                    debugPrint('[LIKE_TAP] UI_STATE_UPDATED videoId=${video.videoId}, targetState=$targetState');
+                    debugPrint(
+                      '[LIKE_TAP] UI_STATE_UPDATED videoId=${video.videoId}, targetState=$targetState',
+                    );
 
                     ref
                         .read(videoRepositoryProvider)
@@ -104,7 +139,8 @@ class VideoActionBar extends ConsumerWidget {
                   } catch (e) {
                     debugPrint('[LIKE_TAP] TRANSACTION_FAILED error=$e');
                     if (context.mounted) {
-                      String msg = 'Không thể cập nhật lượt thích. Vui lòng thử lại sau.';
+                      String msg =
+                          'Không thể cập nhật lượt thích. Vui lòng thử lại sau.';
                       if (e is FirebaseException) {
                         if (e.code == 'permission-denied') {
                           msg = 'Chưa được cấp quyền cập nhật lượt thích.';
@@ -113,7 +149,8 @@ class VideoActionBar extends ConsumerWidget {
                         } else if (e.code == 'unavailable') {
                           msg = 'Máy chủ tạm thời bận. Vui lòng thử lại sau.';
                         } else if (e.code == 'network-request-failed') {
-                          msg = 'Không thể kết nối mạng. Vui lòng kiểm tra internet.';
+                          msg =
+                              'Không thể kết nối mạng. Vui lòng kiểm tra internet.';
                         }
                       }
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -169,7 +206,7 @@ class VideoActionBar extends ConsumerWidget {
           Consumer(
             builder: (context, ref, child) {
               final currentUser = ref.watch(currentUserProvider);
-              final isSaved = currentUser != null
+              final canonicalSaved = currentUser != null
                   ? ref
                             .watch(
                               isTechniqueSavedProvider((
@@ -180,6 +217,23 @@ class VideoActionBar extends ConsumerWidget {
                             .valueOrNull ??
                         false
                   : false;
+              final isSaved = _savedIntent ?? canonicalSaved;
+              if (currentUser != null) {
+                ref.listen(
+                  isTechniqueSavedProvider((
+                    userId: currentUser.uid,
+                    videoId: video.videoId,
+                  )),
+                  (_, next) {
+                    if (!_bookmarkPending &&
+                        _savedIntent != null &&
+                        next.valueOrNull == _savedIntent &&
+                        mounted) {
+                      setState(() => _savedIntent = null);
+                    }
+                  },
+                );
+              }
 
               return _buildActionButton(
                 icon: Icon(
@@ -200,23 +254,64 @@ class VideoActionBar extends ConsumerWidget {
                     return;
                   }
 
-                  final saved = await ref
-                      .read(savedTechniquesRepositoryProvider)
-                      .toggleSaveTechnique(
-                        userId: currentUser.uid,
-                        video: video,
-                      );
+                  final revision = ++_bookmarkRevision;
+                  final desired = !isSaved;
+                  setState(() {
+                    _savedIntent = desired;
+                    _bookmarkPending = true;
+                  });
+                  try {
+                    final saved = await ref
+                        .read(savedTechniquesRepositoryProvider)
+                        .setSavedTechnique(
+                          userId: currentUser.uid,
+                          videoId: video.videoId,
+                          saved: desired,
+                        );
 
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          saved
-                              ? 'Đã lưu video thành công!'
-                              : 'Đã bỏ lưu video!',
+                    if (context.mounted &&
+                        revision == _bookmarkRevision &&
+                        ref.read(currentUserProvider)?.uid == currentUser.uid) {
+                      setState(() {
+                        _bookmarkPending = false;
+                        if (ref
+                                .read(
+                                  isTechniqueSavedProvider((
+                                    userId: currentUser.uid,
+                                    videoId: video.videoId,
+                                  )),
+                                )
+                                .valueOrNull ==
+                            saved) {
+                          _savedIntent = null;
+                        }
+                      });
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            saved
+                                ? 'Đã lưu video thành công!'
+                                : 'Đã bỏ lưu video!',
+                          ),
                         ),
-                      ),
-                    );
+                      );
+                    }
+                  } catch (_) {
+                    if (context.mounted &&
+                        revision == _bookmarkRevision &&
+                        ref.read(currentUserProvider)?.uid == currentUser.uid) {
+                      setState(() {
+                        _savedIntent = null;
+                        _bookmarkPending = false;
+                      });
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Không cập nhật được trạng thái lưu. Vui lòng thử lại.',
+                          ),
+                        ),
+                      );
+                    }
                   }
                 },
               );

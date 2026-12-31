@@ -178,7 +178,14 @@ class AvatarUrl extends CloudinaryMediaService {
 }
 
 MemoryFirestore socialDb() => MemoryFirestore({
-  'videos/v': {'authorId': 'author', 'totalComments': 0, 'totalLikes': 0},
+  'videos/v': {
+    'authorId': 'author',
+    'totalComments': 0,
+    'totalLikes': 0,
+    'isPublic': true,
+    'moderationStatus': 'approved',
+    'status': 'active',
+  },
   'profiles/author': {'likes': 0},
 });
 CommentModel comment({String parent = '', String content = 'Bình luận'}) =>
@@ -280,7 +287,12 @@ void main() {
         } else {
           await result;
           expect(db.documents.containsKey('journals/j'), false);
-          expect(db.writes['videos/v']!['relatedJournalId'], isA<FieldValue>());
+          expect(db.commits, 1);
+          expect(db.documents['videos/v']!['authorId'], 'u');
+          expect(
+            db.documents['videos/v']!['relatedJournalId'],
+            FieldValue.delete(),
+          );
         }
       },
     );
@@ -328,7 +340,9 @@ void main() {
     final repo = LiveFollowing();
     final container = ProviderContainer(
       overrides: [
-        followSessionProvider.overrideWith((ref) => Stream.value(FeedUser('u'))),
+        followSessionProvider.overrideWith(
+          (ref) => Stream.value(FeedUser('u')),
+        ),
         videoRepositoryProvider.overrideWithValue(repo),
       ],
     );
@@ -358,6 +372,17 @@ void main() {
     );
     expect(db.documents.containsKey('comments/c'), false);
     expect(db.documents['videos/v']!['totalComments'], 0);
+  });
+  test('pending-analysis media cannot be liked or receive a new comment', () async {
+    final db = socialDb();
+    db.documents['videos/v']!['mediaState'] = 'pending_analysis';
+    await expectLater(comments(db).postComment(comment: comment(), authorVideoId: 'author', currentUsername: 'U'), throwsStateError);
+    await expectLater(VideoRepository(firestore: db, database: NoNetworkDatabase(), currentUid: () => 'u').toggleLike(videoId: 'v', authorId: 'author', currentUid: 'u', isLiked: true, currentUsername: 'U'), throwsStateError);
+    expect(db.commits, 0);
+    expect(db.documents.containsKey('comments/c'), false);
+    expect(db.documents.containsKey('likes/v'), false);
+    expect(db.documents['videos/v']!['totalComments'], 0);
+    expect(db.documents['profiles/author']!['likes'], 0);
   });
   test(
     'Comment retries are idempotent despite secondary notification failure',
@@ -504,7 +529,7 @@ void main() {
       );
       expect(repo.saved![#hashtags], ['nongnghiep']);
       expect(repo.saved![#keyframesPhash], isEmpty);
-      expect(repo.saved![#moderationStatus], 'pending');
+      expect(repo.saved![#moderationStatus], 'pending_review');
       notifier.dispose();
     },
   );
@@ -513,7 +538,7 @@ void main() {
       'Pending upload metadata ${reject ? 'rolls back' : 'does not expose public mirrors'}',
       () async {
         final db = BatchDb({})..rejectCommit = reject;
-        final repo = UploadRepository(firestore: db);
+        final repo = UploadRepository(firestore: db, currentUid: () => 'u');
         final result = repo.saveVideoToFirestore(
           videoId: 'v',
           videoUrl: 'https://res.cloudinary.com/test/video/upload/v.mp4',
@@ -527,8 +552,26 @@ void main() {
           expect(db.documents, isEmpty);
         } else {
           await result;
-          expect(db.documents.keys, ['videos/v']);
-          expect(db.documents['videos/v']!['moderationStatus'], 'pending');
+          expect(
+            db.documents.keys,
+            containsAll(['videos/v', 'analysis_requests/v_v1']),
+          );
+          expect(
+            db.documents.keys.any(
+              (key) =>
+                  key.contains('public_videos') ||
+                  key.contains('video_summaries'),
+            ),
+            false,
+          );
+          expect(
+            db.documents['videos/v']!['moderationStatus'],
+            'pending_review',
+          );
+          expect(
+            db.documents['analysis_requests/v_v1']!['status'],
+            'requested',
+          );
         }
       },
     );

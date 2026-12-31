@@ -1,3 +1,5 @@
+> **ViFarm nhóm 32 — source chính thức trong Downloads.** Xem [báo cáo phục hồi và hướng dẫn chạy](docs/VIFARM_DATABASE_AND_FUNCTIONAL_RECOVERY.md) để biết cấu hình Firebase, kiểm thử thực tế và các chặn triển khai. Entry point Android/Web: `apps/mobile-flutter/lib/main.dart`. Gói hiện tại chưa đủ điều kiện publish production.
+
 # 📱 TopTop (TikTok Clone Ecosystem) - Hệ Sinh Thái Mạng Xã Hội Video Ngắn Tích Hợp AI
 
 [![Android Support](https://img.shields.io/badge/Android-SDK%2024%2B-brightgreen.svg?style=for-the-badge&logo=android)](https://developer.android.com/)

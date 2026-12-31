@@ -115,6 +115,7 @@ class _PoolEntry {
   bool hasError = false;
   bool isDisposed = false;
   bool usedFallback = false;
+  bool isStartingPlayback = false;
   bool isExternalPinned = false;
   DateTime lastTouched = DateTime.now();
 
@@ -142,6 +143,7 @@ class VideoControllerPool extends ChangeNotifier {
   final int disposeOutsideRadius;
   final Duration preloadDebounce;
   final Duration slowInitThreshold;
+  final bool conserveBandwidth;
 
   final Map<String, _PoolEntry> _entries = {};
   final Map<String, VideoModel> _videosById = {};
@@ -150,7 +152,7 @@ class VideoControllerPool extends ChangeNotifier {
   int _generation = 0;
   int _currentIndex = 0;
   String? _activeVideoId;
-  bool _isMuted = false;
+  bool _isMuted = kIsWeb;
   bool _isFeedVisible = true;
   bool _isAppResumed = true;
   bool _userPaused = false;
@@ -173,6 +175,7 @@ class VideoControllerPool extends ChangeNotifier {
     this.disposeOutsideRadius = VideoFeedConstants.disposeOutsideRadius,
     this.preloadDebounce = const Duration(milliseconds: 60),
     this.slowInitThreshold = VideoFeedConstants.slowInitThreshold,
+    this.conserveBandwidth = kIsWeb,
   }) : _controllerFactory =
            controllerFactory ?? RealFeedVideoController.networkUrl;
 
@@ -194,6 +197,9 @@ class VideoControllerPool extends ChangeNotifier {
   }
 
   int get effectivePreloadAhead {
+    // Web initialization can fetch substantial video bytes even while paused.
+    // Keep decoded history for back navigation, but fetch new media on demand.
+    if (conserveBandwidth) return 0;
     switch (effectiveNetworkMode) {
       case FeedNetworkMode.dataSaver:
         return VideoFeedConstants.preloadAheadDataSaver;
@@ -754,13 +760,7 @@ class VideoControllerPool extends ChangeNotifier {
           entry.video.videoId == _activeVideoId && canPlayActive;
 
       if (isTargetActive) {
-        final targetVolume = _isMuted ? 0.0 : 1.0;
-        if ((entry.controller.volume - targetVolume).abs() > 0.01) {
-          unawaited(entry.controller.setVolume(targetVolume));
-        }
-        if (!entry.controller.isPlaying) {
-          unawaited(entry.controller.play());
-        }
+        unawaited(_playActiveEntry(entry));
       } else {
         if (entry.controller.volume != 0.0) {
           unawaited(entry.controller.setVolume(0.0));
@@ -770,6 +770,46 @@ class VideoControllerPool extends ChangeNotifier {
         }
       }
     }
+  }
+
+  Future<void> _playActiveEntry(_PoolEntry entry) async {
+    if (entry.isStartingPlayback) return;
+    entry.isStartingPlayback = true;
+    try {
+      final targetVolume = _isMuted ? 0.0 : 1.0;
+      if ((entry.controller.volume - targetVolume).abs() > 0.01) {
+        // Applying mute must complete before play, otherwise Chrome can reject
+        // the first frame as audible autoplay and poison the controller state.
+        await entry.controller.setVolume(targetVolume);
+      }
+      if (entry.isDisposed || entry.video.videoId != _activeVideoId ||
+          !_isFeedVisible || !_isAppResumed || _userPaused || _isAdActive) {
+        return;
+      }
+      if (!entry.controller.isPlaying) await entry.controller.play();
+    } catch (error) {
+      if (!entry.isDisposed) {
+        debugPrint('[VideoControllerPool] playback failed: ${error.runtimeType}');
+      }
+    } finally {
+      entry.isStartingPlayback = false;
+    }
+  }
+
+  void retryVideo(String videoId) {
+    final entry = _entries.remove(videoId);
+    if (entry == null) return;
+    final replacement = _createEntry(
+      video: entry.video,
+      resolvedUrl: entry.resolvedUrl,
+      fallbackUrl: entry.fallbackUrl,
+      index: entry.index,
+      generation: _generation,
+      isExternalPinned: entry.isExternalPinned,
+    );
+    _disposeEntry(entry, cancelledInit: entry.isInitializing);
+    unawaited(_initializeEntry(replacement, isPriorityActive: videoId == _activeVideoId));
+    notifyListeners();
   }
 
   void _disposeEntry(_PoolEntry entry, {required bool cancelledInit}) {

@@ -1,3 +1,4 @@
+import '../../../core/media/cloudinary_image.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -27,7 +28,7 @@ class AvatarPreviewDialog extends StatelessWidget {
               maxScale: 3.0,
               child: avatarUrl.isNotEmpty
                   ? CachedNetworkImage(
-                      imageUrl: avatarUrl,
+                      imageUrl: cloudinaryImageDelivery(avatarUrl, displayWidth: 480),
                       placeholder: (context, url) => const CircularProgressIndicator(
                         valueColor: AlwaysStoppedAnimation<Color>(Colors.white30),
                       ),

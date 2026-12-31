@@ -1,3 +1,4 @@
+import '../../../core/router/detail_navigation.dart';
 import 'package:toptop_flutter/core/router/auth_navigation.dart';
 import '../../store/repositories/store_repository.dart';
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/commerce_quantity.dart';
 import '../../../shared/widgets/safe_image.dart';
 import '../../../shared/widgets/share_button.dart';
 import '../../../shared/widgets/universal_share_bottom_sheet.dart';
@@ -47,7 +49,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                 (product.status != 'active' ||
                     product.moderationStatus != 'approved'))) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Chi tiết sản phẩm')),
+            appBar: DetailAppBar(title: const Text('Chi tiết sản phẩm')),
             body: const Center(child: Text('Không tìm thấy sản phẩm!')),
           );
         }
@@ -74,7 +76,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
             : (isFixedPrice ? product.listedPrice : product.referencePrice);
 
         return Scaffold(
-          appBar: AppBar(
+          appBar: DetailAppBar(
             title: Text(product.name),
             actions: [
               ShareButton(content: ShareContentModel.fromProduct(product)),
@@ -313,6 +315,23 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                 'Tồn kho: ${_selectedVariant?.stock ?? product.stock} ${product.unit}',
                               ),
                               const SizedBox(height: 12),
+                              if (product.provenance != null) ...[
+                                const Text(
+                                  'Nguồn gốc và chất lượng — do người bán tự khai, chưa xác minh',
+                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                                Text(
+                                  product.provenance?['originDescription']
+                                          as String? ??
+                                      '',
+                                ),
+                                Text(
+                                  product.provenance?['qualityDescription']
+                                          as String? ??
+                                      '',
+                                ),
+                                const SizedBox(height: 12),
+                              ],
                               // Description
                               const Text(
                                 'Mô tả sản phẩm:',
@@ -326,6 +345,53 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                   fontSize: 14,
                                 ),
                               ),
+                              if (currentUser != null)
+                                Consumer(
+                                  builder: (context, ref, _) => ref
+                                      .watch(
+                                        relatedProductsProvider(product.id),
+                                      )
+                                      .when(
+                                        loading: () => const Padding(
+                                          padding: EdgeInsets.all(8),
+                                          child: Text(
+                                            'Đang tìm sản phẩm liên quan…',
+                                          ),
+                                        ),
+                                        error: (_, _) => TextButton(
+                                          onPressed: () => ref.invalidate(
+                                            relatedProductsProvider(product.id),
+                                          ),
+                                          child: const Text(
+                                            'Thử tải lại sản phẩm liên quan',
+                                          ),
+                                        ),
+                                        data: (rows) => rows.isEmpty
+                                            ? const SizedBox.shrink()
+                                            : Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  const Text(
+                                                    'Sản phẩm cùng danh mục',
+                                                    style: TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                    ),
+                                                  ),
+                                                  ...rows.map(
+                                                    (p) => ListTile(
+                                                      title: Text(p.name),
+                                                      subtitle: Text(p.region),
+                                                      onTap: () => context.push(
+                                                        '/marketplace/products/${p.id}',
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                      ),
+                                ),
                               const SizedBox(height: 20),
                             ],
                           ),
@@ -376,9 +442,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                   : null,
                             ),
                             Text(
-                              product.isDecimalAllowed
-                                  ? _quantity.toStringAsFixed(1)
-                                  : _quantity.toInt().toString(),
+                              commerceQuantity(_quantity),
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                               ),
@@ -420,6 +484,16 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                     return;
                                   }
 
+                                  final messenger = ScaffoldMessenger.of(
+                                    context,
+                                  );
+                                  final router = GoRouter.of(context);
+                                  bool currentAction() =>
+                                      mounted &&
+                                      context.mounted &&
+                                      widget.productId == product.id &&
+                                      ref.read(currentUserProvider)?.uid ==
+                                          currentUser.uid;
                                   setState(() => _acting = true);
                                   try {
                                     if (isFixedPrice) {
@@ -432,10 +506,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                             variant: _selectedVariant,
                                             quantity: _quantity,
                                           );
-                                      if (mounted) {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
+                                      if (currentAction()) {
+                                        messenger.showSnackBar(
                                           SnackBar(
                                             content: Text(
                                               'Đã thêm ${product.name} vào giỏ hàng!',
@@ -444,7 +516,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                               label: 'Xem giỏ',
                                               textColor: Colors.yellow,
                                               onPressed: () =>
-                                                  context.push('/cart'),
+                                                  router.push('/cart'),
                                             ),
                                           ),
                                         );
@@ -464,10 +536,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                             variant: _selectedVariant,
                                             quantity: _quantity,
                                           );
-                                      if (mounted) {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
+                                      if (currentAction() && context.mounted) {
+                                        messenger.showSnackBar(
                                           const SnackBar(
                                             content: Text(
                                               'Đã gửi yêu cầu báo giá tới người bán!',
@@ -483,10 +553,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                       }
                                     }
                                   } catch (error) {
-                                    if (mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
+                                    if (currentAction()) {
+                                      messenger.showSnackBar(
                                         SnackBar(
                                           content: Text(
                                             error is StateError
@@ -522,11 +590,11 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         );
       },
       loading: () => Scaffold(
-        appBar: AppBar(title: const Text('Chi tiết sản phẩm')),
+        appBar: DetailAppBar(title: const Text('Chi tiết sản phẩm')),
         body: const Center(child: CircularProgressIndicator()),
       ),
       error: (err, stack) => Scaffold(
-        appBar: AppBar(title: const Text('Chi tiết sản phẩm')),
+        appBar: DetailAppBar(title: const Text('Chi tiết sản phẩm')),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,

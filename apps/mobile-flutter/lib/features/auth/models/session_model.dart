@@ -29,6 +29,12 @@ String sessionErrorMessage(Object error) {
       'Đã xác thực nhưng không có quyền tải hồ sơ. Vui lòng thử lại hoặc liên hệ quản trị viên.',
     'profile-required' =>
       'Tài khoản chưa có hồ sơ. Cần hoàn tất khởi tạo hồ sơ.',
+    'account-required' =>
+      'Chưa tìm thấy dữ liệu tài khoản trên máy chủ. Vui lòng liên hệ quản trị viên; hồ sơ hiện có được giữ nguyên.',
+    'unauthenticated' =>
+      'Phiên xác thực không còn hợp lệ. Vui lòng đăng nhập lại.',
+    'session-changed' =>
+      'Tài khoản đã thay đổi. Vui lòng thử lại với phiên hiện tại.',
     'user-disabled' => 'Tài khoản đã bị khóa.',
     'invalid-profile' =>
       'Dữ liệu hồ sơ không hợp lệ. Vui lòng liên hệ quản trị viên.',

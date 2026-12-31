@@ -1,4 +1,5 @@
 import 'video_playback_overlay.dart';
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:go_router/go_router.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +13,9 @@ import '../../../../shared/widgets/bottom_nav_shell.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/video_model.dart';
 import '../providers/video_provider.dart';
+import '../repositories/video_repository.dart';
+import '../services/video_controller_pool.dart';
+import '../../../core/services/application_telemetry.dart';
 
 /// Trạng thái hoạt ảnh trái tim khi double tap
 class FloatingHeart {
@@ -47,23 +51,41 @@ class VideoPlayerWidget extends ConsumerStatefulWidget {
 class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   VideoPlayerController? _controller;
-  static VideoPlayerController? _playingController;
+  VideoControllerPool? _pool;
   GoRouter? _router;
   String? _ownPath;
   bool _pausedByUser = false;
   bool _resumed = true;
   bool _tickerEnabled = true;
+  bool _disposed = false;
+  bool _localDemo = false;
+  int _activeNavIndex = 0;
+  VideoRepository? _watchRepository;
+  String? _watchUid;
+  late VideoModel _watchVideo;
+  final Set<Timer> _heartTimers = {};
   String? _initError;
   bool _isVisible = false;
   bool _hasLoggedWatch = false;
   bool _hasLoggedComplete = false;
+  bool _hasQualifiedView = false;
+  bool _hasLoggedShortWatch = false;
   DateTime? _startTime;
+  Duration? _sampleStartPosition;
   final List<FloatingHeart> _hearts = [];
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _watchVideo = widget.video;
+    final demo = ref.read(isLocalDemoModeProvider);
+    _bindWatchSession(
+      demo ? null : ref.read(videoRepositoryProvider),
+      demo ? null : ref.read(currentUserProvider)?.uid,
+      demo,
+    );
+    _activeNavIndex = ref.read(activeBottomNavIndexProvider);
     _isVisible = widget.autoPlay;
     _initController();
   }
@@ -87,10 +109,16 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.video.videoId != widget.video.videoId ||
         oldWidget.video.videoUri != widget.video.videoUri) {
-      _releaseController();
+      _releaseController(
+        externalId: oldWidget.autoPlay ? oldWidget.video.videoId : null,
+        releaseExternal: oldWidget.autoPlay,
+      );
+      _watchVideo = widget.video;
       _pausedByUser = false;
       _hasLoggedWatch = false;
       _hasLoggedComplete = false;
+      _hasQualifiedView = false;
+      _hasLoggedShortWatch = false;
       _hearts.clear();
       _startTime = null;
       _initError = null;
@@ -105,82 +133,93 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
     _syncPlayback();
   }
 
+  bool get _canTrackWatch =>
+      _isVisible &&
+      _tickerEnabled &&
+      _resumed &&
+      !_pausedByUser &&
+      _pool?.activeVideoId == widget.video.videoId &&
+      (_ownPath != '/home' || _activeNavIndex == 0) &&
+      (_router == null ||
+          _router!.routeInformationProvider.value.uri.path == _ownPath);
+
   void _syncPlayback() {
-    if (!mounted) return;
-    final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
+    if (_disposed || !mounted) return;
+    final pool = _pool;
+    if (pool == null) return;
     final routeActive =
         _router == null ||
         _router!.routeInformationProvider.value.uri.path == _ownPath;
-    final activeNavBranch = ref.read(activeBottomNavIndexProvider);
-    final isHomeBranchActive = _ownPath != '/home' || activeNavBranch == 0;
-
-    final shouldPlay =
-        _isVisible &&
-        _tickerEnabled &&
-        routeActive &&
-        isHomeBranchActive &&
-        _resumed &&
-        !_pausedByUser;
-    if (shouldPlay) {
-      if (_playingController != controller) {
-        _playingController?.pause();
-        _playingController = controller;
-      }
-      if (!controller.value.isPlaying) {
-        controller.play();
-        _startTime ??= DateTime.now();
-        _trackWatch();
-      }
-    } else {
-      _checkWatchProgress();
-      controller.pause();
-      if (_playingController == controller) _playingController = null;
+    final navActive = _ownPath != '/home' || _activeNavIndex == 0;
+    if (!_tickerEnabled ||
+        !routeActive ||
+        !navActive ||
+        !_resumed ||
+        _pausedByUser) {
+      _collectWatchProgress(finalizing: true);
+      _startTime = null;
+    }
+    if (widget.autoPlay || pool.activeVideoId == widget.video.videoId) {
+      pool.setFeedVisible(_tickerEnabled && routeActive && navActive);
+      pool.setAppResumed(_resumed);
+      pool.setUserPaused(_pausedByUser);
+    }
+    if (_controller?.value.isPlaying == true && _canTrackWatch) {
+      if (!_hasQualifiedView && _isVisible) _beginWatchSample();
+      _trackWatch();
     }
   }
 
   void _initController() {
-    if (_controller != null) return;
-    final uri = Uri.tryParse(widget.video.videoUri);
-    if (uri == null ||
-        !['http', 'https'].contains(uri.scheme) ||
-        uri.host.isEmpty) {
-      _initError = 'Liên kết video không hợp lệ.';
-      return;
-    }
-    final controller = VideoPlayerController.networkUrl(uri);
-    _controller = controller;
-    controller.addListener(_checkWatchProgress);
-    controller
-        .initialize()
-        .then((_) async {
-          if (!mounted || _controller != controller) return;
-          await controller.setLooping(true);
-          if (!mounted || _controller != controller) return;
-          await controller.setVolume(ref.read(videoMuteProvider) ? 0 : 1);
-          if (!mounted || _controller != controller) return;
-          _syncPlayback();
-        })
-        .catchError((Object error) {
-          if (mounted && _controller == controller) {
-            setState(
-              () => _initError = 'Không tải được video. Vui lòng thử lại.',
-            );
-          }
-        });
+    _pool = ref.read(videoControllerPoolProvider);
+    _pool!.addListener(_onPoolChanged);
+    if (widget.autoPlay) _pool!.acquireExternalVideo(widget.video);
+    _onPoolChanged();
   }
 
-  void _releaseController() {
-    final controller = _controller;
-    if (_playingController == controller) _playingController = null;
+  void _onPoolChanged() {
+    if (_disposed || !mounted) return;
+    final entry = _pool?.getController(widget.video.videoId);
+    final controller = entry?.rawController;
+    if (!identical(controller, _controller)) {
+      _controller?.removeListener(_checkWatchProgress);
+      _collectWatchProgress(finalizing: true);
+      _startTime = null;
+      _controller = controller;
+      controller?.addListener(_checkWatchProgress);
+    }
+    // Pool owns initialization, playback, audio exclusivity and disposal.
+    // Rebuild after the current frame because pool events may arrive in initState.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_disposed && mounted) setState(() {});
+    });
+    if (controller?.value.isPlaying == true && _canTrackWatch) {
+      if (!_hasQualifiedView && _isVisible) _beginWatchSample();
+      _trackWatch();
+    }
+  }
+
+  void _releaseController({String? externalId, bool? releaseExternal}) {
+    _pool?.removeListener(_onPoolChanged);
+    _controller?.removeListener(_checkWatchProgress);
+    // Riverpod closes Consumer dependencies before State.dispose. This final
+    // business sample uses only captured dependencies, never WidgetRef/context.
+    _collectWatchProgress(finalizing: true);
+    _startTime = null;
     _controller = null;
-    controller?.removeListener(_checkWatchProgress);
-    controller?.dispose();
+    if (releaseExternal ?? widget.autoPlay) {
+      _pool?.releaseExternalVideo(externalId ?? _watchVideo.videoId);
+    }
+    _pool = null;
   }
 
   @override
   void dispose() {
-    _checkWatchProgress();
+    _disposed = true;
+    for (final timer in _heartTimers) {
+      timer.cancel();
+    }
+    _heartTimers.clear();
     WidgetsBinding.instance.removeObserver(this);
     _router?.routeInformationProvider.removeListener(_syncPlayback);
     _releaseController();
@@ -188,16 +227,22 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
   }
 
   void _trackWatch() {
-    if (_hasLoggedWatch) return;
+    final repo = _watchRepository;
+    if (_hasLoggedWatch ||
+        _localDemo ||
+        repo == null ||
+        _watchUid == null ||
+        repo.currentUserId != _watchUid) {
+      return;
+    }
     _hasLoggedWatch = true;
-
-    final repo = ref.read(videoRepositoryProvider);
 
     _observeTelemetry(
       repo.incrementWatchCount(
         videoId: widget.video.videoId,
         authorId: widget.video.authorId,
       ),
+      operation: 'watch-count',
     );
 
     final isDalatCampaign =
@@ -210,45 +255,115 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
           ].contains(tag.toLowerCase().replaceAll('#', '')),
         );
     if (isDalatCampaign) {
-      _observeTelemetry(repo.recordCampaignView(widget.video.videoId));
+      _observeTelemetry(
+        repo.recordCampaignView(widget.video.videoId),
+        operation: 'campaign-view',
+      );
     }
   }
 
-  void _observeTelemetry(Future<void> operation) {
-    operation.catchError((Object error) {
+  void _observeTelemetry(
+    Future<void> request, {
+    String operation = 'watch-progress',
+  }) {
+    request.catchError((Object error) {
       debugPrint(
-        '[VF21] telemetry-write code=${error is FirebaseException ? error.code : error.runtimeType}',
+        '[VF21] telemetry-write operation=$operation code=${error is FirebaseException ? error.code : error.runtimeType}',
       );
     });
   }
 
   void _checkWatchProgress() {
-    if (_controller == null || !mounted || !_isVisible) return;
+    if (_disposed || !mounted) return;
+    _collectWatchProgress();
+  }
+
+  void _bindWatchSession(VideoRepository? repository, String? uid, bool demo) {
+    if (_watchUid != uid || _localDemo != demo) {
+      _startTime = null;
+      _hasLoggedWatch = false;
+      _hasQualifiedView = false;
+      _hasLoggedShortWatch = false;
+      _hasLoggedComplete = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed && mounted) _syncPlayback();
+      });
+    }
+    _localDemo = demo;
+    _watchUid = uid;
+    _watchRepository = repository;
+  }
+
+  void _beginWatchSample() {
+    if (_startTime != null) return;
+    _startTime = DateTime.now();
+    _sampleStartPosition = _controller?.value.position;
+  }
+
+  void _collectWatchProgress({bool finalizing = false}) {
+    final repo = _watchRepository;
+    final uid = _watchUid;
+    if (_controller == null || !_isVisible) return;
+    if (_localDemo ||
+        repo == null ||
+        uid == null ||
+        repo.currentUserId != uid) {
+      _startTime = null;
+      return;
+    }
+    if (!finalizing && (!_controller!.value.isPlaying || !_canTrackWatch)) {
+      _collectWatchProgress(finalizing: true);
+      _startTime = null;
+      return;
+    }
+    if (!finalizing && !_hasQualifiedView) _beginWatchSample();
 
     final duration = _controller!.value.duration;
     final position = _controller!.value.position;
-    final user = ref.read(currentUserProvider);
-    if (user == null) return;
-
-    if (_startTime != null) {
+    final hasActiveSample = _startTime != null || _canTrackWatch;
+    // Send only an observed short playback, never an unplayed/preloaded item.
+    // The server applies its existing label rule and merges any historical like.
+    if (finalizing &&
+        !_hasLoggedShortWatch &&
+        !_hasQualifiedView &&
+        _startTime != null &&
+        _sampleStartPosition != null &&
+        _controller!.value.isInitialized &&
+        !_controller!.value.hasError) {
+      final elapsedMs = DateTime.now().difference(_startTime!).inMilliseconds;
+      final advancedMs = (position - _sampleStartPosition!).inMilliseconds;
+      final watchedMs = math.min(elapsedMs, advancedMs);
+      if (elapsedMs < 3000 && watchedMs > 0) {
+        _hasLoggedShortWatch = true;
+        repo.logRecSysInteraction(
+          userId: uid,
+          videoId: _watchVideo.videoId,
+          playTimeMs: watchedMs,
+          isLike: false,
+        );
+      }
+    }
+    if (!_hasQualifiedView && _startTime != null) {
       final elapsed = DateTime.now().difference(_startTime!).inSeconds;
       if (elapsed >= 3) {
-        final repo = ref.read(videoRepositoryProvider);
-        _observeTelemetry(
-          repo.markVideoAsWatched(user.uid, widget.video.videoId),
-        );
+        _hasQualifiedView = true;
+        ApplicationTelemetry.emit('video_view', {
+          'videoId': _watchVideo.videoId,
+          'watchedMs': elapsed * 1000,
+        });
+        _observeTelemetry(repo.markVideoAsWatched(uid, _watchVideo.videoId));
 
         repo.logRecSysInteraction(
-          userId: user.uid,
-          videoId: widget.video.videoId,
+          userId: uid,
+          videoId: _watchVideo.videoId,
           playTimeMs: elapsed * 1000,
           isLike: false,
         );
 
         _observeTelemetry(
           repo.recordInterest(
-            tags: widget.video.hashtags,
-            currentUid: user.uid,
+            tags: _watchVideo.hashtags,
+            currentUid: uid,
             weight: 1,
           ),
         );
@@ -256,15 +371,14 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
       }
     }
 
-    if (duration.inMilliseconds > 0 && !_hasLoggedComplete) {
+    if (hasActiveSample && duration.inMilliseconds > 0 && !_hasLoggedComplete) {
       final progress = position.inMilliseconds / duration.inMilliseconds;
       if (progress >= 0.9) {
         _hasLoggedComplete = true;
-        final repo = ref.read(videoRepositoryProvider);
         _observeTelemetry(
           repo.recordInterest(
-            tags: widget.video.hashtags,
-            currentUid: user.uid,
+            tags: _watchVideo.hashtags,
+            currentUid: uid,
             weight: 2,
           ),
         );
@@ -273,12 +387,13 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
   }
 
   void _handleTap() {
-    if (_controller == null || !_controller!.value.isInitialized) return;
-    _pausedByUser = _controller!.value.isPlaying;
-    _syncPlayback();
+    if (_disposed) return;
+    _pausedByUser = !_pausedByUser;
+    _pool?.setUserPaused(_pausedByUser);
   }
 
   void _handleDoubleTap(Offset localPosition) {
+    if (_disposed) return;
     HapticFeedback.mediumImpact();
 
     final randomAngle = (math.Random().nextDouble() * 40 - 20) * math.pi / 180;
@@ -292,18 +407,22 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
       _hearts.add(newHeart);
     });
 
-    Future.delayed(const Duration(milliseconds: 700), () {
-      if (mounted) {
+    late Timer timer;
+    timer = Timer(const Duration(milliseconds: 700), () {
+      _heartTimers.remove(timer);
+      if (!_disposed && mounted) {
         setState(() {
           _hearts.removeWhere((heart) => heart.key == newHeart.key);
         });
       }
     });
+    _heartTimers.add(timer);
 
     _likeVideoIfNotAlready();
   }
 
   Future<void> _likeVideoIfNotAlready() async {
+    if (_disposed) return;
     final currentUser = ref.read(currentUserProvider);
     if (currentUser == null) return;
 
@@ -335,7 +454,14 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<int>(activeBottomNavIndexProvider, (_, __) {
+    final demo = ref.watch(isLocalDemoModeProvider);
+    _bindWatchSession(
+      demo ? null : ref.watch(videoRepositoryProvider),
+      demo ? null : ref.watch(currentUserProvider)?.uid,
+      demo,
+    );
+    ref.listen<int>(activeBottomNavIndexProvider, (_, next) {
+      _activeNavIndex = next;
       _syncPlayback();
     });
 
@@ -344,18 +470,19 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
     ref.listen<bool>(videoMuteProvider, (_, isMuted) {
       final controller = _controller;
       if (controller != null && controller.value.isInitialized) {
-        controller.setVolume(isMuted ? 0 : 1);
+        _pool?.setMuted(isMuted);
       }
     });
 
     return VisibilityDetector(
       key: Key('video_vis_${widget.video.videoId}'),
       onVisibilityChanged: (info) {
-        if (!mounted) return;
+        if (_disposed || !mounted) return;
 
         final visible = info.visibleFraction > 0.5;
         if (visible != _isVisible) {
-          if (!visible) _checkWatchProgress();
+          if (!visible) _collectWatchProgress(finalizing: true);
+          if (!visible) _startTime = null;
           _isVisible = visible;
           _syncPlayback();
         }
@@ -377,7 +504,9 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
               ),
             )
           : _controller == null
-          ? const Center(child: CircularProgressIndicator())
+          ? (_pool?.isVideoInitialized(widget.video.videoId) == true
+                ? const SizedBox.expand()
+                : const Center(child: CircularProgressIndicator()))
           : ValueListenableBuilder<VideoPlayerValue>(
               valueListenable: _controller!,
               builder: (context, value, child) {
@@ -387,9 +516,8 @@ class _VideoPlayerWidgetState extends ConsumerState<VideoPlayerWidget>
                     child: TextButton(
                       onPressed: () {
                         setState(() {
-                          _releaseController();
                           _initError = null;
-                          _initController();
+                          _pool?.retryVideo(widget.video.videoId);
                         });
                       },
                       child: const Text(

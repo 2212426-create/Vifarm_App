@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,7 +13,11 @@ enum AppMode {
 final appModeProvider = StateNotifierProvider<AppModeNotifier, AppMode>((ref) {
   final currentUser = ref.watch(currentUserProvider);
   final storeRepo = ref.watch(storeRepositoryProvider);
-  return AppModeNotifier(ref: ref, userId: currentUser?.uid, storeRepo: storeRepo);
+  return AppModeNotifier(
+    ref: ref,
+    userId: currentUser?.uid,
+    storeRepo: storeRepo,
+  );
 });
 
 class AppModeNotifier extends StateNotifier<AppMode> {
@@ -29,44 +34,58 @@ class AppModeNotifier extends StateNotifier<AppMode> {
   }
 
   Future<void> _initMode() async {
-    if (userId == null || userId!.isEmpty) {
-      state = AppMode.normal;
-      return;
-    }
-
-    final prefs = await SharedPreferences.getInstance();
-    final savedMode = prefs.getString('app_mode_$userId');
-
-    if (savedMode == 'seller') {
-      // Xác minh quyền bán hàng thực tế từ backend/Firestore trước khi khôi phục
-      final store = await storeRepo.getStoreByOwner(userId!);
-      if (store != null && store.canSell) {
-        state = AppMode.seller;
-      } else {
-        // Quyền bị thu hồi hoặc tạm ngưng -> Tự động chuyển về chế độ thông thường
+    try {
+      if (userId == null || userId!.isEmpty) {
         state = AppMode.normal;
-        await prefs.setString('app_mode_$userId', 'normal');
+        return;
       }
-    } else {
-      state = AppMode.normal;
+
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      final savedMode = prefs.getString('app_mode_$userId');
+
+      if (savedMode == 'seller') {
+        // Xác minh quyền bán hàng thực tế từ backend/Firestore trước khi khôi phục
+        final store = await storeRepo.getStoreByOwner(userId!);
+        if (!mounted) return;
+        if (store != null && store.canSell) {
+          state = AppMode.seller;
+        } else {
+          // Quyền bị thu hồi hoặc tạm ngưng -> Tự động chuyển về chế độ thông thường
+          state = AppMode.normal;
+          await prefs.setString('app_mode_$userId', 'normal');
+        }
+      } else {
+        state = AppMode.normal;
+      }
+    } on StateError catch (error) {
+      debugPrint('[SellerMode] ${error.message}');
+      if (mounted) state = AppMode.normal;
     }
   }
 
   /// Chuyển giao diện sang Chế độ bán hàng (Chỉ thành công nếu gian hàng đã được duyệt)
   Future<bool> switchToSellerMode() async {
-    if (userId == null || userId!.isEmpty) return false;
+    try {
+      if (userId == null || userId!.isEmpty) return false;
 
-    final store = await storeRepo.getStoreByOwner(userId!);
-    if (store != null && store.canSell) {
-      state = AppMode.seller;
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('app_mode_$userId', 'seller');
-      return true;
+      final store = await storeRepo.getStoreByOwner(userId!);
+      if (!mounted) return false;
+      if (store != null && store.canSell) {
+        state = AppMode.seller;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('app_mode_$userId', 'seller');
+        return mounted;
+      }
+
+      // Không đủ quyền -> Revert
+      state = AppMode.normal;
+      return false;
+    } on StateError catch (error) {
+      debugPrint('[SellerMode] ${error.message}');
+      if (mounted) state = AppMode.normal;
+      return false;
     }
-
-    // Không đủ quyền -> Revert
-    state = AppMode.normal;
-    return false;
   }
 
   /// Chuyển giao diện về Chế độ thông thường

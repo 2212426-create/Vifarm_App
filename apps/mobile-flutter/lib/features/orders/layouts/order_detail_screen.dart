@@ -1,5 +1,9 @@
-import '../models/order_policy.dart';
-import '../models/order_model.dart';
+import '../../../core/router/detail_navigation.dart';
+import '../../../core/media/cloudinary_image.dart';
+import '../models/order_presentation.dart';
+import '../widgets/order_status_actions.dart';
+import '../widgets/order_timeline.dart';
+import '../../../core/utils/commerce_quantity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -23,7 +27,7 @@ class OrderDetailScreen extends ConsumerWidget {
       data: (order) {
         if (order == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Chi tiết đơn hàng')),
+            appBar: DetailAppBar(title: const Text('Chi tiết đơn hàng')),
             body: const Center(child: Text('Không tìm thấy đơn hàng!')),
           );
         }
@@ -31,14 +35,15 @@ class OrderDetailScreen extends ConsumerWidget {
         if (currentUser?.uid != order.buyerId &&
             currentUser?.uid != order.sellerId) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Đơn hàng')),
+            appBar: DetailAppBar(title: const Text('Đơn hàng')),
             body: const Center(child: Text('Bạn không có quyền xem đơn hàng.')),
           );
         }
         final isSeller = currentUser?.uid == order.sellerId;
+        final peerId = isSeller ? order.buyerId : order.sellerId;
 
         return Scaffold(
-          appBar: AppBar(
+          appBar: DetailAppBar(
             title: Text(
               'Đơn hàng #${order.id.length > 6 ? order.id.substring(0, 6) : order.id}',
             ),
@@ -48,6 +53,16 @@ class OrderDetailScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                SelectableText('Mã đơn hàng: ${order.id}'),
+                Text('Đặt lúc: ${orderTimestamp(order.createdAt)}'),
+                Text(
+                  isSeller
+                      ? 'Người mua: ${order.buyerName}'
+                      : 'Gian hàng: ${order.sellerName}',
+                ),
+                if (order.quoteId?.isNotEmpty == true)
+                  Text('Đơn từ báo giá: ${order.quoteId}'),
+                const SizedBox(height: 12),
                 // Status Banner
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -64,7 +79,7 @@ class OrderDetailScreen extends ConsumerWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Trạng thái: ${_getStatusLabel(order.status)}',
+                          'Trạng thái: ${orderStatusLabel(order.status, pickup: order.shippingMethod == 'farm_pickup')}',
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             color: AppColors.primary,
@@ -91,10 +106,19 @@ class OrderDetailScreen extends ConsumerWidget {
                             color: AppColors.primary,
                           ),
                           title: Text(
-                            'Địa chỉ giao hàng (${order.contactPhone})',
+                            '${order.shippingMethod == 'farm_pickup' ? 'Địa điểm nhận tại vườn' : 'Địa chỉ giao hàng'} (${order.contactPhone})',
                           ),
                           subtitle: Text(order.deliveryAddress),
                         ),
+                        if (order.deliveryAddressSnapshot['recipientName']
+                                is String &&
+                            (order.deliveryAddressSnapshot['recipientName']
+                                    as String)
+                                .trim()
+                                .isNotEmpty)
+                          Text(
+                            'Người nhận: ${order.deliveryAddressSnapshot['recipientName']}',
+                          ),
                         const Divider(),
                         Row(
                           children: [
@@ -104,11 +128,13 @@ class OrderDetailScreen extends ConsumerWidget {
                               color: Colors.grey,
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              'Hình thức: ${order.shippingMethodName}',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                            Expanded(
+                              child: Text(
+                                'Hình thức: ${order.shippingMethodName}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ],
@@ -119,79 +145,21 @@ class OrderDetailScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
 
+                Text(
+                  order.shippingMethod == 'farm_pickup'
+                      ? 'Nhận hàng trực tiếp tại vườn/kho. Người bán cập nhật việc bàn giao; người mua xác nhận đã nhận hàng.'
+                      : 'Người bán tự quản lý giao nhận và cập nhật trạng thái. Chưa có theo dõi trực tiếp từ đơn vị vận chuyển.',
+                ),
+                const SizedBox(height: 12),
                 if (order.trackingNumber?.trim().isNotEmpty == true)
                   Text('Mã vận đơn: ${order.trackingNumber}'),
-                // Shipment Timeline
-                if (order.shipmentTimeline.isNotEmpty) ...[
-                  const Text(
-                    'Hành trình vận chuyển',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                  ),
-                  const SizedBox(height: 8),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        children: order.shipmentTimeline.asMap().entries.map((
-                          entry,
-                        ) {
-                          final event = entry.value;
-                          final isLatest =
-                              entry.key == order.shipmentTimeline.length - 1;
-                          final dt = DateTime.fromMillisecondsSinceEpoch(
-                            event.timestamp,
-                          );
-                          final timeStr =
-                              '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')} ${dt.day}/${dt.month}/${dt.year}';
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  isLatest
-                                      ? Icons.check_circle
-                                      : Icons.radio_button_unchecked,
-                                  color: isLatest
-                                      ? AppColors.primary
-                                      : Colors.grey,
-                                  size: 18,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        event.description,
-                                        style: TextStyle(
-                                          fontWeight: isLatest
-                                              ? FontWeight.bold
-                                              : FontWeight.normal,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                      Text(
-                                        timeStr,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: Colors.grey,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-
+                const Text(
+                  'Lịch sử xử lý đơn hàng',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+                const SizedBox(height: 8),
+                OrderTimeline(order: order),
+                const SizedBox(height: 16),
                 // Items list
                 const Text(
                   'Danh sách sản phẩm',
@@ -217,8 +185,16 @@ class OrderDetailScreen extends ConsumerWidget {
                                 ),
                                 child: item.productImage.isNotEmpty
                                     ? Image.network(
-                                        item.productImage,
+                                        cloudinaryImageDelivery(
+                                          item.productImage,
+                                          displayWidth: 80,
+                                        ),
                                         fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Icon(
+                                              Icons
+                                                  .image_not_supported_outlined,
+                                            ),
                                       )
                                     : const Icon(
                                         Icons.grass,
@@ -236,8 +212,10 @@ class OrderDetailScreen extends ConsumerWidget {
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
+                                    if (item.variantName?.isNotEmpty == true)
+                                      Text('Quy cách: ${item.variantName}'),
                                     Text(
-                                      '${_formatVND(item.price)} x ${item.quantity} ${item.unit}',
+                                      '${_formatVND(item.price)} x ${commerceQuantity(item.quantity)} ${item.unit}',
                                       style: const TextStyle(
                                         fontSize: 12,
                                         color: Colors.grey,
@@ -246,10 +224,13 @@ class OrderDetailScreen extends ConsumerWidget {
                                   ],
                                 ),
                               ),
-                              Text(
-                                _formatVND(item.itemTotal),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
+                              Flexible(
+                                child: Text(
+                                  _formatVND(item.itemTotal),
+                                  textAlign: TextAlign.end,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
                             ],
@@ -270,35 +251,52 @@ class OrderDetailScreen extends ConsumerWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Tiền hàng:'),
-                            Text(_formatVND(order.itemTotal)),
+                            const Expanded(child: Text('Tiền hàng:')),
+                            Flexible(
+                              child: Text(
+                                _formatVND(order.itemTotal),
+                                textAlign: TextAlign.end,
+                              ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 4),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Phí giao hàng:'),
-                            Text(_formatVND(order.shippingFee)),
+                            const Expanded(child: Text('Phí giao hàng:')),
+                            Flexible(
+                              child: Text(
+                                order.isShippingFeeKnown
+                                    ? _formatVND(order.shippingFee)
+                                    : 'Chưa được xác nhận',
+                                textAlign: TextAlign.end,
+                              ),
+                            ),
                           ],
                         ),
                         const Divider(),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              'Tổng thanh toán:',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
+                            const Expanded(
+                              child: Text(
+                                'Tổng thanh toán:',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
                               ),
                             ),
-                            Text(
-                              _formatVND(order.grandTotal),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 18,
-                                color: AppColors.primary,
+                            Flexible(
+                              child: Text(
+                                _formatVND(order.grandTotal),
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 18,
+                                  color: AppColors.primary,
+                                ),
                               ),
                             ),
                           ],
@@ -310,25 +308,24 @@ class OrderDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 24),
 
                 OutlinedButton.icon(
-                  onPressed: () => context.push(
-                    '/chat/${isSeller ? order.buyerId : order.sellerId}',
-                  ),
+                  onPressed: peerId.isEmpty || peerId == currentUser?.uid
+                      ? null
+                      : () => context.push(
+                          '/chat/${Uri.encodeComponent(peerId)}',
+                        ),
                   icon: const Icon(Icons.chat_outlined),
                   label: Text(
                     isSeller ? 'Liên hệ người mua' : 'Liên hệ người bán',
                   ),
                 ),
-                if (order.shipmentTimeline.isEmpty)
-                  const Text('Chưa có lịch sử vận chuyển được ghi nhận.'),
                 if (order.buyerNote.isNotEmpty)
                   Text('Ghi chú: ${order.buyerNote}'),
                 if (order.shippingConditionsSnapshot['conditions'] is String)
                   Text(
                     'Điều kiện đã chốt: ${order.shippingConditionsSnapshot['conditions']}',
                   ),
-                _StatusTransitionButtons(
+                OrderStatusActions(
                   order: order,
-                  isSeller: isSeller,
                   currentUserId: currentUser?.uid ?? '',
                 ),
               ],
@@ -339,7 +336,7 @@ class OrderDetailScreen extends ConsumerWidget {
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (err, stack) => Scaffold(
-        appBar: AppBar(title: const Text('Chi tiết đơn hàng')),
+        appBar: DetailAppBar(title: const Text('Chi tiết đơn hàng')),
         body: Center(
           child: TextButton(
             onPressed: () => ref.invalidate(orderDetailStreamProvider(orderId)),
@@ -350,167 +347,8 @@ class OrderDetailScreen extends ConsumerWidget {
     );
   }
 
-  String _getStatusLabel(String status) {
-    switch (status) {
-      case 'pending_seller_confirmation':
-        return 'Chờ người bán nhận đơn';
-      case 'confirmed':
-        return 'Đã xác nhận đơn';
-      case 'ready_for_pickup':
-        return 'Sẵn sàng nhận tại vườn';
-      case 'delivery_failed':
-        return 'Giao chưa thành công';
-      case 'return_requested':
-        return 'Yêu cầu hoàn hàng';
-      case 'returned':
-        return 'Đã nhận lại hàng';
-      case 'preparing':
-        return 'Đang chuẩn bị hàng';
-      case 'shipping':
-        return 'Đang giao hàng';
-      case 'delivered':
-        return 'Đã giao hàng';
-      case 'completed':
-        return 'Hoàn thành';
-      case 'cancelled':
-        return 'Đã hủy';
-      default:
-        return status;
-    }
-  }
-
   String _formatVND(int price) {
     if (price <= 0) return '0đ';
     return '${price.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => '.')}đ';
-  }
-}
-
-class _StatusTransitionButtons extends ConsumerStatefulWidget {
-  final OrderModel order;
-  final bool isSeller;
-  final String currentUserId;
-  const _StatusTransitionButtons({
-    required this.order,
-    required this.isSeller,
-    required this.currentUserId,
-  });
-
-  @override
-  ConsumerState<_StatusTransitionButtons> createState() =>
-      __StatusTransitionButtonsState();
-}
-
-class __StatusTransitionButtonsState
-    extends ConsumerState<_StatusTransitionButtons> {
-  bool _updating = false;
-
-  Future<void> _updateStatus(String newStatus, String label) async {
-    if (_updating) return;
-
-    if (newStatus == 'cancelled') {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Xác nhận hủy đơn hàng?'),
-          content: const Text(
-            'Tồn kho sản phẩm sẽ được tự động hoàn lại cho cửa hàng.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Giữ đơn'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Hủy đơn', style: TextStyle(color: Colors.red)),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true) return;
-    }
-
-    setState(() => _updating = true);
-    try {
-      await ref.read(orderRepositoryProvider).updateOrderStatus(
-            orderId: widget.order.id,
-            newStatus: newStatus,
-          );
-      if (mounted) {
-        ref.invalidate(orderDetailStreamProvider(widget.order.id));
-        ref.invalidate(userOrdersStreamProvider(widget.currentUserId));
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Đã cập nhật: $label')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Chưa cập nhật được trạng thái: ${e is StateError ? e.message : e.toString()}',
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _updating = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final order = widget.order;
-    final isSeller = widget.isSeller;
-
-    final transitions = <String, String>{
-      'confirmed': 'Xác nhận đơn hàng',
-      'preparing': 'Đang chuẩn bị hàng',
-      'ready_for_pickup': 'Sẵn sàng nhận tại vườn',
-      'shipping': 'Bắt đầu giao hàng',
-      'delivery_failed': 'Giao không thành công',
-      'delivered': 'Xác nhận đã giao hàng',
-      'completed': 'Người mua xác nhận đã nhận hàng',
-      'cancelled': 'Hủy đơn hàng',
-      'return_requested': 'Yêu cầu hoàn hàng',
-      'returned': 'Xác nhận đã nhận lại hàng',
-    };
-
-    final available = transitions.entries.where(
-      (e) =>
-          e.key != order.status &&
-          canTransitionOrder(
-            order.status,
-            e.key,
-            buyer: !isSeller,
-            seller: isSeller,
-            pickup: order.shippingMethod == 'farm_pickup',
-          ),
-    ).toList();
-
-    if (available.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 16),
-        const Text(
-          'Thao tác trạng thái đơn hàng',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-        ),
-        const SizedBox(height: 8),
-        for (final entry in available)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: ElevatedButton(
-              onPressed: _updating ? null : () => _updateStatus(entry.key, entry.value),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: entry.key == 'cancelled' ? Colors.red[700] : AppColors.primary,
-              ),
-              child: Text(entry.value),
-            ),
-          ),
-      ],
-    );
   }
 }

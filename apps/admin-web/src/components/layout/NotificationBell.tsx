@@ -16,13 +16,19 @@ interface Notification {
 }
 
 export function NotificationBell() {
-  const { authMode, localToken } = useAuth();
+  const { user, authMode, localToken } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [open, setOpen] = useState(false);
+  const [feedError, setFeedError] = useState(false);
+  const [feedRetry, setFeedRetry] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
 
   // Listen to reports collection or local coordinator moderation alerts
   useEffect(() => {
+    setNotifications([]);
+    setOpen(false);
+    setFeedError(false);
+    if (!user) return;
     if (authMode === 'local_demo' && localToken) {
       let active = true;
       const poll = async () => {
@@ -55,9 +61,16 @@ export function NotificationBell() {
         clearInterval(timer);
       };
     }
-    if (!hasFirebaseConfig) return;
+    if (!hasFirebaseConfig || !['admin', 'moderator'].includes(user.role)) return;
+    let active = true;
+    const onFeedError = () => {
+      if (!active) return;
+      setFeedError(true);
+      setNotifications([]);
+    };
     const q = query(collection(db, 'reports'), orderBy('timestamp', 'desc'), limit(20));
     const unsubReports = onSnapshot(q, (snapshot) => {
+      if (!active) return;
       const notifs: Notification[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
@@ -77,11 +90,12 @@ export function NotificationBell() {
         const nonReportNotifs = prev.filter((n) => !n.id.startsWith('report_'));
         return [...notifs, ...nonReportNotifs].sort((a, b) => b.createdAt - a.createdAt);
       });
-    });
+    }, onFeedError);
 
     // Listen to audit_logs for system activity
     const qLogs = query(collection(db, 'audit_logs'), orderBy('createdAt', 'desc'), limit(10));
     const unsubLogs = onSnapshot(qLogs, (snapshot) => {
+      if (!active) return;
       const logNotifs: Notification[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
@@ -109,10 +123,11 @@ export function NotificationBell() {
         const nonLogNotifs = prev.filter((n) => !n.id.startsWith('log_'));
         return [...nonLogNotifs, ...logNotifs].sort((a, b) => b.createdAt - a.createdAt);
       });
-    });
+    }, onFeedError);
 
     // Listen to copyright_moderation_queue for real-time copyright & auto-hold alerts
     const unsubCopyright = onSnapshot(collection(db, 'copyright_moderation_queue'), (snapshot) => {
+      if (!active) return;
       const copyrightNotifs: Notification[] = [];
       snapshot.forEach((docSnap) => {
         const d = docSnap.data();
@@ -147,10 +162,11 @@ export function NotificationBell() {
         const others = prev.filter((n) => !n.id.startsWith('copyright_'));
         return [...copyrightNotifs, ...others].sort((a, b) => b.createdAt - a.createdAt);
       });
-    });
+    }, onFeedError);
 
     // Listen to pending creator copyright appeals
     const unsubAppeals = onSnapshot(collection(db, 'copyright_appeals'), (snapshot) => {
+      if (!active) return;
       const appealNotifs: Notification[] = [];
       snapshot.forEach((docSnap) => {
         const d = docSnap.data();
@@ -169,10 +185,10 @@ export function NotificationBell() {
         const others = prev.filter((n) => !n.id.startsWith('appeal_'));
         return [...appealNotifs, ...others].sort((a, b) => b.createdAt - a.createdAt);
       });
-    });
+    }, onFeedError);
 
-    return () => { unsubReports(); unsubLogs(); unsubCopyright(); unsubAppeals(); };
-  }, [authMode, localToken]);
+    return () => { active = false; unsubReports(); unsubLogs(); unsubCopyright(); unsubAppeals(); };
+  }, [authMode, localToken, user?.uid, user?.role, feedRetry]);
 
   // Close panel on outside click
   useEffect(() => {
@@ -186,6 +202,8 @@ export function NotificationBell() {
   }, []);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+
+  if (!user || (authMode !== 'local_demo' && !['admin', 'moderator'].includes(user.role))) return null;
 
   const markAllRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
@@ -209,9 +227,9 @@ export function NotificationBell() {
         className="p-2 hover:bg-surface-highest/50 rounded-full transition-all hover:text-on-surface relative"
       >
         <Bell className="w-5 h-5" />
-        {unreadCount > 0 && (
+        {(feedError || unreadCount > 0) && (
           <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] bg-error text-on-error rounded-full flex items-center justify-center font-label text-[10px] font-bold px-1 animate-pulse">
-            {unreadCount > 9 ? '9+' : unreadCount}
+            {feedError ? '!' : unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
       </button>
@@ -240,7 +258,12 @@ export function NotificationBell() {
 
           {/* Notification List */}
           <div className="flex-1 overflow-y-auto">
-            {notifications.length === 0 ? (
+            {feedError ? (
+              <div role="alert" className="p-6 text-center text-error">
+                <p>Không tải được thông báo. Vui lòng thử lại.</p>
+                <button className="mt-3 underline" onClick={() => setFeedRetry((value) => value + 1)}>Thử lại</button>
+              </div>
+            ) : notifications.length === 0 ? (
               <div className="p-8 text-center text-on-surface-variant">
                 <Bell className="w-8 h-8 mx-auto mb-2 opacity-30" />
                 <p className="font-label text-sm">Không có thông báo mới</p>

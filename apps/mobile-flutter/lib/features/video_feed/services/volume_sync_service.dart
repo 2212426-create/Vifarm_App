@@ -9,19 +9,21 @@ import '../providers/video_provider.dart';
 /// Service đồng bộ trạng thái loa/âm lượng của thiết bị với UI ViFarm
 class VolumeSyncService with WidgetsBindingObserver {
   static const MethodChannel _channel = MethodChannel('vifarm/volume_channel');
-  static const EventChannel _eventChannel =
-      EventChannel('vifarm/volume_events');
+  static const EventChannel _eventChannel = EventChannel(
+    'vifarm/volume_events',
+  );
 
   final Ref _ref;
   StreamSubscription? _subscription;
   bool _initialized = false;
+  bool _disposed = false;
 
   VolumeSyncService(this._ref);
 
   static const String _prefMutedKey = 'vifarm_video_muted';
 
   void init() {
-    if (_initialized) return;
+    if (_initialized || _disposed) return;
     _initialized = true;
 
     WidgetsBinding.instance.addObserver(this);
@@ -37,6 +39,7 @@ class VolumeSyncService with WidgetsBindingObserver {
     try {
       _subscription = _eventChannel.receiveBroadcastStream().listen(
         (dynamic event) {
+          if (_disposed) return;
           if (event is Map) {
             final isMuted = event['isMuted'] as bool? ?? false;
             final volume = (event['volume'] as num?)?.toInt() ?? 0;
@@ -56,9 +59,14 @@ class VolumeSyncService with WidgetsBindingObserver {
   Future<void> _loadPersistentMuteState() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (_disposed) return;
       if (prefs.containsKey(_prefMutedKey)) {
         final savedMute = prefs.getBool(_prefMutedKey) ?? false;
-        _ref.read(videoMuteProvider.notifier).state = savedMute;
+        // A stored unmute preference is not a browser user gesture. The user
+        // can restore sound through the existing sound button after loading.
+        if (!kIsWeb || savedMute) {
+          _ref.read(videoMuteProvider.notifier).state = savedMute;
+        }
       }
     } catch (_) {}
   }
@@ -73,9 +81,10 @@ class VolumeSyncService with WidgetsBindingObserver {
   }
 
   Future<void> checkVolume() async {
-    if (kIsWeb) return;
+    if (kIsWeb || _disposed) return;
     try {
       final res = await _channel.invokeMethod<Map>('getVolume');
+      if (_disposed) return;
       if (res != null) {
         final isMuted = res['isMuted'] as bool? ?? false;
         final volume = (res['volume'] as num?)?.toInt() ?? 0;
@@ -88,13 +97,14 @@ class VolumeSyncService with WidgetsBindingObserver {
   }
 
   Future<void> setMute(bool mute) async {
+    if (_disposed) return;
     _ref.read(videoMuteProvider.notifier).state = mute;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_prefMutedKey, mute);
     } catch (_) {}
 
-    if (kIsWeb) return;
+    if (kIsWeb || _disposed) return;
     try {
       await _channel.invokeMethod('setMute', {'mute': mute});
       await checkVolume();
@@ -104,6 +114,7 @@ class VolumeSyncService with WidgetsBindingObserver {
   }
 
   void dispose() {
+    _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
     _subscription?.cancel();
     _subscription = null;

@@ -11,7 +11,8 @@ $ServiceDir = Join-Path $RepoRoot "services\video-fingerprint"
 $RuntimeDir = Join-Path $ServiceDir "runtime"
 $PidFile = Join-Path $RuntimeDir "firebase_worker_pid.json"
 $StatusFile = Join-Path $RuntimeDir "firebase_worker_status.json"
-$WeightsPath = "D:\ViFarm-Research\vf-data-006\models\checkpoints\dinov2_vits14_pretrain.pth"
+$ModelDir = if ($env:VF_MODEL_DIR) { $env:VF_MODEL_DIR } else { Join-Path $RepoRoot ".tooling\research-models" }
+$WeightsPath = Join-Path $ModelDir "checkpoints\dinov2_vits14_pretrain.pth"
 $ExpectedWeightsSha = "b938bf1bc15cd2ec0feacfe3a1bb553fe8ea9ca46a7e1d8d00217f29aef60cd9"
 
 Write-Host "=== ViFarm Firebase Copyright Worker Health Check ===" -ForegroundColor Cyan
@@ -65,7 +66,8 @@ if (Test-Path $StatusFile) {
 }
 
 if ($RunDoctor) {
-    $py = if ($env:VIFARM_PYTHON -and (Test-Path $env:VIFARM_PYTHON)) { $env:VIFARM_PYTHON } else { "D:\ViFarm-Research\VF-AI-001\.venv\Scripts\python.exe" }
+    $py = if ($env:VIFARM_PYTHON -and (Test-Path $env:VIFARM_PYTHON)) { $env:VIFARM_PYTHON } elseif (Test-Path (Join-Path $RepoRoot ".tooling\research-venv\Scripts\python.exe")) { Join-Path $RepoRoot ".tooling\research-venv\Scripts\python.exe" } else { throw 'Set VIFARM_PYTHON to a Python environment containing the worker dependencies.' }
     Write-Host "`nRunning live Firestore connectivity check..." -ForegroundColor Cyan
-    & $py (Join-Path $ServiceDir "video_fingerprint_worker.py") --runtime-dir $RuntimeDir firebase-doctor --project-id $ProjectId --storage-bucket $StorageBucket
+    $env:VF_MODEL_DIR=$ModelDir
+    & $py (Join-Path $ServiceDir "video_fingerprint_worker.py") --runtime-dir $RuntimeDir firebase-doctor --project-id $ProjectId --storage-bucket $StorageBucket --model-dir $ModelDir
 }

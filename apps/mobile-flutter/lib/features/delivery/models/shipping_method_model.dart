@@ -7,12 +7,16 @@ class ShippingMethodModel {
   final int baseFee; // VND
   final String estimatedTime;
 
+  /// V2 only. Null inherits the legacy shared list; [] never means nationwide.
+  final List<String>? provinces;
+
   const ShippingMethodModel({
     required this.id,
     required this.name,
     required this.description,
     required this.baseFee,
     required this.estimatedTime,
+    this.provinces,
   });
 
   static const List<ShippingMethodModel> defaultMethods = [

@@ -1,3 +1,5 @@
+import '../../../core/router/detail_navigation.dart';
+import '../../../core/media/cloudinary_image.dart';
 import '../../../shared/widgets/safe_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +10,7 @@ import '../../../core/providers/firebase_providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/chat_message_model.dart';
 import '../repositories/group_chat_repository.dart';
+import '../models/group_ownership.dart';
 import '../providers/chat_provider.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/add_members_sheet.dart';
@@ -33,6 +36,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   bool _sending = false;
+  bool _ackPending = false;
   String? _myUid;
   bool _isSearching = false;
 
@@ -66,21 +70,27 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
     final text = messageText ?? _messageController.text.trim();
     if (!_canSend || _sending || text.isEmpty || _myUid == null) return false;
     final draft = _messageController.text;
+    final sender = _myUid!;
     setState(() => _sending = true);
     try {
-      await GroupChatRepository(FirebaseFirestore.instance).send(
-        groupId: widget.groupId,
-        senderId: _myUid!,
-        text: text,
-        type: type,
-        metadata: metadata,
-      );
-      if (mounted && type == 'text' && _messageController.text == draft) {
+      await ref
+          .read(chatRepositoryProvider)
+          .sendGroupMessage(
+            groupId: widget.groupId,
+            senderId: sender,
+            text: text,
+            type: type,
+            metadata: metadata,
+          );
+      if (mounted &&
+          _myUid == sender &&
+          type == 'text' &&
+          _messageController.text == draft) {
         _messageController.clear();
       }
       return true;
     } catch (_) {
-      if (mounted) {
+      if (mounted && _myUid == sender) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Chưa gửi được. Nội dung vẫn được giữ để thử lại.'),
@@ -141,6 +151,35 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final cs = theme.colorScheme;
     final group = ref.watch(groupDetailsProvider(widget.groupId));
+    final members = group.valueOrNull?['memberIds'];
+    if (group.isLoading ||
+        group.hasError ||
+        group.valueOrNull == null ||
+        members is! List ||
+        !members.contains(_myUid)) {
+      // Do not attach the message listener or paint cached history before a
+      // server-confirmed membership snapshot. Revocation disposes the subtree.
+      return Scaffold(
+        appBar: DetailAppBar(title: const Text('Chat nhóm')),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                group.isLoading
+                    ? 'Đang xác minh quyền truy cập nhóm…'
+                    : 'Không có quyền truy cập nhóm hoặc chưa xác minh được kết nối.',
+              ),
+              TextButton(
+                onPressed: () =>
+                    ref.invalidate(groupDetailsProvider(widget.groupId)),
+                child: const Text('Kiểm tra lại'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final closed = group.valueOrNull?['closed'] == true;
 
     final bubbleInputBg = isDark
@@ -153,7 +192,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
+      appBar: DetailAppBar(
         backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 0,
         leading: IconButton(
@@ -168,7 +207,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
                 _searchController.clear();
               });
             } else {
-              context.pop();
+              leaveDetail(context);
             }
           },
         ),
@@ -242,6 +281,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
                     .doc(widget.groupId)
                     .collection('messages')
                     .orderBy('timestamp', descending: true)
+                    .limit(100)
                     .snapshots(),
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
@@ -256,6 +296,38 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
                   }
 
                   var docs = snapshot.data!.docs;
+                  final unread = docs
+                      .where((doc) {
+                        final d = doc.data() as Map<String, dynamic>;
+                        return _myUid != null &&
+                            d['senderId'] != _myUid &&
+                            (d['seenBy'] as Map?)?[_myUid] == null;
+                      })
+                      .map((doc) => doc.id)
+                      .toList();
+                  if (unread.isNotEmpty && !_ackPending) {
+                    _ackPending = true;
+                    final viewer = _myUid!;
+                    WidgetsBinding.instance.addPostFrameCallback((_) async {
+                      try {
+                        if (context.mounted && _myUid == viewer)
+                          await GroupChatRepository(
+                            ref.read(firestoreProvider),
+                          ).markSeen(widget.groupId, viewer, unread);
+                      } catch (_) {
+                        if (context.mounted && _myUid == viewer)
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Chưa thể xác nhận đã đọc. Vui lòng mở lại cuộc trò chuyện.',
+                              ),
+                            ),
+                          );
+                      } finally {
+                        _ackPending = false;
+                      }
+                    });
+                  }
 
                   if (_isSearching && _searchController.text.isNotEmpty) {
                     final query = _searchController.text.toLowerCase();
@@ -456,7 +528,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
         final canManage =
             !snapshot.hasError &&
             data?['closed'] != true &&
-            data?['createdBy'] == _myUid;
+            groupOwnerId(data) == _myUid;
 
         return Container(
           padding: const EdgeInsets.all(24),
@@ -466,7 +538,9 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
                 radius: 40,
                 backgroundColor: Colors.grey[300],
                 backgroundImage: avatarUrl != null && avatarUrl.isNotEmpty
-                    ? CachedNetworkImageProvider(avatarUrl)
+                    ? CachedNetworkImageProvider(
+                        cloudinaryImageDelivery(avatarUrl, displayWidth: 80),
+                      )
                     : null,
                 child: avatarUrl == null || avatarUrl.isEmpty
                     ? const Icon(Icons.group, size: 40, color: Colors.white)

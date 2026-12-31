@@ -1,4 +1,5 @@
 import '../../../core/utils/text_utils.dart';
+import '../../../core/utils/validators.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -8,7 +9,10 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/services/cloudinary_media_service.dart';
 import '../../auth/models/profile_model.dart';
+import '../models/profile_bio_preimage.dart';
 import '../../video_feed/models/video_summary_model.dart';
+import '../../video_upload/services/firebase_copyright_service.dart';
+import '../../video_upload/services/copyright_coordinator_service.dart';
 
 /// Explicit per-row failure. Never substitute private profile metadata.
 class UnavailableFollowProfile extends ProfileModel {
@@ -65,11 +69,45 @@ class ProfileRepository {
         });
   }
 
-  Future<void> updateBio(String uid, String bio) async {
-    await _firestore
+  Future<ProfileBioPreimage> readBioPreimage(String uid) async {
+    if (uid.isEmpty || _currentUid() != uid)
+      throw StateError('Phiên đăng nhập đã thay đổi.');
+    final doc = await _firestore
         .collection(AppConstants.profilesCollection)
         .doc(uid)
-        .update({'bio': bio});
+        .get(const GetOptions(source: Source.server));
+    if (_currentUid() != uid) throw StateError('Phiên đăng nhập đã thay đổi.');
+    if (!doc.exists) throw StateError('Hồ sơ không còn tồn tại.');
+    return ProfileBioPreimage.fromMap(doc.data()!);
+  }
+
+  Future<void> updateBio(
+    String uid,
+    String bio, {
+    ProfileBioPreimage? expected,
+  }) async {
+    final value = bio.trim();
+    if (uid.isEmpty || _currentUid() != uid || value.length > 80) {
+      throw StateError(
+        'Phiên đăng nhập đã thay đổi hoặc tiểu sử vượt 80 ký tự.',
+      );
+    }
+    final profile = _firestore
+        .collection(AppConstants.profilesCollection)
+        .doc(uid);
+    await _firestore.runTransaction((tx) async {
+      final previous = await tx.get(profile);
+      if (_currentUid() != uid)
+        throw StateError('Phiên đăng nhập đã thay đổi.');
+      if (!previous.exists) throw StateError('Hồ sơ không còn tồn tại.');
+      if (expected != null && !expected.matches(previous.data()!)) {
+        throw StateError(
+          'Tiểu sử đã thay đổi. Hãy mở lại hồ sơ trước khi lưu.',
+        );
+      }
+      if (previous.data()?['bio'] == value) return;
+      tx.update(profile, {'bio': value});
+    });
   }
 
   Future<String> updateAvatar(String uid, XFile file) async {
@@ -91,6 +129,7 @@ class ProfileRepository {
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       throw Exception('Không nhận được liên kết ảnh đại diện hợp lệ.');
     }
+    if (_currentUid() != uid) throw StateError('Phiên đăng nhập đã thay đổi.');
 
     // Both canonical mirrors must succeed together; preserve all other fields.
     final batch = _firestore.batch();
@@ -116,67 +155,109 @@ class ProfileRepository {
     required String uid,
     required String newUsername,
   }) async {
-    final checkQuery = await _firestore
-        .collection(AppConstants.usersCollection)
-        .where('username', isEqualTo: newUsername)
-        .get();
-
-    for (final doc in checkQuery.docs) {
-      if (doc.id != uid) {
-        return false;
-      }
+    if (_currentUid() != uid ||
+        !RegExp(r'^[a-z0-9_]{3,30}$').hasMatch(newUsername)) {
+      throw StateError(
+        'Tên tài khoản cần 3–30 chữ thường, chữ số hoặc dấu gạch dưới.',
+      );
     }
-
-    await _firestore.collection(AppConstants.usersCollection).doc(uid).update({
-      'username': newUsername,
+    final account = _firestore.collection('users').doc(uid);
+    final profile = _firestore.collection('profiles').doc(uid);
+    final key = _firestore.collection('username_keys').doc(newUsername);
+    // Surface readiness failures before entering the web transaction bridge.
+    // The transaction rechecks the contract to preserve atomic enforcement.
+    final registryRef = _firestore
+        .collection('system_contracts')
+        .doc('username_registry');
+    final registry = await registryRef.get(
+      const GetOptions(source: Source.server),
+    );
+    if (registry.data()?['ready'] != true) {
+      throw StateError('Tên tài khoản đang chờ đối soát dữ liệu.');
+    }
+    if (_currentUid() != uid) {
+      throw StateError('Phiên đăng nhập đã thay đổi.');
+    }
+    return _firestore.runTransaction((tx) async {
+      final registry = await tx.get(registryRef);
+      final previous = await tx.get(profile);
+      final claimed = await tx.get(key);
+      if (_currentUid() != uid)
+        throw StateError('Phiên đăng nhập đã thay đổi.');
+      if (registry.data()?['ready'] != true)
+        throw StateError('Tên tài khoản đang chờ đối soát dữ liệu.');
+      if (claimed.exists && claimed.data()?['uid'] != uid) return false;
+      final oldKey = previous.data()?['usernameKey'] as String?;
+      tx.set(key, {'uid': uid});
+      tx.update(account, {'username': newUsername});
+      tx.update(profile, {
+        'username': newUsername,
+        'usernameKey': newUsername,
+        'searchPrefixes': TextUtils.searchPrefixes([
+          newUsername,
+          previous.data()?['fullname'] as String? ?? '',
+        ]),
+      });
+      if (oldKey != null && oldKey != newUsername)
+        tx.delete(_firestore.collection('username_keys').doc(oldKey));
+      return true;
     });
-
-    await _firestore
-        .collection(AppConstants.profilesCollection)
-        .doc(uid)
-        .update({
-          'username': newUsername,
-          'searchPrefixes': TextUtils.searchPrefixes([
-            newUsername,
-            (await getProfile(uid))?.fullname ?? '',
-          ]),
-        });
-
-    final videosQuery = await _firestore
-        .collection(AppConstants.videosCollection)
-        .where('authorId', isEqualTo: uid)
-        .get();
-
-    if (videosQuery.docs.isNotEmpty) {
-      final batch = _firestore.batch();
-      for (final doc in videosQuery.docs) {
-        batch.update(doc.reference, {'username': newUsername});
-      }
-      await batch.commit();
-    }
-
-    return true;
   }
 
   Future<void> updateBirthdate({
     required String uid,
     required String birthdate,
   }) async {
-    await _firestore.collection(AppConstants.usersCollection).doc(uid).update({
-      'birthdate': birthdate,
+    final value = birthdate.trim();
+    if (uid.isEmpty ||
+        _currentUid() != uid ||
+        Validators.validateBirthdate(value) != null) {
+      throw StateError(
+        'Phiên đăng nhập đã thay đổi hoặc ngày sinh không hợp lệ.',
+      );
+    }
+    final account = _firestore
+        .collection(AppConstants.usersCollection)
+        .doc(uid);
+    await _firestore.runTransaction((tx) async {
+      final previous = await tx.get(account);
+      if (_currentUid() != uid)
+        throw StateError('Phiên đăng nhập đã thay đổi.');
+      if (!previous.exists) throw StateError('Tài khoản không còn tồn tại.');
+      if (previous.data()?['birthdate'] == value) return;
+      // Birthdate is private PII; never copy it to publicly readable profiles.
+      tx.update(account, {'birthdate': value});
     });
-
-    await _firestore
-        .collection(AppConstants.profilesCollection)
-        .doc(uid)
-        .update({'birthdate': birthdate});
   }
 
-  Stream<List<VideoSummaryModel>> watchUserVideos(String uid) {
+  Stream<List<CoordinatorVideoStatus>> watchCreatorVideos(
+    String uid, {
+    String? viewerUid,
+  }) {
+    if (_currentUid() != uid || (viewerUid != null && viewerUid != uid))
+      return Stream.value([]);
+    return _firestore
+        .collection(AppConstants.videosCollection)
+        .where('authorId', isEqualTo: uid)
+        .limit(50)
+        .snapshots()
+        .map((snapshot) {
+          final list = snapshot.docs
+              .map((d) => FirebaseCopyrightService.mapVideoDoc(d.id, d.data()))
+              .toList();
+          list.sort((a, b) => (b.createdAt ?? 0).compareTo(a.createdAt ?? 0));
+          return list;
+        });
+  }
+
+  Stream<List<VideoSummaryModel>> watchUserVideos(
+    String uid, {
+    String? viewerUid,
+  }) {
     var query = _firestore
         .collection(AppConstants.videosCollection)
         .where('authorId', isEqualTo: uid);
-    if (_currentUid() != uid) {
+    if (_currentUid() != uid || (viewerUid != null && viewerUid != uid)) {
       query = query
           .where('isPublic', isEqualTo: true)
           .where('moderationStatus', isEqualTo: 'approved')
@@ -280,6 +361,7 @@ class ProfileRepository {
           .doc(targetUid)
           .collection('followers')
           .doc(currentUid);
+      final event = _firestore.collection('social_events').doc();
       await _firestore.runTransaction((tx) async {
         operation = 'get profiles/$targetUid';
         final target = await tx.get(profiles.doc(targetUid));
@@ -287,12 +369,26 @@ class ProfileRepository {
           throw StateError('Tài khoản không còn tồn tại.');
         // Read before writes: the deterministic document IDs make this idempotent.
         operation = 'get ${following.path}';
-        await tx.get(following);
+        final previous = await tx.get(following);
+        if (previous.exists == follow) return;
         operation =
             '${follow ? 'set' : 'delete'} ${following.path} + ${follower.path}';
         if (follow) {
-          tx.set(following, {'userID': targetUid});
-          tx.set(follower, {'userID': currentUid});
+          tx.set(following, {
+            'userID': targetUid,
+            'notificationEventId': event.id,
+          });
+          tx.set(follower, {
+            'userID': currentUid,
+            'notificationEventId': event.id,
+          });
+          tx.set(event, {
+            'actorUid': currentUid,
+            'targetUid': targetUid,
+            'type': 'follow',
+            'status': 'pending',
+            'createdAt': FieldValue.serverTimestamp(),
+          });
         } else {
           tx.delete(following);
           tx.delete(follower);
@@ -338,6 +434,8 @@ class ProfileRepository {
       yield 0;
       return;
     }
+    final actor = _currentUid();
+    if (actor == null) throw FirebaseAuthException(code: 'unauthenticated');
     try {
       final snapshots = _firestore
           .collection(AppConstants.profilesCollection)
@@ -345,28 +443,14 @@ class ProfileRepository {
           .collection(relation)
           .snapshots();
       await for (final snapshot in snapshots) {
+        if (_currentUid() != actor) return;
         yield snapshot.docs.where((doc) => doc.id != 'dump').length;
       }
-    } catch (error) {
-      debugPrint(
-        '[PROFILE_REPO] watchFollowCount path=profiles/$uid/$relation error=$error. Falling back to profile doc counters.',
-      );
-      try {
-        final profileDoc = await _firestore
-            .collection(AppConstants.profilesCollection)
-            .doc(uid)
-            .get();
-        if (profileDoc.exists) {
-          final data = profileDoc.data();
-          final fieldKey = relation == 'followers' ? 'followers' : 'following';
-          final count = (data?[fieldKey] as num?)?.toInt() ?? 0;
-          yield count;
-        } else {
-          yield 0;
-        }
-      } catch (_) {
-        yield 0;
-      }
+    } catch (error, stack) {
+      // Auth revocation can reach Firestore before the provider cancellation.
+      // End the old session quietly; genuine errors for the same UID propagate.
+      if (_currentUid() != actor) return;
+      Error.throwWithStackTrace(error, stack);
     }
   }
 

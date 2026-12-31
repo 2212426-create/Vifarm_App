@@ -10,6 +10,9 @@ export interface User {
   userId: string;
   username: string;
   avatarUrl?: string;
+  /** Legacy Firebase/Google mappings retained for read compatibility. */
+  avatar?: string;
+  photoURL?: string;
   email: string;
   phone?: string;
   birthdate?: string;
@@ -247,6 +250,7 @@ export interface AuditLog {
 export type AdStatus = 'active' | 'paused' | 'pending' | 'expired';
 
 export interface Ad {
+  source?: Record<string, unknown>;
   id: string;
   title: string;
   description: string;

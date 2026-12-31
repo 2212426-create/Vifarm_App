@@ -1,3 +1,4 @@
+import 'package:visibility_detector/visibility_detector.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -6,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:toptop_flutter/features/auth/models/profile_model.dart';
-import 'package:toptop_flutter/features/auth/providers/auth_provider.dart';
 import 'package:toptop_flutter/features/video_feed/layouts/video_feed_screen.dart';
 import 'package:toptop_flutter/features/video_feed/models/feed_item.dart';
 import 'package:toptop_flutter/features/video_feed/models/video_model.dart';
@@ -58,16 +58,19 @@ class _OnlineRecSysClient extends http.BaseClient {
         'recommendations': [
           {
             'videoId': 'rec_approved',
-            'videoUri': 'https://res.cloudinary.com/dbxinpidm/video/upload/v1/rec.mp4',
+            'videoUri':
+                'https://res.cloudinary.com/dbxinpidm/video/upload/v1/rec.mp4',
             'authorId': 'u1',
             'username': 'farmer1',
+            'status': 'active',
             'moderationStatus': 'approved',
             'isPublic': true,
             'timestamp': 1700000000000,
           },
           {
             'videoId': 'rec_restricted',
-            'videoUri': 'https://res.cloudinary.com/dbxinpidm/video/upload/v1/bad.mp4',
+            'videoUri':
+                'https://res.cloudinary.com/dbxinpidm/video/upload/v1/bad.mp4',
             'authorId': 'u2',
             'username': 'farmer2',
             'moderationStatus': 'copyright_restricted',
@@ -153,129 +156,151 @@ class _StubController implements FeedVideoController {
 }
 
 void main() {
+  setUp(() {
+    VisibilityDetectorController.instance.updateInterval = Duration.zero;
+  });
+
   group('RecSysService bounded timeout tests', () {
-    test('falls back cleanly to null within bounded deadline when offline/hanging', () async {
-      final service = RecSysService(
-        client: _HangingClient(),
-        idTokenProvider: () async => null,
-        healthTimeout: const Duration(milliseconds: 50),
-        rtdbTimeout: const Duration(milliseconds: 50),
-        resolutionDeadline: const Duration(milliseconds: 100),
-        recommendTimeout: const Duration(milliseconds: 100),
-        configuredApiUrl: '',
-        prefsUrlReader: () async => null,
-      );
+    test(
+      'falls back cleanly to null within bounded deadline when offline/hanging',
+      () async {
+        final service = RecSysService(
+          client: _HangingClient(),
+          idTokenProvider: () async => null,
+          healthTimeout: const Duration(milliseconds: 50),
+          rtdbTimeout: const Duration(milliseconds: 50),
+          resolutionDeadline: const Duration(milliseconds: 100),
+          recommendTimeout: const Duration(milliseconds: 100),
+          configuredApiUrl: '',
+          prefsUrlReader: () async => null,
+        );
 
-      final sw = Stopwatch()..start();
-      final recs = await service.getRecommendations(userId: 'u1', limit: 10);
-      sw.stop();
+        final sw = Stopwatch()..start();
+        final recs = await service.getRecommendations(userId: 'u1', limit: 10);
+        sw.stop();
 
-      expect(recs, isNull);
-      expect(sw.elapsedMilliseconds, lessThan(1000));
-    });
+        expect(recs, isNull);
+        expect(sw.elapsedMilliseconds, lessThan(1000));
+      },
+    );
 
-    test('deduplicates identical dead URLs across RTDB REST and SharedPreferences probes', () async {
-      var deadUrlHealthCalls = 0;
-      final client = _ProbeCountingClient(
-        onHealthCheck: (url) {
-          if (url.contains('dead-tunnel.trycloudflare.com')) {
-            deadUrlHealthCalls++;
-          }
-        },
-      );
+    test(
+      'deduplicates identical dead URLs across RTDB REST and SharedPreferences probes',
+      () async {
+        var deadUrlHealthCalls = 0;
+        final client = _ProbeCountingClient(
+          onHealthCheck: (url) {
+            if (url.contains('dead-tunnel.trycloudflare.com')) {
+              deadUrlHealthCalls++;
+            }
+          },
+        );
 
-      final service = RecSysService(
-        client: client,
-        idTokenProvider: () async => null,
-        healthTimeout: const Duration(milliseconds: 50),
-        rtdbTimeout: const Duration(milliseconds: 50),
-        resolutionDeadline: const Duration(milliseconds: 400),
-        configuredApiUrl: '',
-        prefsUrlReader: () async => 'https://dead-tunnel.trycloudflare.com',
-      );
+        final service = RecSysService(
+          client: client,
+          idTokenProvider: () async => null,
+          healthTimeout: const Duration(milliseconds: 50),
+          rtdbTimeout: const Duration(milliseconds: 50),
+          resolutionDeadline: const Duration(milliseconds: 400),
+          configuredApiUrl: '',
+          prefsUrlReader: () async => 'https://dead-tunnel.trycloudflare.com',
+        );
 
-      final resolved = await service.getActiveApiUrl();
-      expect(resolved, isNull);
-      expect(deadUrlHealthCalls, 1);
-    });
+        final resolved = await service.getActiveApiUrl();
+        expect(resolved, isNull);
+        expect(deadUrlHealthCalls, 1);
+      },
+    );
 
-    test('returns approved public recommendations when online and filters restricted items', () async {
-      final service = RecSysService(
-        client: _OnlineRecSysClient(),
-        idTokenProvider: () async => null,
-        configuredApiUrl: 'http://127.0.0.1:8000',
-      );
+    test(
+      'returns approved public recommendations when online and filters restricted items',
+      () async {
+        final service = RecSysService(
+          client: _OnlineRecSysClient(),
+          idTokenProvider: () async => null,
+          configuredApiUrl: 'http://127.0.0.1:8000',
+        );
 
-      final recs = await service.getRecommendations(userId: 'u1', limit: 10);
-      expect(recs, isNotNull);
-      expect(recs!.map((v) => v.videoId).toList(), ['rec_approved']);
-    });
+        final recs = await service.getRecommendations(userId: 'u1', limit: 10);
+        expect(recs, isNotNull);
+        expect(recs!.map((v) => v.videoId).toList(), ['rec_approved']);
+      },
+    );
   });
 
   group('VideoFeedScreen pool integration widget tests', () {
-    testWidgets('plays only active item, enforces bounds on swipe, and pauses on lifecycle inactive', (tester) async {
-      final pool = VideoControllerPool(
-        preloadDebounce: Duration.zero,
-        controllerFactory: (url) => _StubController(url),
-      );
+    testWidgets(
+      'plays only active item, enforces bounds on swipe, and pauses on lifecycle inactive',
+      (tester) async {
+        final pool = VideoControllerPool(
+          preloadDebounce: Duration.zero,
+          controllerFactory: (url) => _StubController(url),
+        );
 
-      final items = List<FeedItem>.generate(
-        6,
-        (i) => VideoItem(
-          VideoModel(
-            videoId: 'vid_$i',
-            videoUri: 'https://example.com/vid_$i.mp4',
-            authorId: 'auth_$i',
-            username: 'nongdan_$i',
-            description: 'Video $i #dalat',
-            moderationStatus: 'approved',
-            isPublic: true,
-            timestamp: 1700000000000 - i * 1000,
-          ),
-        ),
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            isLocalDemoModeProvider.overrideWithValue(true),
-            videoControllerPoolProvider.overrideWith((ref) => pool),
-            homeFeedProvider.overrideWithValue(AsyncValue.data(items)),
-            videoAuthorProfileProvider.overrideWith(
-              (ref, uid) => Future.value(
-                ProfileModel(userId: uid, username: 'user_$uid', fullname: 'User'),
-              ),
+        final items = List<FeedItem>.generate(
+          6,
+          (i) => VideoItem(
+            VideoModel(
+              videoId: 'vid_$i',
+              videoUri: 'https://example.com/vid_$i.mp4',
+              authorId: 'auth_$i',
+              username: 'nongdan_$i',
+              description: 'Video $i #dalat',
+              moderationStatus: 'approved',
+              isPublic: true,
+              timestamp: 1700000000000 - i * 1000,
             ),
-          ],
-          child: const MaterialApp(home: VideoFeedScreen()),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
+          ),
+        );
 
-      expect(pool.activeVideoId, 'vid_0');
-      expect(pool.debugPlayingVideoIds(), ['vid_0']);
-      expect(pool.activeControllerCount, lessThanOrEqualTo(4));
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              isLocalDemoModeProvider.overrideWithValue(true),
+              videoControllerPoolProvider.overrideWith((ref) => pool),
+              homeFeedProvider.overrideWithValue(AsyncValue.data(items)),
+              videoAuthorProfileProvider.overrideWith(
+                (ref, uid) => Future.value(
+                  ProfileModel(
+                    userId: uid,
+                    username: 'user_$uid',
+                    fullname: 'User',
+                  ),
+                ),
+              ),
+            ],
+            child: const MaterialApp(home: VideoFeedScreen()),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
 
-      // Swipe down to page 1 (use bounded pumps because VideoOverlay marquee repeats infinitely)
-      await tester.drag(find.byType(PageView), const Offset(0, -600));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+        expect(pool.activeVideoId, 'vid_0');
+        expect(pool.debugPlayingVideoIds(), ['vid_0']);
+        expect(pool.activeControllerCount, lessThanOrEqualTo(4));
 
-      expect(pool.activeVideoId, 'vid_1');
-      expect(pool.debugPlayingVideoIds(), ['vid_1']);
-      expect(pool.debugUnmutedVideoIds(), ['vid_1']);
+        // Swipe down to page 1 (use bounded pumps because VideoOverlay marquee repeats infinitely)
+        await tester.drag(find.byType(PageView), const Offset(0, -600));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
-      // Simulate app background / lock -> pauses all playback
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      await tester.pump();
-      expect(pool.debugPlayingVideoIds(), isEmpty);
-      expect(pool.debugUnmutedVideoIds(), isEmpty);
+        expect(pool.activeVideoId, 'vid_1');
+        expect(pool.debugPlayingVideoIds(), ['vid_1']);
+        expect(pool.debugUnmutedVideoIds(), ['vid_1']);
 
-      // Resume app -> resumes active video
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pump();
-      expect(pool.debugPlayingVideoIds(), ['vid_1']);
-    });
+        // Simulate app background / lock -> pauses all playback
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        expect(pool.debugPlayingVideoIds(), isEmpty);
+        expect(pool.debugUnmutedVideoIds(), isEmpty);
+
+        // Resume app -> resumes active video
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pump();
+        expect(pool.debugPlayingVideoIds(), ['vid_1']);
+      },
+    );
   });
 }

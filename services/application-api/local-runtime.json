@@ -1,0 +1,9 @@
+{
+  "projectId": "mytiktokclone-f9789",
+  "apiHost": "127.0.0.1",
+  "apiPort": 8081,
+  "flutterWebHost": "127.0.0.1",
+  "flutterWebPort": 8082,
+  "adminWebPort": 3000,
+  "origins": ["http://127.0.0.1:8082", "http://localhost:8082", "http://127.0.0.1:3000", "http://localhost:3000", "http://192.168.1.83:8082", "http://192.168.1.83:3000"]
+}

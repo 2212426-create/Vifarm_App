@@ -1,3 +1,4 @@
+import '../../../core/media/cloudinary_image.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../profile/providers/profile_provider.dart';
 import '../models/comment_model.dart';
 import '../providers/comment_provider.dart';
+import 'edit_comment_dialog.dart';
 
 /// Widget hiển thị một dòng bình luận hoặc các nút thao tác đặc biệt (Xem thêm/Thu gọn)
 class CommentTile extends ConsumerWidget {
@@ -100,7 +102,9 @@ class CommentTile extends ConsumerWidget {
         currentUserId != null && comment.authorId == currentUserId;
 
     return GestureDetector(
-      onLongPress: isMyComment ? () => _showDeleteDialog(context, ref) : null,
+      onLongPress: isMyComment && comment.content.trim().isNotEmpty
+          ? () => _showAuthorActions(context, ref)
+          : null,
       child: Padding(
         padding: EdgeInsets.only(
           left: isReply ? 52.0 : 12.0,
@@ -124,7 +128,10 @@ class CommentTile extends ConsumerWidget {
                 child: ClipOval(
                   child: avatarUrl.isNotEmpty
                       ? CachedNetworkImage(
-                          imageUrl: avatarUrl,
+                          imageUrl: cloudinaryImageDelivery(
+                            avatarUrl,
+                            displayWidth: 40,
+                          ),
                           fit: BoxFit.cover,
                           memCacheWidth: 80,
                           placeholder: (context, url) => const Icon(
@@ -249,6 +256,40 @@ class CommentTile extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _showAuthorActions(BuildContext context, WidgetRef ref) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Sửa bình luận'),
+              onTap: () => Navigator.pop(ctx, 'edit'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Xóa bình luận'),
+              onTap: () => Navigator.pop(ctx, 'delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted ||
+        ref.read(currentUserProvider)?.uid != comment.authorId)
+      return;
+    if (action == 'edit') {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => EditCommentDialog(comment: comment),
+      );
+    } else if (action == 'delete') {
+      _showDeleteDialog(context, ref);
+    }
   }
 
   void _showDeleteDialog(BuildContext context, WidgetRef ref) {

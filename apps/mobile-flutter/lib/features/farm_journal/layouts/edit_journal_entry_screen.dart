@@ -1,9 +1,12 @@
+import '../../../core/router/detail_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../models/journal_model.dart';
+import '../models/journal_video_link.dart';
 import '../repositories/journal_repository.dart';
 
 /// Màn hình chỉnh sửa mục nhật ký (hỗ trợ điều chỉnh ngày thực hiện recordDate hoặc xóa mục)
@@ -18,10 +21,12 @@ class EditJournalEntryScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<EditJournalEntryScreen> createState() => _EditJournalEntryScreenState();
+  ConsumerState<EditJournalEntryScreen> createState() =>
+      _EditJournalEntryScreenState();
 }
 
-class _EditJournalEntryScreenState extends ConsumerState<EditJournalEntryScreen> {
+class _EditJournalEntryScreenState
+    extends ConsumerState<EditJournalEntryScreen> {
   final _formKey = GlobalKey<FormState>();
 
   final _titleController = TextEditingController();
@@ -64,23 +69,36 @@ class _EditJournalEntryScreenState extends ConsumerState<EditJournalEntryScreen>
     _notesController.text = entry.notes;
     _stageController.text = entry.growthStage;
     _videoUrlController.text = entry.attachedVideoUrl ?? '';
-    _recordDate = DateUtils.dateOnly(DateTime.fromMillisecondsSinceEpoch(entry.recordDate));
+    _recordDate = DateUtils.dateOnly(
+      DateTime.fromMillisecondsSinceEpoch(entry.recordDate),
+    );
     _privacy = entry.privacy;
     _isInitialized = true;
   }
 
   Future<void> _submit(JournalModel journal) async {
-    if (!_formKey.currentState!.validate() || _recordDate == null || _originalEntry == null) return;
+    final uid = ref.read(currentUserProvider)?.uid;
+    if (_isLoading ||
+        uid != journal.ownerId ||
+        !_formKey.currentState!.validate() ||
+        _recordDate == null ||
+        _originalEntry == null)
+      return;
 
     final now = DateTime.now();
     final today = DateUtils.dateOnly(now);
-    final seasonStartDate = DateUtils.dateOnly(DateTime.fromMillisecondsSinceEpoch(journal.startDate));
+    final seasonStartDate = DateUtils.dateOnly(
+      DateTime.fromMillisecondsSinceEpoch(journal.startDate),
+    );
 
     if (_recordDate!.isBefore(seasonStartDate)) {
-      final startStr = '${seasonStartDate.day.toString().padLeft(2, '0')}/${seasonStartDate.month.toString().padLeft(2, '0')}/${seasonStartDate.year}';
+      final startStr =
+          '${seasonStartDate.day.toString().padLeft(2, '0')}/${seasonStartDate.month.toString().padLeft(2, '0')}/${seasonStartDate.year}';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Ngày thực hiện không được trước ngày bắt đầu mùa vụ ($startStr).'),
+          content: Text(
+            'Ngày thực hiện không được trước ngày bắt đầu mùa vụ ($startStr).',
+          ),
           backgroundColor: Colors.red,
         ),
       );
@@ -98,7 +116,7 @@ class _EditJournalEntryScreenState extends ConsumerState<EditJournalEntryScreen>
     }
 
     setState(() => _isLoading = true);
-
+    var committed = false;
     try {
       final updatedEntry = JournalEntryModel(
         id: _originalEntry!.id,
@@ -108,40 +126,57 @@ class _EditJournalEntryScreenState extends ConsumerState<EditJournalEntryScreen>
         growthStage: _stageController.text.trim(),
         title: _titleController.text.trim(),
         notes: _notesController.text.trim(),
-        attachedVideoUrl: _videoUrlController.text.trim().isNotEmpty ? _videoUrlController.text.trim() : null,
+        attachedVideoUrl: _videoUrlController.text.trim().isNotEmpty
+            ? _videoUrlController.text.trim()
+            : null,
         attachedImageUrls: _originalEntry!.attachedImageUrls,
         privacy: _privacy,
       );
 
-      await ref.read(journalRepositoryProvider).updateJournalEntry(updatedEntry);
+      await ref
+          .read(journalRepositoryProvider)
+          .updateJournalEntry(updatedEntry, expected: _originalEntry);
+      committed = true;
 
-      if (mounted) {
+      if (mounted && ref.read(currentUserProvider)?.uid == uid) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Cập nhật mục nhật ký thành công!')),
         );
-        context.pop();
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/journal/${Uri.encodeComponent(widget.journalId)}');
+        }
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && ref.read(currentUserProvider)?.uid == uid) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Lỗi khi cập nhật mục nhật ký: $e')),
         );
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && !committed) setState(() => _isLoading = false);
     }
   }
 
   Future<void> _deleteEntry() async {
+    final uid = ref.read(currentUserProvider)?.uid;
+    if (_isLoading || uid == null || _originalEntry == null) return;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Xóa mục ghi chép này?'),
         content: const Text('Hành động này sẽ xóa vĩnh viễn mục ghi chép này.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Hủy'),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Xóa'),
           ),
@@ -149,54 +184,93 @@ class _EditJournalEntryScreenState extends ConsumerState<EditJournalEntryScreen>
       ),
     );
 
-    if (confirm != true) return;
+    if (confirm != true ||
+        !mounted ||
+        _isLoading ||
+        ref.read(currentUserProvider)?.uid != uid)
+      return;
 
     setState(() => _isLoading = true);
+    var committed = false;
     try {
-      await ref.read(journalRepositoryProvider).deleteJournalEntry(widget.journalId, widget.entryId);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã xóa mục ghi chép!')),
-        );
-        context.pop();
+      await ref
+          .read(journalRepositoryProvider)
+          .deleteJournalEntry(
+            widget.journalId,
+            widget.entryId,
+            expected: _originalEntry,
+          );
+      committed = true;
+      if (mounted && ref.read(currentUserProvider)?.uid == uid) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Đã xóa mục ghi chép!')));
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/journal/${Uri.encodeComponent(widget.journalId)}');
+        }
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Lỗi khi xóa mục ghi chép: $e')),
-        );
+      if (mounted && ref.read(currentUserProvider)?.uid == uid) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Lỗi khi xóa mục ghi chép: $e')));
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && !committed) setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final journalAsync = ref.watch(journalDetailStreamProvider(widget.journalId));
-    final entriesAsync = ref.watch(journalEntriesStreamProvider(widget.journalId));
+    final journalAsync = ref.watch(
+      journalDetailStreamProvider(widget.journalId),
+    );
+    final entriesAsync = ref.watch(
+      journalEntriesStreamProvider(widget.journalId),
+    );
+    final uid = ref.watch(currentUserProvider.select((user) => user?.uid));
+    final canManage =
+        uid != null &&
+        !journalAsync.isLoading &&
+        !journalAsync.hasError &&
+        journalAsync.valueOrNull?.ownerId == uid;
     final today = DateUtils.dateOnly(DateTime.now());
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: DetailAppBar(
         title: const Text('Sửa Mục Nhật Ký'),
         actions: [
           IconButton(
             icon: const Icon(Icons.delete_outline, color: Colors.red),
             tooltip: 'Xóa mục này',
-            onPressed: _isLoading ? null : _deleteEntry,
+            onPressed: _isLoading || !canManage ? null : _deleteEntry,
           ),
         ],
       ),
       body: journalAsync.when(
+        skipLoadingOnRefresh: false,
+        skipError: false,
         data: (journal) {
           if (journal == null) {
-            return const Center(child: Text('Không tìm thấy thông tin mùa vụ.'));
+            return const Center(
+              child: Text('Không tìm thấy thông tin mùa vụ.'),
+            );
+          }
+          if (!canManage) {
+            return const Center(
+              child: Text('Bạn không có quyền sửa nhật ký này.'),
+            );
           }
 
-          final seasonStartDate = DateUtils.dateOnly(DateTime.fromMillisecondsSinceEpoch(journal.startDate));
+          final seasonStartDate = DateUtils.dateOnly(
+            DateTime.fromMillisecondsSinceEpoch(journal.startDate),
+          );
 
           return entriesAsync.when(
+            skipLoadingOnRefresh: false,
+            skipError: false,
             data: (entries) {
               final entry = entries.firstWhere(
                 (e) => e.id == widget.entryId,
@@ -212,7 +286,9 @@ class _EditJournalEntryScreenState extends ConsumerState<EditJournalEntryScreen>
               );
 
               if (entry.id.isEmpty) {
-                return const Center(child: Text('Mục ghi chép này không tồn tại hoặc đã bị xóa.'));
+                return const Center(
+                  child: Text('Mục ghi chép này không tồn tại hoặc đã bị xóa.'),
+                );
               }
 
               _initFromEntry(entry);
@@ -233,19 +309,31 @@ class _EditJournalEntryScreenState extends ConsumerState<EditJournalEntryScreen>
                             children: [
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
-                                leading: const Icon(Icons.event, color: AppColors.primary),
+                                leading: const Icon(
+                                  Icons.event,
+                                  color: AppColors.primary,
+                                ),
                                 title: const Text('Ngày thực hiện *'),
                                 subtitle: Text(
                                   _recordDate != null
                                       ? '${_recordDate!.day.toString().padLeft(2, '0')}/${_recordDate!.month.toString().padLeft(2, '0')}/${_recordDate!.year}'
                                       : 'Chọn ngày',
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.primary),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                    color: AppColors.primary,
+                                  ),
                                 ),
                                 trailing: const Icon(Icons.edit_calendar),
                                 onTap: () async {
-                                  final initial = _recordDate != null && _recordDate!.isBefore(seasonStartDate)
+                                  final initial =
+                                      _recordDate != null &&
+                                          _recordDate!.isBefore(seasonStartDate)
                                       ? seasonStartDate
-                                      : (_recordDate != null && _recordDate!.isAfter(today) ? today : (_recordDate ?? today));
+                                      : (_recordDate != null &&
+                                                _recordDate!.isAfter(today)
+                                            ? today
+                                            : (_recordDate ?? today));
 
                                   final picked = await showDatePicker(
                                     context: context,
@@ -254,13 +342,20 @@ class _EditJournalEntryScreenState extends ConsumerState<EditJournalEntryScreen>
                                     lastDate: today,
                                   );
                                   if (picked != null) {
-                                    setState(() => _recordDate = DateUtils.dateOnly(picked));
+                                    setState(
+                                      () => _recordDate = DateUtils.dateOnly(
+                                        picked,
+                                      ),
+                                    );
                                   }
                                 },
                               ),
                               const Text(
                                 'Gợi ý: Chọn ngày công việc thực sự diễn ra. Bạn có thể ghi bù từ ngày bắt đầu mùa vụ.',
-                                style: TextStyle(fontSize: 11, color: Colors.grey),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey,
+                                ),
                               ),
                             ],
                           ),
@@ -273,12 +368,17 @@ class _EditJournalEntryScreenState extends ConsumerState<EditJournalEntryScreen>
                         decoration: const InputDecoration(
                           labelText: 'Tiêu đề công việc *',
                         ),
-                        validator: (val) => val == null || val.trim().isEmpty ? 'Vui lòng nhập tiêu đề' : null,
+                        validator: (val) => val == null || val.trim().isEmpty
+                            ? 'Vui lòng nhập tiêu đề'
+                            : null,
                       ),
                       const SizedBox(height: 12),
 
                       // Giai đoạn
-                      const Text('Giai đoạn cây trồng:', style: TextStyle(fontWeight: FontWeight.bold)),
+                      const Text(
+                        'Giai đoạn cây trồng:',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
                       const SizedBox(height: 6),
                       Wrap(
                         spacing: 6,
@@ -311,12 +411,20 @@ class _EditJournalEntryScreenState extends ConsumerState<EditJournalEntryScreen>
                         decoration: const InputDecoration(
                           labelText: 'Ghi chú công việc / Tình trạng cây *',
                         ),
-                        validator: (val) => val == null || val.trim().isEmpty ? 'Vui lòng nhập ghi chú' : null,
+                        validator: (val) => val == null || val.trim().isEmpty
+                            ? 'Vui lòng nhập ghi chú'
+                            : null,
                       ),
                       const SizedBox(height: 16),
 
                       TextFormField(
                         controller: _videoUrlController,
+                        validator: (value) =>
+                            value == null ||
+                                value.trim().isEmpty ||
+                                journalVideoId(value) != null
+                            ? null
+                            : 'Nhập ID hoặc liên kết chia sẻ video ViFarm hợp lệ.',
                         decoration: const InputDecoration(
                           labelText: 'Link video kỹ thuật đính kèm (nếu có)',
                           prefixIcon: Icon(Icons.video_library),
@@ -331,7 +439,8 @@ class _EditJournalEntryScreenState extends ConsumerState<EditJournalEntryScreen>
                               title: const Text('Công khai'),
                               value: 'public',
                               groupValue: _privacy,
-                              onChanged: (val) => setState(() => _privacy = val!),
+                              onChanged: (val) =>
+                                  setState(() => _privacy = val!),
                             ),
                           ),
                           Expanded(
@@ -339,7 +448,8 @@ class _EditJournalEntryScreenState extends ConsumerState<EditJournalEntryScreen>
                               title: const Text('Riêng tư'),
                               value: 'private',
                               groupValue: _privacy,
-                              onChanged: (val) => setState(() => _privacy = val!),
+                              onChanged: (val) =>
+                                  setState(() => _privacy = val!),
                             ),
                           ),
                         ],
@@ -352,7 +462,9 @@ class _EditJournalEntryScreenState extends ConsumerState<EditJournalEntryScreen>
                         child: ElevatedButton(
                           onPressed: _isLoading ? null : () => _submit(journal),
                           child: _isLoading
-                              ? const CircularProgressIndicator(color: Colors.white)
+                              ? const CircularProgressIndicator(
+                                  color: Colors.white,
+                                )
                               : const Text('Lưu Thay Đổi'),
                         ),
                       ),

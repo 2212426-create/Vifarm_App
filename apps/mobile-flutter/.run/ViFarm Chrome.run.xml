@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="ViFarm Chrome" type="FlutterRunConfigurationType" factoryName="Flutter">
+    <option name="filePath" value="$PROJECT_DIR$/lib/main.dart" />
+    <option name="additionalArgs" value="--web-hostname=127.0.0.1 --web-port=8082 --dart-define-from-file=config/local-chrome.json --dart-define=CLOUDINARY_CLOUD_NAME=dbxinpidm --dart-define=CLOUDINARY_UPLOAD_PRESET=toptopclone" />
+    <method v="2" />
+  </configuration>
+</component>

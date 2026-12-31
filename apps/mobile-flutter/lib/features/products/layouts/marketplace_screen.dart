@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -6,7 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/safe_image.dart';
 import '../../cart/providers/cart_provider.dart';
 import '../models/product_model.dart';
-import '../repositories/product_repository.dart';
+import '../repositories/product_pager.dart';
 
 /// Màn hình Chợ Nông Sản & Vật Tư Nông Nghiệp
 class MarketplaceScreen extends ConsumerStatefulWidget {
@@ -17,6 +18,8 @@ class MarketplaceScreen extends ConsumerStatefulWidget {
 }
 
 class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
+  Timer? _searchDebounce;
+  String _debouncedQuery = '';
   String _selectedCategory = 'Tất cả';
   String _selectedProvince = 'Tất cả';
   String _selectedDistrict = 'Tất cả';
@@ -170,6 +173,7 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -179,14 +183,18 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cartCount = ref.watch(cartItemCountProvider);
 
-    final productsAsync = ref.watch(
-      marketplaceProductsStreamProvider((
-        category: _selectedCategory,
-        region: _effectiveRegionFilter,
-        saleType: _selectedSaleType,
-        query: _searchController.text,
-      )),
-    );
+    final pageProvider = productPagerProvider((
+      seller: null,
+      owner: false,
+      status: null,
+      category: _selectedCategory,
+      region: _effectiveRegionFilter,
+      saleType: _selectedSaleType,
+      query: _debouncedQuery,
+    ));
+    final page = ref.watch(pageProvider);
+    final pager = ref.read(pageProvider.notifier);
+    final productsAsync = page.content;
 
     return Scaffold(
       appBar: AppBar(
@@ -257,6 +265,8 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                         ? IconButton(
                             icon: const Icon(Icons.clear),
                             onPressed: () {
+                              _searchDebounce?.cancel();
+                              _debouncedQuery = '';
                               _searchController.clear();
                               setState(() {});
                             },
@@ -267,7 +277,16 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                       vertical: 10,
                     ),
                   ),
-                  onChanged: (val) => setState(() {}),
+                  onChanged: (val) {
+                    setState(() {});
+                    _searchDebounce?.cancel();
+                    _searchDebounce = Timer(
+                      const Duration(milliseconds: 350),
+                      () {
+                        if (mounted) setState(() => _debouncedQuery = val);
+                      },
+                    );
+                  },
                 ),
 
                 // Gợi ý tìm kiếm tức thì theo chữ cái đầu (VD: L -> Lúa, S -> Sầu riêng)
@@ -283,6 +302,8 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                         final suggestion = _matchingSuggestions[index];
                         return InkWell(
                           onTap: () {
+                            _searchDebounce?.cancel();
+                            _debouncedQuery = suggestion;
                             _searchController.text = suggestion;
                             setState(() {});
                           },
@@ -510,7 +531,11 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
                               : AppColors.lightTextHint,
                         ),
                         const SizedBox(height: 12),
-                        const Text('Không tìm thấy sản phẩm phù hợp.'),
+                        Text(
+                          page.hasMore
+                              ? 'Chưa có kết quả trong các trang đã tải.'
+                              : 'Không tìm thấy sản phẩm phù hợp.',
+                        ),
                       ],
                     ),
                   );
@@ -534,13 +559,13 @@ class _MarketplaceScreenState extends ConsumerState<MarketplaceScreen> {
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, stack) => Center(
                 child: TextButton(
-                  onPressed: () =>
-                      ref.invalidate(marketplaceProductsStreamProvider),
+                  onPressed: () => pager.refresh(),
                   child: const Text('Không tải được sản phẩm. Thử lại'),
                 ),
               ),
             ),
           ),
+          ProductPageControls(page: page, pager: pager),
         ],
       ),
     );

@@ -14,6 +14,7 @@ import os
 import threading
 import time
 import urllib.request
+from urllib.parse import urlparse
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,6 +36,28 @@ def behavior_label(is_like, play_time_ms):
 # =============================================================================
 
 def _http_json(url, method="GET", payload=None, timeout=10):
+    # Local serving may use the operator's existing ADC for metadata reads.
+    # Never forward that credential to arbitrary URLs or media providers.
+    if os.environ.get("RECSYS_USE_ADC") == "true":
+        target, database = urlparse(url), urlparse(RTDB_URL)
+        trusted_database = f"{PROJECT_ID}-default-rtdb.firebaseio.com"
+        if database.scheme != "https" or database.hostname != trusted_database:
+            raise ValueError("ADC metadata reads require the configured project's Firebase database host")
+        if target.scheme == "https" and target.hostname in ("firestore.googleapis.com", trusted_database):
+            import google.auth
+            from google.auth.transport.requests import AuthorizedSession
+            credential, detected = google.auth.default(scopes=[
+                "https://www.googleapis.com/auth/cloud-platform",
+                "https://www.googleapis.com/auth/firebase.database",
+                "https://www.googleapis.com/auth/userinfo.email",
+            ])
+            project = detected or getattr(credential, "quota_project_id", None)
+            if project and project != PROJECT_ID:
+                raise ValueError("ADC project differs from the configured RecSys project")
+            with AuthorizedSession(credential) as session:
+                response = session.request(method, url, json=payload, timeout=timeout)
+                response.raise_for_status()
+                return response.json() if response.content else None
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(url, data=data, method=method,
                                  headers={"Content-Type": "application/json"})

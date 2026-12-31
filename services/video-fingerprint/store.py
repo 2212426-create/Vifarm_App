@@ -62,13 +62,14 @@ def _sha256_bytes(data: bytes) -> str:
 class PrivateBlobStore:
     """Private content-addressed storage for pHash & DINOv2 embeddings (never directly client-readable)."""
 
-    def __init__(self, runtime_dir: Path | str):
+    def __init__(self, runtime_dir: Path | str, *, create: bool = True):
         self.root = Path(runtime_dir).resolve()
         self.blobs_dir = self.root / "blobs"
         self.phash_dir = self.blobs_dir / "phash"
         self.dino_dir = self.blobs_dir / "dinov2"
-        self.phash_dir.mkdir(parents=True, exist_ok=True)
-        self.dino_dir.mkdir(parents=True, exist_ok=True)
+        if create:
+            self.phash_dir.mkdir(parents=True, exist_ok=True)
+            self.dino_dir.mkdir(parents=True, exist_ok=True)
 
     def _atomic_write(self, dest: Path, data: bytes) -> str:
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -181,16 +182,25 @@ class PrivateBlobStore:
 class CoordinatorStore:
     """SQLite WAL ACID coordinator for videos, gallery_index, analysis_jobs, results & admin queue."""
 
-    def __init__(self, runtime_dir: Path | str = DEFAULT_RUNTIME_DIR, db_path: Path | str | None = None):
+    def __init__(self, runtime_dir: Path | str = DEFAULT_RUNTIME_DIR, db_path: Path | str | None = None,
+                 *, read_only: bool = False):
         self.runtime_dir = Path(runtime_dir).resolve()
-        self.runtime_dir.mkdir(parents=True, exist_ok=True)
+        self.read_only = read_only
+        if not read_only:
+            self.runtime_dir.mkdir(parents=True, exist_ok=True)
         self.storage_root = self.runtime_dir / "storage"
-        self.storage_root.mkdir(parents=True, exist_ok=True)
+        if not read_only:
+            self.storage_root.mkdir(parents=True, exist_ok=True)
         self.db_path = Path(db_path).resolve() if db_path else (self.runtime_dir / "coordinator.db")
-        self.blobs = PrivateBlobStore(self.runtime_dir)
-        self._init_db()
+        self.blobs = PrivateBlobStore(self.runtime_dir, create=not read_only)
+        if not read_only:
+            self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
+        if self.read_only:
+            conn = sqlite3.connect(self.db_path.as_uri() + "?mode=ro", uri=True, timeout=30.0)
+            conn.row_factory = sqlite3.Row
+            return conn
         conn = sqlite3.connect(str(self.db_path), timeout=30.0, isolation_level=None)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
@@ -1520,6 +1530,7 @@ class CoordinatorStore:
                 job["status"] != "leased"
                 or job["claim_token"] != claim_token
                 or int(job["lease_epoch"]) != int(lease_epoch)
+                or float(job["lease_expires_at"] or 0.0) <= now_ts
             ):
                 conn.execute("COMMIT")
                 return {"ok": False, "code": "LEASE_LOST"}

@@ -1,5 +1,6 @@
+import '../../../core/services/application_api.dart';
 import '../../auth/providers/auth_provider.dart';
-import 'package:flutter/foundation.dart' show kReleaseMode, mapEquals, debugPrint;
+import 'package:flutter/foundation.dart' show mapEquals;
 import '../../delivery/models/shipping_configuration.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../cart/models/cart_validation.dart';
@@ -17,34 +18,42 @@ import '../models/order_model.dart';
 final orderRepositoryProvider = Provider<OrderRepository>((ref) {
   return OrderRepository(
     firestore: ref.watch(firestoreProvider),
-    localTransactionTesting: true,
+    api: ApplicationApi(),
   );
 });
 
-final userOrdersStreamProvider =
-    StreamProvider.family<List<OrderModel>, String>((ref, userId) {
+final userOrdersStreamProvider = StreamProvider.autoDispose
+    .family<List<OrderModel>, String>((ref, userId) {
       final user = ref.watch(currentUserProvider);
       if (user == null || user.uid != userId)
         return Stream.error(StateError('Authentication required'));
       return ref.watch(orderRepositoryProvider).watchUserOrders(userId);
     });
 
-final orderDetailStreamProvider = StreamProvider.family<OrderModel?, String>((
-  ref,
-  orderId,
-) {
-  if (ref.watch(currentUserProvider) == null)
-    return Stream.error(StateError('Authentication required'));
-  return ref.watch(orderRepositoryProvider).watchOrderDetail(orderId);
-});
+final orderDetailStreamProvider = StreamProvider.autoDispose
+    .family<OrderModel?, String>((ref, orderId) {
+      if (ref.watch(currentUserProvider) == null)
+        return Stream.error(StateError('Authentication required'));
+      return ref.watch(orderRepositoryProvider).watchOrderDetail(orderId);
+    });
 
 class OrderRepository {
   final FirebaseFirestore _firestore;
+  final ApplicationApi? _api;
+  final _statusRequests = <(String, String, String, int?, int?), String>{};
+  final _statusInFlight =
+      <(String, String, String, int?, int?), Future<void>>{};
+  int _statusSequence = 0;
 
   final String? Function() _currentUid;
   final bool localTransactionTesting;
   void _requireBackend() {
-    if (!localTransactionTesting || kReleaseMode)
+    // Production and debug builds use the authenticated Node service whenever
+    // an API client is available. The old guard rejected every normal
+    // repository (localTransactionTesting=false), so checkout and order-status
+    // calls never reached /v1/checkout in the real app. Direct Firestore
+    // transactions remain available only to explicit local test repositories.
+    if (_api == null && !localTransactionTesting)
       throw StateError(
         'Chưa có dịch vụ xác nhận giao dịch và tồn kho an toàn. Dữ liệu được giữ nguyên.',
       );
@@ -53,12 +62,43 @@ class OrderRepository {
   OrderRepository({
     required FirebaseFirestore firestore,
     this.localTransactionTesting = false,
+    ApplicationApi? api,
     String? Function()? currentUid,
-  }) : _firestore = firestore,
+  }) : _api = api ?? (localTransactionTesting ? null : ApplicationApi()),
+       _firestore = firestore,
        _currentUid =
            currentUid ?? (() => FirebaseAuth.instance.currentUser?.uid);
   String newCheckoutId() => _firestore.collection('orders').doc().id;
-  static const shippingFeePerSeller = 30000;
+  Future<Map<String, dynamic>> previewOrdersFromCart({
+    required String checkoutId,
+    required String contactPhone,
+    required String deliveryAddress,
+    required List<CartGroupModel> cartGroups,
+    required Map<String, String> selectedShippingMethods,
+    required Map<String, dynamic> deliveryAddressSnapshot,
+  }) async {
+    if (_api == null)
+      throw StateError('Báo giá cần dịch vụ xác nhận của ViFarm.');
+    return _api.post('/v1/checkout/quote', {
+      'requestId': checkoutId,
+      'items': [
+        for (final group in cartGroups)
+          for (final item in group.items.where(
+            (i) => i.isSelected && i.saleType == 'fixed_price',
+          ))
+            {
+              'productId': item.productId,
+              'variantId': item.variantId,
+              'quantity': item.quantity,
+            },
+      ],
+      'shippingMethods': selectedShippingMethods,
+      'contactPhone': contactPhone,
+      'deliveryAddress': deliveryAddress,
+      'deliveryAddressSnapshot': deliveryAddressSnapshot,
+    });
+  }
+
   void _buyer(String uid) {
     _requireBackend();
     if (_currentUid() != uid) {
@@ -100,15 +140,14 @@ class OrderRepository {
       }
 
       if (snapshot.docs.isEmpty) {
-        throw StateError(
-          'Không tìm thấy gian hàng của người bán.',
-        );
+        throw StateError('Không tìm thấy gian hàng của người bán.');
       }
       final approved = snapshot.docs
           .where((doc) => doc.data()['status'] == 'approved')
           .toList();
-      final targetDoc =
-          approved.isNotEmpty ? approved.first : snapshot.docs.first;
+      final targetDoc = approved.isNotEmpty
+          ? approved.first
+          : snapshot.docs.first;
       stores[seller] = targetDoc.reference;
     }
     return stores;
@@ -117,6 +156,8 @@ class OrderRepository {
   /// Stream danh sách đơn hàng liên quan đến user (là buyer hoặc seller)
   Stream<List<OrderModel>> watchUserOrders(String userId) {
     if (userId.isEmpty) return Stream.value([]);
+    if (_currentUid() != userId)
+      return Stream.error(StateError('Phiên đăng nhập đã thay đổi.'));
     return _firestore
         .collection('orders')
         .where(
@@ -127,6 +168,8 @@ class OrderRepository {
         )
         .snapshots()
         .map((snapshot) {
+          if (_currentUid() != userId)
+            throw StateError('Phiên đăng nhập đã thay đổi.');
           final orders = snapshot.docs
               .map((doc) => OrderModel.fromMap(doc.data(), doc.id))
               .toList();
@@ -138,8 +181,16 @@ class OrderRepository {
   /// Stream chi tiết 1 đơn hàng
   Stream<OrderModel?> watchOrderDetail(String orderId) {
     if (orderId.isEmpty) return Stream.value(null);
+    final viewer = _currentUid();
+    if (viewer == null) return Stream.error(StateError('Vui lòng đăng nhập.'));
     return _firestore.collection('orders').doc(orderId).snapshots().map((doc) {
+      if (_currentUid() != viewer)
+        throw StateError('Phiên đăng nhập đã thay đổi.');
       if (!doc.exists) return null;
+      if (doc.data()?['buyerId'] != viewer &&
+          doc.data()?['sellerId'] != viewer) {
+        throw StateError('Không có quyền xem đơn hàng này.');
+      }
       return OrderModel.fromMap(doc.data()!, doc.id);
     });
   }
@@ -155,7 +206,31 @@ class OrderRepository {
     Map<String, dynamic> deliveryAddressSnapshot = const {},
     String buyerNote = '',
     String? checkoutId,
+    String? checkoutQuoteId,
   }) async {
+    if (_api != null) {
+      final result = await _api.post('/v1/checkout', {
+        'requestId': checkoutId ?? newCheckoutId(),
+        if (checkoutQuoteId != null) 'checkoutQuoteId': checkoutQuoteId,
+        'items': [
+          for (final group in cartGroups)
+            for (final item in group.items.where(
+              (i) => i.isSelected && i.saleType == 'fixed_price',
+            ))
+              {
+                'productId': item.productId,
+                'variantId': item.variantId,
+                'quantity': item.quantity,
+              },
+        ],
+        'shippingMethods': selectedShippingMethods ?? {},
+        'contactPhone': contactPhone,
+        'deliveryAddress': deliveryAddress,
+        'deliveryAddressSnapshot': deliveryAddressSnapshot,
+        'buyerNote': buyerNote,
+      });
+      return List<String>.from(result['orderIds'] as List);
+    }
     _buyer(buyerId);
     final pickupOnly =
         cartGroups.isNotEmpty &&
@@ -194,12 +269,6 @@ class OrderRepository {
       throw StateError('Mã đặt hàng không hợp lệ.');
     }
 
-    debugPrint(
-      '[ORDER-01] VALIDATE_INPUT requestId=$requestId buyerId=$buyerId '
-      'selectedCount=${selected.length} groupsCount=${groups.length} '
-      'pickupOnly=$pickupOnly',
-    );
-
     final orderRefs = {
       for (final seller in groups.keys)
         seller: _firestore
@@ -214,12 +283,9 @@ class OrderRepository {
 
     try {
       final orderIds = await _firestore.runTransaction((tx) async {
-        debugPrint('[ORDER-05] TRANSACTION_START orderRefs=${orderRefs.values.map((r) => r.id).join(",")}');
-        debugPrint('[ORDER-05a] READ_RECEIPT ${receiptRef.path}');
         final receipt = await tx.get(receiptRef);
         final existing = <String, Map<String, dynamic>?>{};
         for (final entry in orderRefs.entries) {
-          debugPrint('[ORDER-05b] READ_EXISTING_ORDER ${entry.value.path}');
           existing[entry.key] = (await tx.get(entry.value)).data();
         }
         if (existing.values.every((data) => data != null)) {
@@ -276,7 +342,6 @@ class OrderRepository {
         }
         final storeRefs = await _stores(groups.keys);
         final cartRef = _firestore.collection('carts').doc(buyerId);
-        debugPrint('[ORDER-05c] READ_CART ${cartRef.path}');
         final cartDoc = await tx.get(cartRef);
         final serverCart = CartItemModel.parseItems(cartDoc.data()?['items']);
         for (final requested in selected) {
@@ -295,17 +360,21 @@ class OrderRepository {
         final stores = <String, StoreModel>{};
         final shippingConfigs = <String, ShippingConfiguration>{};
         for (final entry in storeRefs.entries) {
-          debugPrint('[ORDER-05d] READ_STORE ${entry.value.path}');
           final doc = await tx.get(entry.value);
           if (!doc.exists) throw StateError('Gian hàng không còn tồn tại.');
           final store = StoreModel.fromMap(doc.data()!, doc.id);
-          if (!store.canSell || (store.ownerId != entry.key && store.storeId != entry.key && doc.id != entry.key)) {
+          if (!store.canSell ||
+              (store.ownerId != entry.key &&
+                  store.storeId != entry.key &&
+                  doc.id != entry.key)) {
             throw StateError('Gian hàng chưa đủ điều kiện bán.');
           }
           stores[entry.key] = store;
           final rawConfig = doc.data()?['shippingConfiguration'];
           shippingConfigs[entry.key] = rawConfig is Map
-              ? ShippingConfiguration.fromMap(Map<String, dynamic>.from(rawConfig))
+              ? ShippingConfiguration.fromMap(
+                  Map<String, dynamic>.from(rawConfig),
+                )
               : ShippingConfiguration.defaultConfig;
         }
         final products = <String, ProductModel>{};
@@ -313,7 +382,6 @@ class OrderRepository {
           if (id.isEmpty || id.contains('/')) {
             throw StateError('Mã sản phẩm không hợp lệ.');
           }
-          debugPrint('[ORDER-05e] READ_PRODUCT reading products/$id');
           final doc = await tx.get(_firestore.collection('products').doc(id));
           if (!doc.exists) {
             throw StateError('Sản phẩm đã bị xóa. Vui lòng kiểm tra giỏ.');
@@ -334,37 +402,31 @@ class OrderRepository {
             final product = entry.value;
             final store = stores[item.sellerId];
 
-            debugPrint('[ORDER-STORE-01] PRODUCT_LOOKUP id=${product.id} name=${product.name} storeId=${product.storeId} sellerId=${product.sellerId}');
             if (store == null) {
-              debugPrint('[ORDER-STORE-02] STORE_LOOKUP failed for sellerId=${item.sellerId}');
               throw StateError('Gian hàng không tồn tại.');
             }
-            debugPrint('[ORDER-STORE-02] STORE_LOOKUP storeId=${store.storeId} ownerId=${store.ownerId} status=${store.status} operatingStatus=${store.operatingStatus}');
 
-            final isOwnerMatch = product.sellerId == store.ownerId ||
+            final isOwnerMatch =
+                product.sellerId == store.ownerId ||
                 product.sellerId == store.storeId ||
                 item.sellerId == store.ownerId ||
                 item.sellerId == store.storeId;
-            debugPrint('[ORDER-STORE-03] OWNER_MATCH result=$isOwnerMatch (product.sellerId=${product.sellerId}, store.ownerId=${store.ownerId}, item.sellerId=${item.sellerId})');
 
             final isStoreApproved = store.canSell;
-            debugPrint('[ORDER-STORE-04] STORE_APPROVAL canSell=$isStoreApproved (status=${store.status}, operatingStatus=${store.operatingStatus})');
 
             bool isStoreIdValid = true;
             if (product.storeId != null && product.storeId!.isNotEmpty) {
-              isStoreIdValid = product.storeId == store.storeId ||
+              isStoreIdValid =
+                  product.storeId == store.storeId ||
                   product.storeId == store.ownerId ||
                   product.storeId == product.sellerId ||
                   product.storeId == item.sellerId ||
                   store.storeId == item.sellerId;
             }
-            debugPrint('[ORDER-STORE-05] PRODUCT_VALIDATION storeIdValid=$isStoreIdValid (product.storeId=${product.storeId}, store.storeId=${store.storeId})');
 
             if (!isOwnerMatch || !isStoreApproved || !isStoreIdValid) {
-              debugPrint('[ORDER-STORE-06] VALIDATION_RESULT FAILED - isOwnerMatch=$isOwnerMatch, isStoreApproved=$isStoreApproved, isStoreIdValid=$isStoreIdValid');
               throw StateError('Sản phẩm không thuộc gian hàng được xác minh.');
             }
-            debugPrint('[ORDER-STORE-06] VALIDATION_RESULT PASSED for product ${product.id}');
 
             if (checked.unitPrice != item.unitPrice ||
                 checked.unit != item.unit) {
@@ -372,12 +434,10 @@ class OrderRepository {
                 'Giá hoặc đơn vị đã thay đổi. Vui lòng tải lại giỏ trước khi xác nhận.',
               );
             }
-            debugPrint('[ORDER-03] VALIDATE_STOCK product=${entry.key} requested=${item.quantity} available=${entry.value.stock}');
           }
           stockUpdates[entry.key] = stockAfterPurchase(entry.value, rows);
         }
         for (final entry in stockUpdates.entries) {
-          debugPrint('[ORDER-07] UPDATE_STOCK tx.update products/${entry.key}');
           tx.update(
             _firestore.collection('products').doc(entry.key),
             entry.value,
@@ -399,8 +459,6 @@ class OrderRepository {
                   .any((m) => m.id == method.id)) {
             throw StateError('Địa chỉ không thuộc khu vực giao hàng.');
           }
-
-          debugPrint('[ORDER-04] VALIDATE_SHIPPING seller=${entry.key} method=${method.id} fee=${method.baseFee}');
 
           final snapshots = entry.value.map((item) {
             final live = validateCartItem(item, products[item.productId]);
@@ -458,7 +516,6 @@ class OrderRepository {
             updatedAt: now,
           );
 
-          debugPrint('[ORDER-06] WRITE_ORDER setting doc orders/${orderRefs[entry.key]!.id}');
           tx.set(orderRefs[entry.key]!, {
             ...order.toMap(),
             'checkoutId': requestId,
@@ -480,26 +537,20 @@ class OrderRepository {
             remaining.add(item.copyWith(quantity: item.quantity - bought));
           }
         }
-        debugPrint('[ORDER-08] UPDATE_CART tx.set carts/$buyerId remainingCount=${remaining.length}');
         tx.set(cartRef, {
           'items': remaining.map((item) => item.toStoredValue()).toList(),
           'updatedAt': now,
         }, SetOptions(merge: true));
-        debugPrint('[ORDER-08b] STAGE_RECEIPT_WRITE ${receiptRef.path}');
         tx.set(receiptRef, {
           'buyerId': buyerId,
           'orderIds': orderRefs.values.map((ref) => ref.id).toList(),
           'createdAt': now,
         });
-        debugPrint('[ORDER-08c] TRANSACTION_COMMITTING committing all staged operations');
         return orderRefs.values.map((ref) => ref.id).toList();
       });
 
-      debugPrint('[ORDER-09] COMMITTED orderIds=${orderIds.join(",")}');
       return orderIds;
     } catch (e) {
-      final code = e is FirebaseException ? e.code : 'unknown';
-      debugPrint('[ORDER-09] FAILED code=$code message=$e');
       rethrow;
     }
   }
@@ -511,6 +562,16 @@ class OrderRepository {
     required String contactPhone,
     Map<String, dynamic> deliveryAddressSnapshot = const {},
   }) async {
+    if (_api != null) {
+      final result = await _api
+          .post('/v1/quotes/${Uri.encodeComponent(quote.id)}/accept', {
+            'version': version.version,
+            'contactPhone': contactPhone,
+            'deliveryAddress': deliveryAddress,
+            'deliveryAddressSnapshot': deliveryAddressSnapshot,
+          });
+      return (result['orderIds'] as List).single as String;
+    }
     _buyer(quote.buyerId);
     if (quote.buyerId == quote.sellerId) {
       throw StateError('Không thể tự mua sản phẩm của mình.');
@@ -658,7 +719,57 @@ class OrderRepository {
   Future<void> updateOrderStatus({
     required String orderId,
     required String newStatus,
+    int? expectedUpdatedAt,
+    int? expectedTimelineLength,
   }) async {
+    if (_api != null) {
+      final uid = _currentUid();
+      if (uid == null) throw StateError('Vui lòng đăng nhập.');
+      final key = (
+        uid,
+        orderId,
+        newStatus,
+        expectedUpdatedAt,
+        expectedTimelineLength,
+      );
+      final inFlight = _statusInFlight[key];
+      if (inFlight != null) return inFlight;
+      // Keep the same action ID after an uncertain ACK, but a confirmed action
+      // must not consume that status forever (e.g. failed delivery -> shipping).
+      final requestId = _statusRequests.putIfAbsent(
+        key,
+        () =>
+            'order_${DateTime.now().microsecondsSinceEpoch}_${_statusSequence++}',
+      );
+      final pending = () async {
+        try {
+          await _api.post('/v1/orders/${Uri.encodeComponent(orderId)}/status', {
+            'requestId': requestId,
+            'status': newStatus,
+            if (expectedUpdatedAt != null)
+              'expectedUpdatedAt': expectedUpdatedAt,
+            if (expectedTimelineLength != null)
+              'expectedTimelineLength': expectedTimelineLength,
+          });
+          _statusRequests.remove(key);
+          if (_currentUid() != uid) {
+            throw StateError('Phiên đăng nhập đã thay đổi.');
+          }
+        } on ApplicationApiException catch (error) {
+          // A received rejection is conclusive; only uncertain delivery keeps
+          // the pending action identity for an explicit user retry.
+          if (error.statusCode < 500 && error.statusCode != 408) {
+            _statusRequests.remove(key);
+          }
+          rethrow;
+        } finally {
+          _statusInFlight.remove(key);
+        }
+      }();
+      _statusInFlight[key] = pending;
+      await pending;
+      return;
+    }
     _requireBackend();
     final uid = _currentUid();
     if (uid == null) throw StateError('Vui lòng đăng nhập.');

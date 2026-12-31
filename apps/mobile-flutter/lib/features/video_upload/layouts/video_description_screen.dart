@@ -1,7 +1,9 @@
+import '../repositories/video_journal_commit.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../products/models/product_model.dart';
+import '../services/gemini_service.dart';
 import '../../../core/utils/text_utils.dart';
 import '../../video_feed/providers/video_provider.dart';
-import 'package:google_generative_ai/google_generative_ai.dart';
-import '../../../core/constants/app_constants.dart';
 import '../../../core/providers/firebase_providers.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -51,6 +53,9 @@ class _VideoDescriptionScreenState
   bool _isEditMode = false;
   bool _isAiLoading = false;
   String _previewUrl = '';
+  Map<String, dynamic>? _editBaseline;
+  int? _editVersion;
+  String? _editLoadError;
 
   // Trạng thái bảo mật và chiến dịch Đà Lạt
   bool _allowDownload = true;
@@ -84,29 +89,62 @@ class _VideoDescriptionScreenState
 
   /// Tải thông tin video cũ khi ở chế độ Edit
   Future<void> _loadVideoDetails() async {
-    final firestore = ref.read(firestoreProvider);
-    final doc = await firestore.collection('videos').doc(widget.videoId).get();
-    if (doc.exists) {
+    final uid = ref.read(currentUserProvider)?.uid;
+    if (mounted) setState(() => _editLoadError = null);
+    try {
+      if (uid == null) throw StateError('Cần đăng nhập.');
+      final firestore = ref.read(firestoreProvider);
+      final doc = await firestore
+          .collection('videos')
+          .doc(widget.videoId)
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 15));
+      if (!mounted || ref.read(currentUserProvider)?.uid != uid) return;
       final data = doc.data();
-      if (data != null) {
+      if (data == null || data['authorId'] != uid)
+        throw StateError(
+          'Video không còn tồn tại hoặc bạn không có quyền sửa.',
+        );
+      final version = (data['assetVersion'] as num?)?.toInt() ?? 1;
+      if (version < 1) throw StateError('Phiên bản video không hợp lệ.');
+      setState(() {
+        _editBaseline = {
+          for (final key in [
+            'description',
+            'taggedProductIds',
+            'hashtags',
+            'topic',
+            'isSponsored',
+            'crop',
+            'growthStage',
+            'region',
+            'relatedJournalId',
+          ])
+            key: data[key],
+        };
+        _editVersion = version;
         _descController.text = data['description'] as String? ?? '';
         _selectedTopic = data['topic'] as String?;
+        _productIdController.text = (data['taggedProductIds'] as List? ?? [])
+            .join(',');
         _isSponsored = data['isSponsored'] as bool? ?? false;
         _cropController.text = data['crop'] as String? ?? '';
         _growthStageController.text = data['growthStage'] as String? ?? '';
         _regionController.text = data['region'] as String? ?? '';
         _journalIdController.text = data['relatedJournalId'] as String? ?? '';
-
-        final videoUri = data['videoUri'] as String? ?? '';
-        if (videoUri.isNotEmpty) {
-          setState(() {
-            _previewUrl = videoUri.replaceAll('.mp4', '.jpg');
-            if (_previewUrl.contains('/upload/')) {
-              _previewUrl = _previewUrl.replaceAll('/upload/', '/upload/so_0/');
-            }
-          });
-        }
-      }
+        final uri = data['videoUri'] as String? ?? '';
+        _previewUrl = uri.isEmpty
+            ? ''
+            : uri
+                  .replaceAll('.mp4', '.jpg')
+                  .replaceAll('/upload/', '/upload/so_0/');
+      });
+    } catch (_) {
+      if (mounted && ref.read(currentUserProvider)?.uid == uid)
+        setState(
+          () => _editLoadError =
+              'Chưa tải được thông tin video. Kiểm tra quyền truy cập và thử lại.',
+        );
     }
   }
 
@@ -161,64 +199,203 @@ class _VideoDescriptionScreenState
 
   /// Gọi Gemini AI gợi ý hashtag dựa trên mô tả hoặc hình ảnh bìa
   Future<void> _suggestHashtags() async {
-    setState(() {
-      _isAiLoading = true;
-    });
-
+    if (_isAiLoading) return;
+    setState(() => _isAiLoading = true);
     try {
       final gemini = ref.read(geminiServiceProvider);
-      String aiResult = '';
-
-      if (_isEditMode && _previewUrl.isNotEmpty) {
-        final response = await http.get(Uri.parse(_previewUrl));
-        if (response.statusCode == 200) {
-          aiResult = await gemini.suggestHashtags(response.bodyBytes);
-        }
-      }
-
-      if (aiResult.isEmpty) {
-        final currentText = _descController.text.trim();
-        final textPrompt = currentText.isNotEmpty
-            ? 'Hãy gợi ý 5-10 hashtag TikTok tiếng Việt viral liên quan đến mô tả: "$currentText". Chỉ trả về các hashtag cách nhau bởi dấu cách.'
-            : 'Hãy gợi ý 5-10 hashtag TikTok tiếng Việt đang thịnh hành (viral) nhất hiện nay. Chỉ trả về các hashtag cách nhau bởi dấu cách.';
-
-        final model = GenerativeModel(
-          model: 'gemini-1.5-flash',
-          apiKey: AppConstants.geminiApiKey,
+      SemanticVideoAnalysis analysis;
+      if (widget.videoFile != null) {
+        analysis = await gemini.analyzeVideo(
+          widget.videoFile!,
+          description: _descController.text.trim(),
         );
-        final response = await model.generateContent([
-          Content.text(textPrompt),
-        ]);
-        aiResult = response.text ?? '';
+      } else if (_isEditMode && _previewUrl.isNotEmpty) {
+        final response = await http
+            .get(Uri.parse(_previewUrl))
+            .timeout(const Duration(seconds: 8));
+        if (response.statusCode != 200)
+          throw StateError('Không thể tải ảnh bìa để gợi ý.');
+        analysis = await gemini.analyze(
+          response.bodyBytes,
+          'image/jpeg',
+          description: _descController.text.trim(),
+        );
+      } else {
+        throw StateError(
+          'Chọn video trước khi yêu cầu phân tích. Bạn có thể nhập hashtag thủ công.',
+        );
       }
-
-      if (aiResult.isNotEmpty && mounted) {
-        final currentText = _descController.text;
-        final spacing = (currentText.isEmpty || currentText.endsWith(' '))
-            ? ''
-            : ' ';
-        _descController.text = '$currentText$spacing${aiResult.trim()}';
+      if (!mounted) return;
+      final selected = analysis.hashtags.toSet();
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, change) => AlertDialog(
+            title: Text(
+              analysis.source == 'video'
+                  ? 'Gợi ý từ video đã chọn'
+                  : 'Gợi ý từ ảnh bìa',
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(analysis.summary),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    children: analysis.hashtags
+                        .map(
+                          (tag) => FilterChip(
+                            label: Text(tag),
+                            selected: selected.contains(tag),
+                            onSelected: (value) => change(() {
+                              value ? selected.add(tag) : selected.remove(tag);
+                            }),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('Gợi ý ngữ nghĩa, không phải kết luận bản quyền.'),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Bỏ qua'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Dùng hashtag đã chọn'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (confirmed == true && mounted && selected.isNotEmpty) {
+        _descController.text =
+            '${_descController.text.trim()} ${selected.join(' ')}'.trim();
         _descController.selection = TextSelection.collapsed(
           offset: _descController.text.length,
         );
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Lỗi gợi ý AI: $e')));
-      }
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e is StateError
+                  ? e.message.toString()
+                  : 'Chưa thể gợi ý AI. Hãy nhập hashtag thủ công.',
+            ),
+          ),
+        );
     } finally {
-      if (mounted) {
-        setState(() {
-          _isAiLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isAiLoading = false);
     }
   }
 
-  /// Xử lý cập nhật thông tin video ở chế độ Edit
+  Future<void> _pickProducts(StoreModel store) async {
+    final selected = _productIdController.text
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toSet();
+    final future = ref
+        .read(firestoreProvider)
+        .collection('products')
+        .where('sellerId', isEqualTo: store.ownerId)
+        .where('status', isEqualTo: 'active')
+        .where('moderationStatus', isEqualTo: 'approved')
+        .limit(50)
+        .get();
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (context, change) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(context).height * .75,
+            child: Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('Chọn sản phẩm từ gian hàng của bạn (tối đa 5)'),
+                ),
+                Expanded(
+                  child: FutureBuilder(
+                    future: future,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError)
+                        return const Center(
+                          child: Text(
+                            'Không thể tải sản phẩm. Vui lòng thử lại.',
+                          ),
+                        );
+                      if (!snapshot.hasData)
+                        return const Center(child: CircularProgressIndicator());
+                      final products = snapshot.data!.docs
+                          .map((d) => ProductModel.fromMap(d.data(), d.id))
+                          .where((p) => p.storeId == store.storeId)
+                          .toList();
+                      if (products.isEmpty)
+                        return const Center(
+                          child: Text(
+                            'Chưa có sản phẩm đang bán đã được duyệt.',
+                          ),
+                        );
+                      return ListView(
+                        children: products
+                            .map(
+                              (product) => CheckboxListTile(
+                                value: selected.contains(product.id),
+                                secondary: product.images.isEmpty
+                                    ? const Icon(Icons.shopping_basket)
+                                    : CachedNetworkImage(
+                                        imageUrl: product.images.first,
+                                        width: 48,
+                                        height: 48,
+                                        fit: BoxFit.cover,
+                                      ),
+                                title: Text(product.name),
+                                subtitle: Text(
+                                  product.saleType == 'quote_required'
+                                      ? 'Liên hệ báo giá'
+                                      : '${product.listedPrice} đ/${product.unit}',
+                                ),
+                                onChanged: (value) => change(() {
+                                  if (value == true && selected.length < 5) {
+                                    selected.add(product.id);
+                                  } else if (value == false) {
+                                    selected.remove(product.id);
+                                  }
+                                }),
+                              ),
+                            )
+                            .toList(),
+                      );
+                    },
+                  ),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(sheet, true),
+                  child: const Text('Gắn sản phẩm đã chọn'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (confirmed == true && mounted)
+      setState(() => _productIdController.text = selected.join(','));
+  }
+
   Future<void> _handleUpdate() async {
+    if (_isAiLoading || _editBaseline == null) return;
     final description = _descController.text.trim();
 
     final Set<String> hashtagsSet = {};
@@ -248,6 +425,11 @@ class _VideoDescriptionScreenState
     try {
       final updates = <String, dynamic>{
         'description': description,
+        'taggedProductIds': _productIdController.text
+            .split(',')
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList(),
         'hashtags': hashtagsList,
         'topic': _selectedTopic,
         'isSponsored': _isSponsored,
@@ -265,32 +447,28 @@ class _VideoDescriptionScreenState
             : null,
       };
 
-      await firestore.collection('videos').doc(widget.videoId).update(updates);
-      await firestore
-          .collection('video_summaries')
-          .doc(widget.videoId)
-          .update(updates);
-      await firestore
-          .collection('profiles')
-          .doc(user.uid)
-          .collection('public_videos')
-          .doc(widget.videoId)
-          .update(updates);
-
-      if (mounted) {
+      await commitVideoWithJournal(
+        firestore: firestore,
+        videoId: widget.videoId!,
+        authorId: user.uid,
+        data: updates,
+        expectedMetadata: _editBaseline,
+        expectedAssetVersion: _editVersion,
+      );
+      if (mounted && ref.read(currentUserProvider)?.uid == user.uid) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Cập nhật thông tin video thành công!')),
         );
         context.pop();
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && ref.read(currentUserProvider)?.uid == user.uid) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('Lỗi cập nhật: $e')));
       }
     } finally {
-      if (mounted) {
+      if (mounted && ref.read(currentUserProvider)?.uid == user.uid) {
         setState(() {
           _isAiLoading = false;
         });
@@ -335,6 +513,7 @@ class _VideoDescriptionScreenState
 
     final success = await uploadNotifier.uploadAndSaveVideo(
       file: widget.videoFile!,
+      waitForAnalysis: false,
       description: description,
       authorId: user.uid,
       username: myUsername,
@@ -362,7 +541,12 @@ class _VideoDescriptionScreenState
           ? _journalIdController.text.trim()
           : null,
       taggedProductIds: _productIdController.text.trim().isNotEmpty
-          ? [_productIdController.text.trim()]
+          ? _productIdController.text
+                .split(',')
+                .map((id) => id.trim())
+                .where((id) => id.isNotEmpty)
+                .toSet()
+                .toList()
           : const [],
     );
 
@@ -412,7 +596,9 @@ class _VideoDescriptionScreenState
 
             final isDark = Theme.of(context).brightness == Brightness.dark;
             final dialogBg = isDark ? const Color(0xFF1D1D1F) : Colors.white;
-            final dialogTextColor = isDark ? Colors.white : AppColors.lightTextPrimary;
+            final dialogTextColor = isDark
+                ? Colors.white
+                : AppColors.lightTextPrimary;
 
             return PopScope(
               canPop: false,
@@ -434,7 +620,9 @@ class _VideoDescriptionScreenState
                       LinearProgressIndicator(
                         value: uploadState.progress,
                         color: AppTheme.primaryColor,
-                        backgroundColor: isDark ? Colors.white10 : Colors.black12,
+                        backgroundColor: isDark
+                            ? Colors.white10
+                            : Colors.black12,
                       ),
                   ],
                 ),
@@ -448,11 +636,33 @@ class _VideoDescriptionScreenState
 
   @override
   Widget build(BuildContext context) {
+    if (_isEditMode && _editBaseline == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Sửa nội dung video')),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_editLoadError == null) const CircularProgressIndicator(),
+              Text(_editLoadError ?? 'Đang tải thông tin video…'),
+              if (_editLoadError != null)
+                TextButton(
+                  onPressed: _loadVideoDetails,
+                  child: const Text('Thử lại'),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : AppColors.lightTextPrimary;
     final hintColor = isDark ? Colors.white38 : Colors.black38;
     final subTextColor = isDark ? Colors.white54 : Colors.black54;
-    final scaffoldBg = isDark ? AppTheme.backgroundColor : Theme.of(context).scaffoldBackgroundColor;
+    final scaffoldBg = isDark
+        ? AppTheme.backgroundColor
+        : Theme.of(context).scaffoldBackgroundColor;
     final dividerColor = isDark ? Colors.white12 : Colors.black12;
 
     return Scaffold(
@@ -499,7 +709,9 @@ class _VideoDescriptionScreenState
                               child: Container(
                                 width: 110,
                                 height: 160,
-                                color: isDark ? Colors.white.withValues(alpha: 0.1) : Colors.black.withValues(alpha: 0.05),
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.1)
+                                    : Colors.black.withValues(alpha: 0.05),
                                 child: _isEditMode
                                     ? (_previewUrl.isNotEmpty
                                           ? CachedNetworkImage(
@@ -509,18 +721,23 @@ class _VideoDescriptionScreenState
                                               placeholder: (context, url) =>
                                                   Icon(
                                                     Icons.image,
-                                                    color: isDark ? Colors.white24 : Colors.black26,
+                                                    color: isDark
+                                                        ? Colors.white24
+                                                        : Colors.black26,
                                                   ),
                                               errorWidget:
-                                                  (context, url, error) =>
-                                                      Icon(
-                                                        Icons.image,
-                                                        color: isDark ? Colors.white24 : Colors.black26,
-                                                      ),
+                                                  (context, url, error) => Icon(
+                                                    Icons.image,
+                                                    color: isDark
+                                                        ? Colors.white24
+                                                        : Colors.black26,
+                                                  ),
                                             )
                                           : Icon(
                                               Icons.image,
-                                              color: isDark ? Colors.white24 : Colors.black26,
+                                              color: isDark
+                                                  ? Colors.white24
+                                                  : Colors.black26,
                                             ))
                                     : (_videoPlayerController != null &&
                                               _videoPlayerController!
@@ -538,7 +755,9 @@ class _VideoDescriptionScreenState
                                           : Center(
                                               child: Icon(
                                                 Icons.play_arrow,
-                                                color: isDark ? Colors.white54 : Colors.black45,
+                                                color: isDark
+                                                    ? Colors.white54
+                                                    : Colors.black45,
                                                 size: 30,
                                               ),
                                             )),
@@ -830,7 +1049,9 @@ class _VideoDescriptionScreenState
               label: Text('${t['icon']} ${t['label']}'),
               selected: isSelected,
               selectedColor: AppTheme.primaryColor,
-              backgroundColor: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
+              backgroundColor: isDark
+                  ? Colors.white10
+                  : Colors.black.withValues(alpha: 0.05),
               side: BorderSide(
                 color: isSelected
                     ? AppTheme.primaryColor
@@ -863,8 +1084,12 @@ class _VideoDescriptionScreenState
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : AppColors.lightTextPrimary;
     final subTextColor = isDark ? Colors.white60 : Colors.black54;
-    final cardBg = isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.04);
-    final borderColor = isDark ? Colors.white12 : Colors.black.withValues(alpha: 0.08);
+    final cardBg = isDark
+        ? Colors.white.withValues(alpha: 0.05)
+        : Colors.black.withValues(alpha: 0.04);
+    final borderColor = isDark
+        ? Colors.white12
+        : Colors.black.withValues(alpha: 0.08);
 
     if (_selectedTopic == 'farming_experience') {
       return Container(
@@ -988,13 +1213,13 @@ class _VideoDescriptionScreenState
             ),
             const SizedBox(height: 8),
             if (isSeller) ...[
-              TextField(
-                controller: _productIdController,
-                style: TextStyle(color: textColor, fontSize: 14),
-                decoration: InputDecoration(
-                  labelText: 'Mã sản phẩm từ gian hàng của bạn',
-                  labelStyle: TextStyle(color: subTextColor, fontSize: 13),
-                  isDense: true,
+              OutlinedButton.icon(
+                onPressed: () => _pickProducts(userStoreAsync.valueOrNull!),
+                icon: const Icon(Icons.add_shopping_cart),
+                label: Text(
+                  _productIdController.text.isEmpty
+                      ? 'Chọn sản phẩm của gian hàng'
+                      : 'Đã chọn ${_productIdController.text.split(',').length} sản phẩm — thay đổi',
                 ),
               ),
             ] else ...[
@@ -1037,9 +1262,13 @@ class _VideoDescriptionScreenState
     bool isPrimary = false,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryBg = isDark ? const Color(0xFF2B2B2D) : AppTheme.primaryColor.withValues(alpha: 0.1);
+    final primaryBg = isDark
+        ? const Color(0xFF2B2B2D)
+        : AppTheme.primaryColor.withValues(alpha: 0.1);
     final textColor = isDark ? Colors.white : AppColors.lightTextPrimary;
-    final iconColor = isPrimary ? AppTheme.primaryColor : (isDark ? Colors.white70 : Colors.black54);
+    final iconColor = isPrimary
+        ? AppTheme.primaryColor
+        : (isDark ? Colors.white70 : Colors.black54);
 
     return InkWell(
       onTap: onTap,
@@ -1049,7 +1278,9 @@ class _VideoDescriptionScreenState
         decoration: BoxDecoration(
           color: isPrimary ? primaryBg : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
-          border: isPrimary ? null : Border.all(color: isDark ? Colors.white24 : Colors.black26),
+          border: isPrimary
+              ? null
+              : Border.all(color: isDark ? Colors.white24 : Colors.black26),
         ),
         child: Row(
           children: [
@@ -1071,15 +1302,20 @@ class _VideoDescriptionScreenState
 
   Widget _buildSettingsGroup(List<Widget> children, {Color? bgColor}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final defaultBg = isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black.withValues(alpha: 0.04);
-    final borderColor = isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.08);
+    final defaultBg = isDark
+        ? Colors.white.withValues(alpha: 0.05)
+        : Colors.black.withValues(alpha: 0.04);
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.black.withValues(alpha: 0.08);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: bgColor ?? defaultBg,
+    return Material(
+      color: bgColor ?? defaultBg,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor),
+        side: BorderSide(color: borderColor),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(children: children),
     );
   }
@@ -1112,7 +1348,10 @@ class _VideoDescriptionScreenState
         subtitle,
         style: TextStyle(color: subTitleColor, fontSize: 12),
       ),
-      secondary: Icon(icon, color: iconColor ?? (isDark ? Colors.white70 : Colors.black54)),
+      secondary: Icon(
+        icon,
+        color: iconColor ?? (isDark ? Colors.white70 : Colors.black54),
+      ),
       value: value,
       onChanged: onChanged,
     );

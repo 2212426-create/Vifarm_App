@@ -73,121 +73,140 @@ class AuthChoiceScreen extends ConsumerWidget {
 
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 32),
-                child: Column(
-                  children: [
-                    const Spacer(flex: 2),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: IntrinsicHeight(
+                        child: Column(
+                          children: [
+                            const Spacer(flex: 2),
 
-                    // Logo với glow effect
-                    Container(
-                      width: 90,
-                      height: 90,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(24),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppTheme.primaryColor.withValues(alpha: 0.4),
-                            blurRadius: 30,
-                            spreadRadius: 2,
-                          ),
-                          BoxShadow(
-                            color: AppTheme.secondaryColor.withValues(
-                              alpha: 0.2,
+                            // Logo với glow effect
+                            Container(
+                              width: 90,
+                              height: 90,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(24),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppTheme.primaryColor.withValues(
+                                      alpha: 0.4,
+                                    ),
+                                    blurRadius: 30,
+                                    spreadRadius: 2,
+                                  ),
+                                  BoxShadow(
+                                    color: AppTheme.secondaryColor.withValues(
+                                      alpha: 0.2,
+                                    ),
+                                    blurRadius: 40,
+                                    spreadRadius: 1,
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(24),
+                                child: Image.asset(
+                                  AppAssets.logo,
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
                             ),
-                            blurRadius: 40,
-                            spreadRadius: 1,
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(24),
-                        child: Image.asset(AppAssets.logo, fit: BoxFit.contain),
-                      ),
-                    ),
-                    const SizedBox(height: 28),
+                            const SizedBox(height: 28),
 
-                    // Title
-                    const Text(
-                      'Đăng nhập vào ViFarm',
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.textPrimary,
-                        letterSpacing: 0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Khám phá kỹ thuật nông nghiệp, trao đổi mua bán\nvật tư nông sản & kết nối cộng đồng nhà vườn.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.white.withValues(alpha: 0.55),
-                        height: 1.6,
-                      ),
-                    ),
-
-                    const SizedBox(height: 48),
-
-                    // Đăng nhập bằng Google
-                    _AuthChoiceButton(
-                      icon: const _GoogleLogo(),
-                      label: AppStrings.btnChoiceGoogle,
-                      onTap: authState.isLoading
-                          ? () {}
-                          : () async {
-                              await ref
-                                  .read(authNotifierProvider.notifier)
-                                  .signInWithGoogle();
-                            },
-                    ),
-
-                    const SizedBox(height: 14),
-
-                    // Đăng nhập bằng Email & Mật khẩu
-                    _AuthChoiceButton(
-                      icon: const Icon(
-                        Icons.email_outlined,
-                        color: AppTheme.textPrimary,
-                        size: 22,
-                      ),
-                      label: 'Sử dụng Email & Mật khẩu',
-                      onTap: authState.isLoading
-                          ? () {}
-                          : () => context.go(
-                              authDestination(context, '/auth/login'),
+                            // Title
+                            const Text(
+                              'Đăng nhập vào ViFarm',
+                              style: TextStyle(
+                                fontSize: 26,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.textPrimary,
+                                letterSpacing: 0.3,
+                              ),
                             ),
-                    ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'Khám phá kỹ thuật nông nghiệp, trao đổi mua bán\nvật tư nông sản & kết nối cộng đồng nhà vườn.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: Colors.white.withValues(alpha: 0.55),
+                                height: 1.6,
+                              ),
+                            ),
 
-                    const Spacer(flex: 3),
+                            const SizedBox(height: 48),
 
-                    // Bottom link
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          AppStrings.signInAlt.replaceAll('Sign up.', ''),
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.5),
-                            fontSize: 14,
-                          ),
+                            // Đăng nhập bằng Google
+                            _AuthChoiceButton(
+                              icon: const _GoogleLogo(),
+                              label: AppStrings.btnChoiceGoogle,
+                              onTap: authState.isLoading
+                                  ? () {}
+                                  : () async {
+                                      await ref
+                                          .read(authNotifierProvider.notifier)
+                                          .signInWithGoogle();
+                                    },
+                            ),
+
+                            const SizedBox(height: 14),
+
+                            // Đăng nhập bằng Email & Mật khẩu
+                            _AuthChoiceButton(
+                              icon: const Icon(
+                                Icons.email_outlined,
+                                color: AppTheme.textPrimary,
+                                size: 22,
+                              ),
+                              label: 'Sử dụng Email & Mật khẩu',
+                              onTap: authState.isLoading
+                                  ? () {}
+                                  : () => context.go(
+                                      authDestination(context, '/auth/login'),
+                                    ),
+                            ),
+
+                            const Spacer(flex: 3),
+
+                            // Bottom link
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              children: [
+                                Text(
+                                  AppStrings.signInAlt.replaceAll(
+                                    'Sign up.',
+                                    '',
+                                  ),
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.5),
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: () => context.go(
+                                    authDestination(context, '/auth/signup'),
+                                  ),
+                                  child: const Text(
+                                    AppStrings.signUp,
+                                    style: TextStyle(
+                                      color: AppTheme.primaryColor,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 32),
+                          ],
                         ),
-                        GestureDetector(
-                          onTap: () => context.go(
-                            authDestination(context, '/auth/signup'),
-                          ),
-                          child: const Text(
-                            AppStrings.signUp,
-                            style: TextStyle(
-                              color: AppTheme.primaryColor,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 32),
-                  ],
+                  ),
                 ),
               ),
 

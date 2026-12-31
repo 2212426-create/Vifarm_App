@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/shimmer_loading.dart';
 import '../models/chat_preview_model.dart';
+import '../models/notification_model.dart';
 import '../providers/chat_provider.dart';
 import '../widgets/active_users_row.dart';
 import '../widgets/chat_list_tile.dart';
@@ -60,6 +61,7 @@ class InboxScreen extends ConsumerWidget {
         actions: [
           // Nút tạo nhóm mới
           IconButton(
+            tooltip: 'Tạo nhóm mới',
             icon: Icon(Icons.group_add_outlined, color: cs.onSurface, size: 26),
             onPressed: () {
               final currentUid = ref.read(authStateProvider).valueOrNull?.uid;
@@ -81,19 +83,24 @@ class InboxScreen extends ConsumerWidget {
           // Nút xem thông báo tương tác với Badge số lượng thông báo mới đè lên chuông
           Consumer(
             builder: (context, ref, child) {
+              final notificationState = ref.watch(notificationsProvider);
               final notifications =
-                  ref.watch(notificationsProvider).valueOrNull ?? [];
-              final lastRead = ref.watch(lastReadNotificationTimestampProvider);
-              final newCount = notifications
-                  .where((n) => n.timestamp > lastRead)
-                  .length;
+                  notificationState.isLoading || notificationState.hasError
+                  ? <NotificationModel>[]
+                  : notificationState.valueOrNull ?? [];
+              final newCount = notifications.where((n) => !n.isRead).length;
 
               return Stack(
                 alignment: Alignment.center,
                 children: [
                   IconButton(
+                    tooltip: notificationState.hasError
+                        ? 'Không tải được thông báo. Mở để thử lại.'
+                        : 'Thông báo',
                     icon: Icon(
-                      Icons.notifications_outlined,
+                      notificationState.hasError
+                          ? Icons.notifications_off_outlined
+                          : Icons.notifications_outlined,
                       color: cs.onSurface,
                       size: 26,
                     ),
@@ -196,17 +203,31 @@ class InboxScreen extends ConsumerWidget {
                     final isGroup = conv['isGroup'] == true;
 
                     if (isGroup) {
-                      return ChatListTile(
-                        chat: ChatPreview(
-                          id: conv['chatId'] as String? ?? '',
-                          title: conv['title'] as String? ?? 'Nhóm',
-                          avatarUrl: conv['avatarUrl'] as String? ?? '',
-                          memberIds: List<String>.from(conv['memberIds'] ?? []),
-                          isGroup: true,
-                          isPinned: conv['isPinned'] == true,
-                          lastMessage: conv['lastMessage'] as String? ?? '',
-                          lastMessageAt: DateTime.fromMillisecondsSinceEpoch(
-                            conv['timestamp'] as int? ?? 0,
+                      return Consumer(
+                        builder: (context, rowRef, _) => ChatListTile(
+                          key: ValueKey('group:${conv['chatId']}'),
+                          chat: ChatPreview(
+                            id: conv['chatId'] as String? ?? '',
+                            title: conv['title'] as String? ?? 'Nhóm',
+                            avatarUrl: conv['avatarUrl'] as String? ?? '',
+                            memberIds: List<String>.from(
+                              conv['memberIds'] ?? [],
+                            ),
+                            isGroup: true,
+                            isRead:
+                                rowRef
+                                    .watch(
+                                      groupLatestReadProvider(
+                                        conv['chatId'] as String,
+                                      ),
+                                    )
+                                    .valueOrNull ??
+                                true,
+                            isPinned: conv['isPinned'] == true,
+                            lastMessage: conv['lastMessage'] as String? ?? '',
+                            lastMessageAt: DateTime.fromMillisecondsSinceEpoch(
+                              conv['timestamp'] as int? ?? 0,
+                            ),
                           ),
                         ),
                       );
@@ -225,6 +246,8 @@ class InboxScreen extends ConsumerWidget {
                       formatTime: _formatTime(timestamp),
                       isPinned: isPinned,
                       isRead: conv['isRead'] != false,
+                      isMuted: conv['isMuted'] == true,
+                      isStarred: conv['isStarred'] == true,
                     );
                   },
                 );
@@ -261,6 +284,8 @@ class _ConversationTile extends ConsumerWidget {
   final String formatTime;
   final bool isPinned;
   final bool isRead;
+  final bool isMuted;
+  final bool isStarred;
 
   const _ConversationTile({
     required this.otherUserId,
@@ -269,6 +294,8 @@ class _ConversationTile extends ConsumerWidget {
     required this.formatTime,
     this.isPinned = false,
     this.isRead = true,
+    this.isMuted = false,
+    this.isStarred = false,
   });
 
   @override
@@ -334,6 +361,8 @@ class _ConversationTile extends ConsumerWidget {
       lastMessageAt: DateTime.fromMillisecondsSinceEpoch(timestamp),
       isPinned: isPinned,
       isRead: isRead,
+      isMuted: isMuted,
+      isStarred: isStarred,
     );
 
     return ChatListTile(chat: chatPreview);

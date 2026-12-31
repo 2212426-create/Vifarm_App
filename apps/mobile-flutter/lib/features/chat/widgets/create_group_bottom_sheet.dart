@@ -1,6 +1,6 @@
+import '../../../core/media/cloudinary_image.dart';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/services/cloudinary_media_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/models/profile_model.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../providers/chat_provider.dart';
 
 class CreateGroupBottomSheet extends ConsumerStatefulWidget {
@@ -26,12 +27,28 @@ class _CreateGroupBottomSheetState
   final List<String> _selectedUserIds = [];
   File? _groupAvatar;
   bool _isCreating = false;
+  String? _openedForUid;
+
+  bool get _canCreate {
+    final uid = ref.read(currentUserProvider)?.uid;
+    final count = _selectedUserIds.where((id) => id != uid).toSet().length;
+    final name = _nameController.text.trim();
+    return !_isCreating &&
+        uid != null &&
+        uid == _openedForUid &&
+        name.isNotEmpty &&
+        name.length <= 80 &&
+        count >= 1 &&
+        count <= 49;
+  }
 
   @override
   void initState() {
     super.initState();
+    _openedForUid = ref.read(currentUserProvider)?.uid;
     if (widget.initialFriend != null &&
-        widget.initialFriend!.userId.isNotEmpty) {
+        widget.initialFriend!.userId.isNotEmpty &&
+        widget.initialFriend!.userId != _openedForUid) {
       _selectedUserIds.add(widget.initialFriend!.userId);
     }
   }
@@ -54,12 +71,26 @@ class _CreateGroupBottomSheetState
   }
 
   Future<void> _createGroup() async {
+    final currentUid = ref.read(currentUserProvider)?.uid;
+    if (currentUid == null || currentUid != _openedForUid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Phiên đăng nhập đã thay đổi. Hãy mở lại màn hình tạo nhóm.',
+          ),
+        ),
+      );
+      return;
+    }
+    final selectedMembers = _selectedUserIds
+        .where((id) => id != currentUid)
+        .toSet();
     final name = _nameController.text.trim();
     if (_isCreating) return;
     if (name.isEmpty ||
         name.length > 80 ||
-        _selectedUserIds.isEmpty ||
-        _selectedUserIds.length > 49) {
+        selectedMembers.isEmpty ||
+        selectedMembers.length > 49) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Nhập tên 1–80 ký tự và chọn 1–49 thành viên.'),
@@ -71,27 +102,28 @@ class _CreateGroupBottomSheetState
     setState(() => _isCreating = true);
 
     try {
-      final currentUid = FirebaseAuth.instance.currentUser?.uid;
-      if (currentUid == null) return;
-
-      final allMemberIds = {currentUid, ..._selectedUserIds}.toList();
+      final allMemberIds = {currentUid, ...selectedMembers}.toList();
       String? avatarUrl;
 
       // Upload avatar if picked
       if (_groupAvatar != null) {
         final xFile = XFile(_groupAvatar!.path);
-        avatarUrl = await ref.read(cloudinaryMediaServiceProvider).uploadImage(
-          file: xFile,
-          folder: 'vifarm/groups',
-        );
+        avatarUrl = await ref
+            .read(cloudinaryMediaServiceProvider)
+            .uploadImage(file: xFile, folder: 'vifarm/groups');
       }
 
+      if (!mounted || ref.read(currentUserProvider)?.uid != currentUid) {
+        throw StateError('Phiên đăng nhập đã thay đổi. Chưa tạo nhóm.');
+      }
       final docRef = await FirebaseFirestore.instance.collection('chats').add({
         'isGroup': true,
         'groupName': name,
         'avatarUrl': avatarUrl,
         'memberIds': allMemberIds,
         'createdBy': currentUid,
+        'ownerId': currentUid,
+        'ownershipRevision': 0,
         'createdAt': FieldValue.serverTimestamp(),
         'lastMessage': 'Bạn đã tạo nhóm.',
         'lastMessageAt': FieldValue.serverTimestamp(),
@@ -102,7 +134,7 @@ class _CreateGroupBottomSheetState
         'isRead': true,
       });
 
-      if (mounted) {
+      if (mounted && ref.read(currentUserProvider)?.uid == currentUid) {
         final router = GoRouter.of(context);
         router.pop();
         router.push(
@@ -122,6 +154,7 @@ class _CreateGroupBottomSheetState
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(currentUserProvider.select((user) => user?.uid));
     final friendsAsync = ref.watch(selectableFriendsProvider);
     final theme = Theme.of(context);
 
@@ -169,9 +202,7 @@ class _CreateGroupBottomSheetState
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
           ),
           TextButton(
-            onPressed: (_isCreating || _nameController.text.isEmpty)
-                ? null
-                : _createGroup,
+            onPressed: _canCreate ? _createGroup : null,
             child: _isCreating
                 ? const SizedBox(
                     width: 20,
@@ -243,7 +274,12 @@ class _CreateGroupBottomSheetState
                 title: Text(user.username),
                 secondary: CircleAvatar(
                   backgroundImage: user.avatarUrl.isNotEmpty
-                      ? NetworkImage(user.avatarUrl)
+                      ? NetworkImage(
+                          cloudinaryImageDelivery(
+                            user.avatarUrl,
+                            displayWidth: 40,
+                          ),
+                        )
                       : null,
                   child: user.avatarUrl.isEmpty
                       ? const Icon(Icons.person)
@@ -273,9 +309,7 @@ class _CreateGroupBottomSheetState
       padding: const EdgeInsets.all(16),
       width: double.infinity,
       child: ElevatedButton(
-        onPressed: (_isCreating || _nameController.text.isEmpty)
-            ? null
-            : _createGroup,
+        onPressed: _canCreate ? _createGroup : null,
         style: ElevatedButton.styleFrom(
           backgroundColor: AppTheme.primaryColor,
           padding: const EdgeInsets.symmetric(vertical: 16),

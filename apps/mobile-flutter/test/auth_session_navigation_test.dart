@@ -4,6 +4,9 @@ import 'package:toptop_flutter/features/video_feed/services/volume_sync_service.
 import 'video_feed_permission_test.dart' show NoVolume;
 // ignore_for_file: subtype_of_sealed_class
 import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +19,7 @@ import 'package:toptop_flutter/features/auth/models/user_model.dart';
 import 'package:toptop_flutter/features/auth/models/session_model.dart';
 import 'package:toptop_flutter/features/auth/providers/auth_provider.dart';
 import 'package:toptop_flutter/features/auth/repositories/auth_repository.dart';
+import 'package:toptop_flutter/features/auth/repositories/session_document_reader.dart';
 import 'package:toptop_flutter/features/cart/providers/cart_provider.dart';
 import 'package:toptop_flutter/features/cart/repositories/cart_repository.dart';
 import 'package:toptop_flutter/features/profile/layouts/profile_screen.dart';
@@ -47,6 +51,12 @@ class AuthClient implements FirebaseAuth {
 
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+class TokenIdentity extends Identity {
+  TokenIdentity(super.uid);
+  @override
+  Future<String?> getIdToken([bool forceRefresh = false]) async => 'unit-token';
 }
 
 class BootstrapRepository extends AuthRepository {
@@ -129,6 +139,137 @@ class ImmediateRepository implements AuthRepository {
 
 void main() {
   test(
+    'Verified session read retains existing account and uses owner token',
+    () async {
+      final auth = AuthClient(TokenIdentity('owner'));
+      final client = MockClient((request) async {
+        expect(request.url.host, 'firestore.googleapis.com');
+        expect(
+          request.url.path,
+          '/v1/projects/project/databases/(default)/documents/users/owner',
+        );
+        expect(request.headers['Authorization'], 'Bearer unit-token');
+        expect(request.method, 'GET');
+        return http.Response(
+          jsonEncode({
+            'name':
+                'projects/project/databases/(default)/documents/users/owner',
+            'fields': {
+              'username': {'stringValue': 'Existing'},
+              'followers': {'integerValue': '4'},
+              'isPrivate': {'booleanValue': false},
+            },
+          }),
+          200,
+        );
+      });
+      final data = await SessionDocumentReader(
+        auth,
+        client: client,
+      ).read('project', 'users', 'owner');
+      expect(data, {
+        'username': 'Existing',
+        'followers': 4,
+        'isPrivate': false,
+      });
+    },
+  );
+  test(
+    'Verified session read distinguishes genuine absence, access failure and identity change',
+    () async {
+      final auth = AuthClient(TokenIdentity('owner'));
+      Future<Map<String, dynamic>?> read(int status, Object body) =>
+          SessionDocumentReader(
+            auth,
+            client: MockClient(
+              (_) async => http.Response(jsonEncode(body), status),
+            ),
+          ).read('project', 'profiles', 'owner');
+      expect(
+        await read(404, {
+          'error': {'status': 'NOT_FOUND'},
+        }),
+        isNull,
+      );
+      await expectLater(
+        read(403, {}),
+        throwsA(
+          isA<SessionException>().having(
+            (e) => e.code,
+            'code',
+            'permission-denied',
+          ),
+        ),
+      );
+      await expectLater(
+        read(404, {}),
+        throwsA(
+          isA<SessionException>().having((e) => e.code, 'code', 'unavailable'),
+        ),
+      );
+      final changed = SessionDocumentReader(
+        auth,
+        client: MockClient((_) async {
+          auth.currentUser = TokenIdentity('other');
+          return http.Response(
+            jsonEncode({
+              'name':
+                  'projects/project/databases/(default)/documents/profiles/owner',
+            }),
+            200,
+          );
+        }),
+      );
+      await expectLater(
+        changed.read('project', 'profiles', 'owner'),
+        throwsA(
+          isA<SessionException>().having(
+            (e) => e.code,
+            'code',
+            'session-changed',
+          ),
+        ),
+      );
+    },
+  );
+  test(
+    'late banned-account bootstrap cannot sign out a different current UID',
+    () async {
+      final readStarted = Completer<void>();
+      final resume = Completer<void>();
+      final auth = AuthClient(Identity('old'));
+      final db = MemoryFirestore(
+        {
+          'users/old': {'status': 'banned'},
+          'profiles/old': {'username': 'old'},
+        },
+        beforeRead: (path) async {
+          if (path == 'users/old') {
+            readStarted.complete();
+            await resume.future;
+          }
+        },
+      );
+      final pending = BootstrapRepository(auth, db).bootstrap(Identity('old'));
+      final assertion = expectLater(
+        pending,
+        throwsA(
+          isA<SessionException>().having(
+            (error) => error.code,
+            'code',
+            'session-changed',
+          ),
+        ),
+      );
+      await readStarted.future;
+      auth.currentUser = Identity('current');
+      resume.complete();
+      await assertion;
+      expect(auth.currentUser?.uid, 'current');
+      expect(db.commits, 0);
+    },
+  );
+  test(
     'Live account stream is not resubscribed on asynchronous session bootstrap',
     () async {
       var subscriptions = 0, bootstraps = 0;
@@ -139,17 +280,26 @@ void main() {
           authRepositoryProvider.overrideWithValue(repo),
           userStatusProvider.overrideWith((ref, uid) {
             subscriptions++;
-            return Stream.value(UserModel(userId: uid, username: uid, status: 'active'));
+            return Stream.value(
+              UserModel(userId: uid, username: uid, status: 'active'),
+            );
           }),
         ],
       );
-      final sub = container.listen(currentUserProvider, (_, __) {});
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final restored = Completer<void>();
+      final sub = container.listen(currentUserProvider, (_, next) {
+        if (next?.uid == 'a' && !restored.isCompleted) restored.complete();
+      });
+      addTearDown(() {
+        sub.close();
+        container.dispose();
+      });
+      // Observe the restoration event instead of assuming the host scheduler
+      // will complete the asynchronous bootstrap within 100 milliseconds.
+      await restored.future.timeout(const Duration(seconds: 5));
       expect(container.read(currentUserProvider)?.uid, 'a');
       expect(subscriptions, 1);
       expect(bootstraps, lessThanOrEqualTo(2));
-      sub.close();
-      container.dispose();
     },
   );
 
@@ -259,6 +409,19 @@ void main() {
     expect(result.profile.bio, 'Keep');
     expect(db.commits, 0);
   });
+  test(
+    'direct account/profile reads use document identity over legacy payload',
+    () async {
+      final db = MemoryFirestore({
+        'users/a': {'userId': 'wrong', 'username': 'Existing'},
+        'profiles/a': {'userId': 'wrong', 'username': 'Existing'},
+      });
+      final repository = BootstrapRepository(AuthClient(Identity('a')), db);
+      expect((await repository.getUserData('a'))?.userId, 'a');
+      expect((await repository.getProfile('a'))?.userId, 'a');
+      expect(db.commits, 0);
+    },
+  );
   test(
     'Missing profile is initialization-required and does not write',
     () async {

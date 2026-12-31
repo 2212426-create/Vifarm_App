@@ -1,6 +1,7 @@
 """Integration & contract tests for FirebaseCopyrightAdapter + FirebaseCopyrightWorker.
 
-Run against Firestore Emulator (FIRESTORE_EMULATOR_HOST=127.0.0.1:8080) or live test env.
+Only the dedicated demo-vifarm-research-contract namespace on 127.0.0.1:8187 is allowed.
+This suite resets that namespace; never point it at shared application QA.
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ SERVICE_DIR = Path(__file__).resolve().parents[1]
 if str(SERVICE_DIR) not in sys.path:
     sys.path.insert(0, str(SERVICE_DIR))
 
+from qa_test_safety import require_adapter_test_environment
 from config import DEFAULT_MODEL_DIR, DEFAULT_RUNTIME_DIR, PIPELINE_VERSION  # noqa: E402
 from firebase_adapter import (  # noqa: E402
     FirebaseCopyrightAdapter,
@@ -51,9 +53,7 @@ class _QuietHandler(SimpleHTTPRequestHandler):
 class TestFirebaseAdapterAndWorker(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        if not os.environ.get("FIRESTORE_EMULATOR_HOST"):
-            raise unittest.SkipTest("FIRESTORE_EMULATOR_HOST not set; run under firebase emulators:exec")
-        cls.project_id = os.environ.get("GCLOUD_PROJECT", "mytiktokclone-f9789")
+        cls.project_id, _ = require_adapter_test_environment(os.environ)
         cls.db = gcf.Client(project=cls.project_id, credentials=AnonymousCredentials())
 
         # Local HTTP server serving DEMO_LIVE MP4s to test real HTTPS media download
@@ -70,7 +70,8 @@ class TestFirebaseAdapterAndWorker(unittest.TestCase):
             cls.httpd.server_close()
 
     def setUp(self) -> None:
-        emu = os.environ["FIRESTORE_EMULATOR_HOST"]
+        project, emu = require_adapter_test_environment(os.environ)
+        self.assertEqual(project, self.project_id)
         requests.delete(
             f"http://{emu}/emulator/v1/projects/{self.project_id}/databases/(default)/documents",
             timeout=10,

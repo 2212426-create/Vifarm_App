@@ -1,5 +1,20 @@
 # Trạng thái RecSys hiện hành
 
+### Vận hành Web local — 26/12/2026
+
+Đã bổ sung lựa chọn ADC cho các phép đọc metadata Firebase và danh sách CORS
+chính xác qua `RECSYS_ALLOWED_ORIGINS`; `/health` công bố service/project/auth mode.
+Launcher `scripts/start_vifarm_recsys.ps1` giữ Firebase authentication, bind loopback,
+chỉ dùng metadata live và không tạo tunnel. Các thuật toán, tham số serving,
+dataset và kết quả nghiên cứu dưới đây không đổi. Khởi tạo engine vẫn sử dụng
+quy trình fitting serving hiện có; không phải nạp một checkpoint nghiên cứu.
+Service online, model đã sẵn sàng và recommendation không fallback phải được
+xác minh riêng; không suy từ HTTP 200 hoặc thay mốc kiểm chứng nghiên cứu cũ.
+
+Ngày 27/12/2026, nhánh tích hợp chạy đạt 44 ca kiểm thử API và giao tiếp local.
+`state_snapshot.json` ghi chữ ký của mã hiện hành sau khi chuẩn hóa xuống dòng;
+trường chữ ký nghiên cứu và các kết quả validation trước đây giữ nguyên.
+
 Mốc mã đã kiểm chứng: **08/11/2026**, source
 `97ca516a40dfbf2fdf854a444308ecd5bc773604788ff2bff0d126c5ef577e96`.
 Mốc này thêm NDCG@5, Recall@5, Recall@5_bounded (định nghĩa của đồ án) cho MRDR-CAL và chạy lại MRDR-CAL trên ba
@@ -148,8 +163,8 @@ Tham số chi tiết: [config MF/CDR](../src/training/config.py), `IDCF_CONFIG` 
 
 ## Kiểm chứng
 
-**199 test: 198 đạt, 1 CUDA skip** ([log](archive/2026-11-08/mrdr_topk/tests.log)); smoke năm mô hình trên ba
-dataset, `cf-dl` và `mrdr-cal` ([log](archive/2026-11-08/mrdr_topk/smoke.log)); CDR validation ba seed khớp chính xác mốc
+**199 test: 198 đạt, 1 CUDA skip** (log g?c l?u trong b? b?ng ch?ng n?i b?); smoke năm mô hình trên ba
+dataset, `cf-dl` và `mrdr-cal` ([log smoke](archive/2026-11-08/mrdr_topk/smoke.log), [k?t qu? ki?m ch?ng](../results/mrdr_topk_validation_20261108.json)); CDR validation ba seed khớp chính xác mốc
 trước ([validation](../results/docstring_cleanup_validation_20261205.json)); `ruff check src experiments tests` sạch. `clev` không
 đổi mã từ mốc 04/11 nên không chạy lại smoke. MRDR-CAL Coat chạy lại khớp tuyệt đối lượt 04/11. MF Coat trong `cf-dl` ra lại .5476 ở seed 42 (mốc 04/11); LCDR Coat 10 seed
 ([file](../results/lcdr_coat_20261104_001633_38fc69d6.json)) ra lại .5629 ở seed 42.
@@ -186,3 +201,10 @@ Môi trường: Python 3.12.10, PyTorch 2.14.1+cpu, NumPy 2.5.4, pandas 3.0.6, C
 - **CLEV-DR trên KuaiRec** (dataset của bài báo) từng chạy cục bộ ngày 04/11 nhưng file kết quả và dữ liệu không còn
   trong repo, nên không trích số. Lệnh `clev` hiện chạy Coat, Yahoo và KuaiRand-Pure.
 - **CUDA chưa kiểm chứng.** Lỗi lệch thiết bị của ConAlign đã sửa, có unit test, nhưng chưa chạy thật trên GPU.
+
+
+## API integration milestone (2026-12-24)
+
+Current API source signature: `a10f938b77ab0b68f79d4fa15216ab2777c44040681f39cd79087dc4c2e5c704`. Actual RecEngine on the existing eight-video/four-history-user synthetic API fixture passed 40 Python API tests and six Flutter HTTP integration cases across Firebase/off modes. Health was ok with ConAlign available; exactly one off-mode interaction was written to a workspace-only CSV. No media was fetched or uploaded.
+
+Malformed JWT syntax is rejected before certificate IO; well-formed tokens still require normal Firebase verification. HTTP recommendations/compare/popular now exclude private, hidden, unapproved or withdrawn media at the response boundary. Training/scoring code, model thresholds, research datasets and scientific results were not changed. The prior research validation artifact and source_sha256 remain historical; they have not been relabelled as validation of this API milestone.

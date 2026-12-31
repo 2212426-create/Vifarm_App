@@ -1,6 +1,20 @@
 import '../../../core/utils/text_utils.dart';
 import '../../../core/utils/data_value.dart';
 
+int _productPrice(dynamic value) {
+  if (value == null) return 0;
+  final number = dataNumber(value);
+  if (number == null ||
+      number < 0 ||
+      number % 1 != 0 ||
+      number > 9007199254740991) {
+    throw StateError(
+      'Giá sản phẩm không hợp lệ. Cần kiểm tra lại dữ liệu gốc.',
+    );
+  }
+  return number.toInt();
+}
+
 /// Model quy cách / biến thể sản phẩm nông nghiệp
 class ProductVariantModel {
   final String variantId;
@@ -24,7 +38,7 @@ class ProductVariantModel {
       originalData: Map<String, dynamic>.from(map),
       variantId: map['variantId']?.toString() ?? '',
       name: map['name']?.toString() ?? '',
-      price: dataNumber(map['price'])?.toInt() ?? 0,
+      price: _productPrice(map['price']),
       stock: dataNumber(map['stock']) ?? 0,
       weightKg: dataNumber(map['weightKg'])?.toDouble(),
     );
@@ -52,6 +66,7 @@ class ProductModel {
   final List<String> images;
   final String category;
   final List<ProductVariantModel> variants;
+  final bool requiresVariantReconciliation;
   final String unit;
   final bool isDecimalAllowed;
   final String saleType; // 'fixed_price' | 'quote_required'
@@ -67,6 +82,7 @@ class ProductModel {
   final String moderationStatus; // 'pending' | 'approved' | 'rejected'
   final String? rejectionReason;
   final int createdAt;
+  final Map<String, dynamic>? provenance;
 
   ProductModel({
     required this.id,
@@ -79,6 +95,7 @@ class ProductModel {
     this.images = const [],
     required this.category,
     this.variants = const [],
+    this.requiresVariantReconciliation = false,
     this.unit = 'kg',
     this.isDecimalAllowed = false,
     this.saleType = 'fixed_price',
@@ -94,9 +111,18 @@ class ProductModel {
     this.moderationStatus = 'approved',
     this.rejectionReason,
     required this.createdAt,
+    this.provenance,
   });
 
   factory ProductModel.fromMap(Map<String, dynamic> map, [String? docId]) {
+    final rawVariants = map['variants'];
+    final malformedVariants =
+        rawVariants != null &&
+        (rawVariants is! List ||
+            rawVariants.any(
+              (entry) =>
+                  entry is! Map || entry.keys.any((key) => key is! String),
+            ));
     final sellerIdVal =
         map['sellerId']?.toString() ??
         map['seller_id']?.toString() ??
@@ -150,7 +176,7 @@ class ProductModel {
           'Nông sản',
       variants:
           (map['variants'] is List ? map['variants'] as List : null)
-              ?.where((e) => e is Map)
+              ?.where((e) => e is Map && e.keys.every((key) => key is String))
               .map(
                 (e) => ProductVariantModel.fromMap(
                   Map<String, dynamic>.from(e as Map),
@@ -158,6 +184,7 @@ class ProductModel {
               )
               .toList() ??
           const [],
+      requiresVariantReconciliation: malformedVariants,
       unit: map['unit']?.toString() ?? 'kg',
       isDecimalAllowed:
           map['isDecimalAllowed'] == true || map['is_decimal_allowed'] == true,
@@ -165,16 +192,12 @@ class ProductModel {
           map['saleType']?.toString() ??
           map['sale_type']?.toString() ??
           'fixed_price',
-      listedPrice:
-          dataNumber(map['listedPrice'])?.toInt() ??
-          dataNumber(map['listed_price'])?.toInt() ??
-          dataNumber(map['price'])?.toInt() ??
-          0,
-      referencePrice:
-          dataNumber(map['referencePrice'])?.toInt() ??
-          dataNumber(map['reference_price'])?.toInt() ??
-          dataNumber(map['price'])?.toInt() ??
-          0,
+      listedPrice: _productPrice(
+        map['listedPrice'] ?? map['listed_price'] ?? map['price'],
+      ),
+      referencePrice: _productPrice(
+        map['referencePrice'] ?? map['reference_price'] ?? map['price'],
+      ),
       stock: dataNumber(map['stock']) ?? dataNumber(map['quantity']) ?? 0,
       minOrderQuantity:
           (dataNumber(map['minOrderQuantity'])?.toDouble() ?? 1.0) > 0
@@ -200,6 +223,9 @@ class ProductModel {
       moderationStatus: map['moderationStatus']?.toString() ?? 'approved',
       rejectionReason: map['rejectionReason']?.toString(),
       createdAt: dataTimestamp(map['createdAt'] ?? map['created_at']),
+      provenance: map['provenance'] is Map
+          ? Map<String, dynamic>.from(map['provenance'] as Map)
+          : null,
     );
   }
 
@@ -230,5 +256,6 @@ class ProductModel {
     'moderationStatus': moderationStatus,
     'rejectionReason': rejectionReason,
     'createdAt': createdAt,
+    if (provenance != null) 'provenance': provenance,
   };
 }

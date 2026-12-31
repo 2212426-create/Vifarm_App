@@ -1,11 +1,12 @@
+import '../../../core/router/detail_navigation.dart';
 import '../../auth/models/session_model.dart';
 import '../../auth/layouts/session_screen.dart';
 import 'package:toptop_flutter/core/router/auth_navigation.dart';
 import '../../../shared/widgets/follow_button.dart';
-import '../../../shared/widgets/safe_image.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../shared/widgets/safe_avatar.dart';
+import '../../../shared/widgets/safe_image.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -167,7 +168,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         leading: !isMe
             ? IconButton(
                 icon: Icon(Icons.arrow_back, color: onSurface),
-                onPressed: () => context.pop(),
+                onPressed: () => leaveDetail(context),
               )
             : null,
         title: profileState.when(
@@ -246,31 +247,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         shape: BoxShape.circle,
                         gradient: AppColors.brandGradient,
                       ),
-                      child: CircleAvatar(
+                      child: SafeAvatar(
+                        name: profile.username,
+                        imageUrl: profile.avatarUrl,
                         radius: 42,
                         backgroundColor: bgColor,
-                        child: CircleAvatar(
-                          radius: 39,
-                          backgroundColor: isDark
-                              ? Colors.grey[900]
-                              : Colors.grey[200],
-                          backgroundImage: profile.avatarUrl.isNotEmpty
-                              ? CachedNetworkImageProvider(
-                                  profile.avatarUrl,
-                                  maxWidth: 120,
-                                )
-                              : const AssetImage(
-                                      'assets/images/default_avatar.png',
-                                    )
-                                    as ImageProvider,
-                          child: profile.avatarUrl.isEmpty
-                              ? Icon(
-                                  Icons.person,
-                                  size: 40,
-                                  color: onSurface.withValues(alpha: 0.5),
-                                )
-                              : null,
-                        ),
                       ),
                     ),
                   ),
@@ -704,17 +685,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                           itemCount: likedVideos.length,
                                           itemBuilder: (context, index) {
                                             final video = likedVideos[index];
-                                            final thumbUrl = video
-                                                    .thumbnailUri
-                                                    .isNotEmpty
+                                            final thumbUrl =
+                                                video.thumbnailUri.isNotEmpty
                                                 ? video.thumbnailUri
                                                 : (video.videoUri.contains(
-                                                            'cloudinary.com',
-                                                          )
-                                                      ? video.videoUri.replaceAll(
-                                                          '.mp4',
-                                                          '.jpg',
-                                                        )
+                                                        'cloudinary.com',
+                                                      )
+                                                      ? video.videoUri
+                                                            .replaceAll(
+                                                              '.mp4',
+                                                              '.jpg',
+                                                            )
                                                       : null);
                                             return GestureDetector(
                                               onTap: () => context.push(
@@ -726,19 +707,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                                   SafeImage(
                                                     imageUrl: thumbUrl,
                                                     fit: BoxFit.cover,
-                                                    placeholderIcon:
-                                                        Icons
-                                                            .play_circle_outline,
+                                                    placeholderIcon: Icons
+                                                        .play_circle_outline,
                                                   ),
                                                   Positioned(
                                                     left: 4,
                                                     bottom: 4,
                                                     child: Container(
-                                                      padding: const EdgeInsets
-                                                          .symmetric(
-                                                        horizontal: 4,
-                                                        vertical: 2,
-                                                      ),
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 4,
+                                                            vertical: 2,
+                                                          ),
                                                       decoration: BoxDecoration(
                                                         color: Colors.black54,
                                                         borderRadius:
@@ -750,16 +730,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                                         children: [
                                                           const Icon(
                                                             Icons.favorite,
-                                                            color: AppColors.primary,
+                                                            color: AppColors
+                                                                .primary,
                                                             size: 12,
                                                           ),
-                                                          const SizedBox(width: 2),
+                                                          const SizedBox(
+                                                            width: 2,
+                                                          ),
                                                           Text(
                                                             '${video.totalLikes}',
-                                                            style: const TextStyle(
-                                                              color: Colors.white,
-                                                              fontSize: 10,
-                                                            ),
+                                                            style:
+                                                                const TextStyle(
+                                                                  color: Colors
+                                                                      .white,
+                                                                  fontSize: 10,
+                                                                ),
                                                           ),
                                                         ],
                                                       ),
@@ -805,6 +790,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       : ref.watch(publicJournalsStreamProvider);
 
                                   return journalsAsync.when(
+                                    skipLoadingOnRefresh: false,
+                                    skipError: false,
                                     data: (journals) {
                                       final list = isMe
                                           ? journals
@@ -817,10 +804,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                                 .toList();
 
                                       if (list.isEmpty) {
-                                        return const Center(
+                                        return Center(
                                           child: Text(
-                                            'Chưa có nhật ký mùa vụ công khai nào.',
-                                            style: TextStyle(
+                                            isMe
+                                                ? 'Bạn chưa có nhật ký mùa vụ.'
+                                                : 'Chưa có nhật ký mùa vụ công khai nào.',
+                                            style: const TextStyle(
                                               color: Colors.grey,
                                             ),
                                           ),
@@ -858,8 +847,32 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     loading: () => const Center(
                                       child: CircularProgressIndicator(),
                                     ),
-                                    error: (e, s) =>
-                                        Center(child: Text('Lỗi: $e')),
+                                    error: (e, s) => Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Text(
+                                            'Chưa thể xác minh quyền xem nhật ký.',
+                                          ),
+                                          TextButton(
+                                            onPressed: () {
+                                              if (isMe) {
+                                                ref.invalidate(
+                                                  userJournalsStreamProvider(
+                                                    profileId,
+                                                  ),
+                                                );
+                                              } else {
+                                                ref.invalidate(
+                                                  publicJournalsStreamProvider,
+                                                );
+                                              }
+                                            },
+                                            child: const Text('Thử lại'),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   );
                                 },
                               ),
@@ -1011,6 +1024,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ),
     );
   }
+
   Widget _buildMetricItem({
     required String label,
     required String value,
@@ -1025,10 +1039,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
           ),
           const SizedBox(height: 2),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.grey, fontSize: 11),
-          ),
+          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11)),
         ],
       ),
     );

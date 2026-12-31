@@ -144,7 +144,61 @@ VideoModel _makeVideo(
   );
 }
 
+class DelayedMuteController extends FakeFeedVideoController {
+  final muteApplied = Completer<void>();
+  int playCalls = 0;
+  DelayedMuteController(super.dataSource);
+
+  @override
+  Future<void> setVolume(double volume) async {
+    if (volume == 0) await muteApplied.future;
+    await super.setVolume(volume);
+  }
+
+  @override
+  Future<void> play() async {
+    playCalls++;
+    await super.play();
+  }
+}
+
 void main() {
+  test('cold autoplay waits until mute is applied before calling play', () async {
+    late DelayedMuteController controller;
+    final pool = VideoControllerPool(
+      controllerFactory: (url) => controller = DelayedMuteController(url),
+    );
+    addTearDown(pool.dispose);
+    pool.setMuted(true);
+    pool.updateFeedPosition(items: [VideoItem(_makeVideo(0))], currentIndex: 0);
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.playCalls, 0);
+    controller.muteApplied.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.volume, 0);
+    expect(controller.isPlaying, true);
+  });
+
+  test('retry replaces a failed pooled controller and disposes it once', () async {
+    final created = <FakeFeedVideoController>[];
+    final pool = VideoControllerPool(controllerFactory: (url) {
+      final c = FakeFeedVideoController(url, failOnInit: created.isEmpty);
+      created.add(c);
+      return c;
+    });
+    addTearDown(pool.dispose);
+    pool.updateFeedPosition(items: [VideoItem(_makeVideo(0))], currentIndex: 0);
+    await Future<void>.delayed(Duration.zero);
+    expect(pool.hasVideoError('v_0'), true);
+    pool.retryVideo('v_0');
+    await Future<void>.delayed(Duration.zero);
+    expect(created, hasLength(2));
+    expect(created.first.isDisposed, true);
+    expect(pool.isVideoInitialized('v_0'), true);
+    expect(pool.hasVideoError('v_0'), false);
+    expect(created.last.isPlaying, true);
+  });
+
   group('VideoControllerPool WP6 tests', () {
     test('enforces strict pool bounds, preload window, and zero duplicates across 35 swipes', () async {
       final created = <String, List<FakeFeedVideoController>>{};

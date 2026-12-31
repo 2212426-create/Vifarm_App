@@ -1,3 +1,6 @@
+import '../../../core/router/detail_navigation.dart';
+import 'dart:async';
+import '../../../core/utils/commerce_money.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../near_me/providers/location_provider.dart';
 import 'package:flutter/material.dart';
@@ -7,39 +10,76 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/share_button.dart';
 import '../../../shared/widgets/universal_share_bottom_sheet.dart';
-import '../../products/repositories/product_repository.dart';
+import '../../products/repositories/product_pager.dart';
 import '../repositories/store_repository.dart';
 import '../../chat/services/open_seller_chat.dart';
+import '../../../shared/widgets/safe_avatar.dart';
 import '../../../shared/widgets/safe_image.dart';
 
 /// Màn hình Gian Hàng Công Khai (Khách hàng truy cập xem gian hàng)
-class PublicStoreScreen extends ConsumerWidget {
+class PublicStoreScreen extends ConsumerStatefulWidget {
   final String storeId;
 
   const PublicStoreScreen({super.key, required this.storeId});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PublicStoreScreen> createState() => _PublicStoreScreenState();
+}
+
+class _PublicStoreScreenState extends ConsumerState<PublicStoreScreen> {
+  final _search = TextEditingController();
+  Timer? _debounce;
+  String _query = '';
+  String? _saleType;
+
+  @override
+  void didUpdateWidget(covariant PublicStoreScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.storeId != widget.storeId) {
+      _debounce?.cancel();
+      _search.clear();
+      _query = '';
+      _saleType = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final storeId = widget.storeId;
     final storeAsync = ref.watch(publicStoreStreamProvider(storeId));
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return storeAsync.when(
       data: (store) {
         if (store == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Gian hàng')),
+            appBar: DetailAppBar(title: const Text('Gian hàng')),
             body: const Center(
               child: Text('Gian hàng không tồn tại hoặc đã ngưng hoạt động!'),
             ),
           );
         }
 
-        final productsAsync = ref.watch(
-          publicSellerProductsStreamProvider(store.ownerId),
-        );
+        final pageProvider = productPagerProvider((
+          seller: store.ownerId,
+          owner: false,
+          status: null,
+          category: null,
+          region: null,
+          saleType: _saleType,
+          query: _query,
+        ));
+        final page = ref.watch(pageProvider);
+        final productsAsync = page.content;
 
         return Scaffold(
-          appBar: AppBar(
+          appBar: DetailAppBar(
             leading: IconButton(
               icon: const Icon(Icons.arrow_back),
               onPressed: () {
@@ -79,21 +119,11 @@ class PublicStoreScreen extends ConsumerWidget {
                     Positioned(
                       left: 16,
                       bottom: -30,
-                      child: CircleAvatar(
+                      child: SafeAvatar(
+                        imageUrl: store.avatarUrl,
+                        name: store.storeName,
                         radius: 36,
-                        backgroundColor: isDark
-                            ? AppColors.darkBg
-                            : AppColors.lightBg,
-                        child: CircleAvatar(
-                          radius: 33,
-                          backgroundColor: AppColors.primary,
-                          backgroundImage: store.avatarUrl.isNotEmpty
-                              ? NetworkImage(store.avatarUrl)
-                              : null,
-                          child: store.avatarUrl.isEmpty
-                              ? const Icon(Icons.store, color: Colors.white)
-                              : null,
-                        ),
+                        backgroundColor: AppColors.primary,
                       ),
                     ),
                   ],
@@ -153,7 +183,11 @@ class PublicStoreScreen extends ConsumerWidget {
                           final locState = ref.watch(nearMeLocationProvider);
                           String? distanceBadge;
                           if (store.latitude != null &&
-                              store.longitude != null) {
+                              store.longitude != null &&
+                              store.latitude!.isFinite &&
+                              store.longitude!.isFinite &&
+                              store.latitude!.abs() <= 90 &&
+                              store.longitude!.abs() <= 180) {
                             final distM = Geolocator.distanceBetween(
                               locState.latitude,
                               locState.longitude,
@@ -199,7 +233,9 @@ class PublicStoreScreen extends ConsumerWidget {
                                       ),
                                       const SizedBox(width: 4),
                                       Text(
-                                        'Cách $distanceBadge',
+                                        locState.isGps
+                                            ? 'Cách $distanceBadge'
+                                            : 'Từ tâm ${locState.regionName}: $distanceBadge',
                                         style: const TextStyle(
                                           color: AppColors.primary,
                                           fontSize: 11,
@@ -248,6 +284,58 @@ class PublicStoreScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 10),
 
+                      TextField(
+                        controller: _search,
+                        decoration: InputDecoration(
+                          labelText: 'Tìm sản phẩm trong gian hàng',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: IconButton(
+                            tooltip: 'Xóa từ khóa',
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              _debounce?.cancel();
+                              _search.clear();
+                              setState(() => _query = '');
+                            },
+                          ),
+                        ),
+                        onChanged: (value) {
+                          _debounce?.cancel();
+                          _debounce = Timer(
+                            const Duration(milliseconds: 300),
+                            () {
+                              if (mounted)
+                                setState(() => _query = value.trim());
+                            },
+                          );
+                        },
+                      ),
+                      DropdownButtonFormField<String>(
+                        key: ValueKey(widget.storeId),
+                        initialValue: _saleType ?? 'all',
+                        decoration: const InputDecoration(
+                          labelText: 'Hình thức bán',
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'all',
+                            child: Text('Tất cả hình thức'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'fixed_price',
+                            child: Text('Giá niêm yết'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'quote_required',
+                            child: Text('Cần báo giá'),
+                          ),
+                        ],
+                        onChanged: (value) => setState(
+                          () => _saleType = value == 'all' ? null : value,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
                       productsAsync.when(
                         data: (products) {
                           final publicProducts = products
@@ -258,10 +346,14 @@ class PublicStoreScreen extends ConsumerWidget {
                               )
                               .toList();
                           if (publicProducts.isEmpty) {
-                            return const Center(
+                            return Center(
                               child: Padding(
                                 padding: EdgeInsets.all(24),
-                                child: Text('Chưa có sản phẩm công khai nào.'),
+                                child: Text(
+                                  page.hasMore
+                                      ? 'Chưa có kết quả trong phần đã tải. Chọn Tải thêm để tiếp tục.'
+                                      : 'Không có sản phẩm phù hợp.',
+                                ),
                               ),
                             );
                           }
@@ -324,7 +416,7 @@ class PublicStoreScreen extends ConsumerWidget {
                                             ),
                                             Text(
                                               product.saleType == 'fixed_price'
-                                                  ? '${product.listedPrice}đ / ${product.unit}'
+                                                  ? '${formatVnd(product.listedPrice)} / ${product.unit}'
                                                   : 'Báo giá',
                                               style: const TextStyle(
                                                 color: AppColors.primary,
@@ -345,6 +437,10 @@ class PublicStoreScreen extends ConsumerWidget {
                         loading: () =>
                             const Center(child: CircularProgressIndicator()),
                         error: (err, stack) => Text('Lỗi: $err'),
+                      ),
+                      ProductPageControls(
+                        page: page,
+                        pager: ref.read(pageProvider.notifier),
                       ),
                     ],
                   ),
@@ -370,7 +466,7 @@ class PublicStoreScreen extends ConsumerWidget {
     );
   }
 
-  AppBar _stateAppBar(BuildContext context) => AppBar(
+  AppBar _stateAppBar(BuildContext context) => DetailAppBar(
     title: const Text('Gian hàng'),
     leading: BackButton(
       onPressed: () =>

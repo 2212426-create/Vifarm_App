@@ -5,12 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/safe_image.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/cart_provider.dart';
+import '../../../core/utils/commerce_quantity.dart';
 
 String cartMoney(int price) =>
     '${price.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => '.')}đ';
-String cartQuantity(double value) => value == value.roundToDouble()
-    ? value.toInt().toString()
-    : value.toString();
+String cartQuantity(double value) => commerceQuantity(value);
 
 class CartScreen extends ConsumerWidget {
   const CartScreen({super.key});
@@ -22,6 +21,7 @@ class CartScreen extends ConsumerWidget {
     final status =
         ref.watch(cartStatusProvider).valueOrNull ??
         const CartStatus(loading: true);
+    final cart = ref.watch(cartProvider.notifier);
     final selected = items
         .where((item) => item.isSelected && item.canCheckout)
         .toList();
@@ -296,13 +296,25 @@ class CartScreen extends ConsumerWidget {
                                                           ),
                                                   ),
                                                   Expanded(
-                                                    child: Text(
-                                                      '${cartQuantity(item.quantity)} ${item.unit}',
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      textAlign:
-                                                          TextAlign.center,
+                                                    child: _CartQuantityButton(
+                                                      key: ValueKey(
+                                                        'cart-quantity-${item.cartItemId}',
+                                                      ),
+                                                      quantity: item.quantity,
+                                                      unit: item.unit,
+                                                      stock: item.stock,
+                                                      minQuantity:
+                                                          item.minQuantity,
+                                                      step: item.quantityStep,
+                                                      saving: status.saving,
+                                                      onSubmitted: (quantity) =>
+                                                          change(
+                                                            () => cart
+                                                                .updateQuantity(
+                                                                  item.cartItemId,
+                                                                  quantity,
+                                                                ),
+                                                          ),
                                                     ),
                                                   ),
                                                   IconButton(
@@ -405,4 +417,140 @@ class CartScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _CartQuantityButton extends StatefulWidget {
+  final double quantity, minQuantity, step;
+  final double? stock;
+  final String unit;
+  final bool saving;
+  final Future<void> Function(double) onSubmitted;
+  const _CartQuantityButton({
+    super.key,
+    required this.quantity,
+    required this.minQuantity,
+    required this.step,
+    required this.stock,
+    required this.unit,
+    required this.saving,
+    required this.onSubmitted,
+  });
+  @override
+  State<_CartQuantityButton> createState() => _CartQuantityButtonState();
+}
+
+class _CartQuantityButtonState extends State<_CartQuantityButton> {
+  bool editing = false;
+  Future<void> edit() async {
+    if (editing || widget.saving || widget.stock == null) return;
+    final submit = widget.onSubmitted;
+    final initial = widget.quantity;
+    setState(() => editing = true);
+    try {
+      final quantity = await showDialog<double>(
+        context: context,
+        builder: (_) => _CartQuantityDialog(
+          initialQuantity: initial,
+          unit: widget.unit,
+          minQuantity: widget.minQuantity,
+          step: widget.step,
+          stock: widget.stock!,
+        ),
+      );
+      if (!mounted || quantity == null || quantity == initial) return;
+      await submit(quantity);
+    } finally {
+      if (mounted) setState(() => editing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: editing || widget.saving || widget.stock == null ? null : edit,
+    child: Text(
+      '${cartQuantity(widget.quantity)} ${widget.unit}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+    ),
+  );
+}
+
+class _CartQuantityDialog extends StatefulWidget {
+  final double initialQuantity;
+  final double minQuantity, step, stock;
+  final String unit;
+  const _CartQuantityDialog({
+    required this.initialQuantity,
+    required this.unit,
+    required this.minQuantity,
+    required this.step,
+    required this.stock,
+  });
+
+  @override
+  State<_CartQuantityDialog> createState() => _CartQuantityDialogState();
+}
+
+class _CartQuantityDialogState extends State<_CartQuantityDialog> {
+  final form = GlobalKey<FormState>();
+  bool submitted = false;
+  late final controller = TextEditingController(
+    text: cartQuantity(widget.initialQuantity),
+  );
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  double? get quantity =>
+      double.tryParse(controller.text.trim().replaceAll(',', '.'));
+
+  void confirm() {
+    if (submitted || !form.currentState!.validate()) return;
+    submitted = true;
+    Navigator.pop(context, quantity);
+  }
+
+  String? validateQuantity(String? _) {
+    final value = quantity;
+    if (value == null || !value.isFinite || value <= 0)
+      return 'Nhập số lượng lớn hơn 0.';
+    if (value < widget.minQuantity)
+      return 'Số lượng tối thiểu: ${cartQuantity(widget.minQuantity)} ${widget.unit}.';
+    if (value > widget.stock) return 'Không đủ tồn kho.';
+    final steps = (value - widget.minQuantity) / widget.step;
+    if (!steps.isFinite || (steps - steps.roundToDouble()).abs() > 0.000001)
+      return 'Bước số lượng: ${cartQuantity(widget.step)} ${widget.unit}.';
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Chỉnh số lượng'),
+    content: Form(
+      key: form,
+      child: TextFormField(
+        controller: controller,
+        autofocus: true,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: 'Số lượng (${widget.unit})'),
+        validator: validateQuantity,
+        onFieldSubmitted: (_) => confirm(),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () {
+          if (submitted) return;
+          submitted = true;
+          Navigator.pop(context);
+        },
+        child: const Text('Hủy'),
+      ),
+      FilledButton(onPressed: confirm, child: const Text('Cập nhật số lượng')),
+    ],
+  );
 }

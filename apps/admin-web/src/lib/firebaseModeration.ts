@@ -1,3 +1,4 @@
+import {runTransaction, type DocumentReference, type DocumentData} from 'firebase/firestore';
 import {
   db,
   doc,
@@ -19,6 +20,7 @@ import type {
   ModerationAuditLog,
   WorkerStatusSnapshot,
 } from '../types';
+import { isModerationAnalysisReady } from './moderationReadiness';
 
 export interface FirebaseAdminActor {
   uid: string;
@@ -37,17 +39,24 @@ function requireStaffActor(actor: FirebaseAdminActor): 'admin' | 'moderator' {
   return actor.role;
 }
 
+const playbackTransform = 'f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit';
+const thumbnailTransform = 'so_0,f_jpg,q_auto:good,w_480,c_limit';
+function sourceDeliveryPath(path: string): string {
+  let result = path;
+  while (result.startsWith(`${playbackTransform}/`) || result.startsWith(`${thumbnailTransform}/`)) {
+    result = result.slice(result.indexOf('/') + 1);
+  }
+  return result;
+}
+
 export function buildThumbnailFromUri(videoUri: string, explicitThumb?: string): string {
   if (explicitThumb && explicitThumb.trim()) {
     return explicitThumb.trim();
   }
   if (videoUri && videoUri.includes('cloudinary.com') && videoUri.includes('/video/upload/')) {
     const [prefix, rest] = videoUri.split('/video/upload/');
-    const cleanRest = rest.split('?')[0].replace(/\.[^/.]+$/, '');
-    if (!rest.startsWith('so_0')) {
-      return `${prefix}/video/upload/so_0,f_jpg,q_auto:good,w_480,c_limit/${cleanRest}.jpg`;
-    }
-    return `${prefix}/video/upload/${cleanRest}.jpg`;
+    const cleanRest = sourceDeliveryPath(rest).split('?')[0].replace(/\.[^/.]+$/, '');
+    return `${prefix}/video/upload/${thumbnailTransform}/${cleanRest}.jpg`;
   }
   if (videoUri && videoUri.includes('cloudinary.com')) {
     let thumb = videoUri.replace(/\.mp4(\?.*)?$/i, '.jpg');
@@ -56,7 +65,8 @@ export function buildThumbnailFromUri(videoUri: string, explicitThumb?: string):
     }
     return thumb;
   }
-  return 'https://picsum.photos/200/300';
+  // Missing source media must not be replaced by an unrelated random image.
+  return '';
 }
 
 export function buildPlaybackUrlFromUri(videoUri: string, explicitPlayback?: string): string {
@@ -65,11 +75,14 @@ export function buildPlaybackUrlFromUri(videoUri: string, explicitPlayback?: str
   }
   if (videoUri && videoUri.includes('cloudinary.com') && videoUri.includes('/video/upload/')) {
     const [prefix, rest] = videoUri.split('/video/upload/');
-    if (rest.includes('vc_h264') || rest.includes('q_auto')) {
+    if (rest.startsWith(`${playbackTransform}/`)) {
       return videoUri;
     }
-    const cleanRest = rest.split('?')[0].replace(/\.(mov|mkv|webm|avi)$/i, '.mp4');
-    return `${prefix}/video/upload/f_mp4,vc_h264,q_auto:good,br_1500k,h_720,c_limit/${cleanRest}`;
+    const source = sourceDeliveryPath(rest);
+    // Preserve unrecognized existing delivery transformations.
+    if (source === rest && (rest.includes('vc_h264') || rest.includes('q_auto'))) return videoUri;
+    const cleanRest = source.split('?')[0].replace(/\.(mp4|mov|mkv|webm|avi|m4v|jpg)$/i, '.mp4');
+    return `${prefix}/video/upload/${playbackTransform}/${cleanRest}`;
   }
   return videoUri;
 }
@@ -285,7 +298,7 @@ export function mapFirebaseRecordsToQueueItems(
         title: String(data.title || data.description || id),
         description: String(data.description || ''),
         topic: (data.topic as string) || undefined,
-        media_state: String(data.mediaState || (modStatus === 'approved' ? 'validated' : 'pending_analysis')),
+        media_state: String(data.mediaState || 'unknown'),
         moderation_status: String(data.moderationStatus || modStatus),
         is_public: Boolean(data.isPublic ?? modStatus === 'approved'),
         copyright_protection_requested: Boolean(data.copyrightProtectionRequested ?? data.isCopyrightProtected),
@@ -313,7 +326,7 @@ export function mapFirebaseRecordsToQueueItems(
         copyright_exemption_granted: Boolean(data.copyrightExemptionGranted ?? q.copyrightExemptionGranted),
         copyright_exemption_sha256: (data.copyrightExemptionSha256 || null) as string | null,
         copyright_exemption_note: (data.copyrightExemptionNote || q.copyrightExemptionNote || null) as string | null,
-        analysisStatus: String(data.analysisStatus || (modStatus === 'approved' ? 'completed' : 'queued')),
+        analysisStatus: String(data.analysisStatus || 'unknown'),
         analyzedAt: summary.analyzedAtMs ? toIsoString(summary.analyzedAtMs) : undefined,
         candidates,
         limitations,
@@ -450,7 +463,7 @@ export function mapFirebaseModerationAuditLogs(
 }
 
 function addModerationAuditToBatch(
-  batch: ReturnType<typeof writeBatch>,
+  batch: {set(reference: DocumentReference, data: DocumentData): unknown},
   params: {
     videoId: string;
     appealId?: string | null;
@@ -579,8 +592,18 @@ export async function approveFirebaseVideo(
   const nowMs = Date.now();
   const actorLabel = actor.email || actor.displayName || actor.uid;
   const videoRef = doc(db, 'videos', item.video_id);
-  const videoSnap = await getDoc(videoRef);
+  return runTransaction(db, async batch => {
+  const videoSnap = await batch.get(videoRef);
   const vdata = videoSnap.exists() ? (videoSnap.data() as Record<string, any>) : {};
+
+  if (!videoSnap.exists() || !isModerationAnalysisReady(vdata.analysisStatus, vdata.mediaState, vdata.safeError)) {
+    throw new Error('Phân tích video chưa hoàn tất; chưa thể duyệt công khai.');
+  }
+  if (Number(vdata.assetVersion || 1) !== item.asset_version ||
+      Number(vdata.analysisGeneration || 1) !== item.analysis_generation ||
+      (item.moderation_status && vdata.moderationStatus !== item.moderation_status)) {
+    throw new Error('Phiên bản video đã thay đổi. Vui lòng tải lại hồ sơ trước khi duyệt.');
+  }
 
   const protectionStatus = registerProtection ? 'protected' : 'none';
   const rawVideoUri = String(vdata.sourceVideoUri || vdata.videoUri || item.source_video_uri || item.previewUrl || '');
@@ -591,7 +614,6 @@ export async function approveFirebaseVideo(
   const prevStatus = String(vdata.moderationStatus || item.moderation_status || 'pending_review');
   const assetVersion = Number(vdata.assetVersion || item.asset_version || 1);
 
-  const batch = writeBatch(db);
   batch.update(videoRef, {
     moderationStatus: 'approved',
     isPublic: true,
@@ -698,9 +720,9 @@ export async function approveFirebaseVideo(
     nowMs,
   });
 
-  await batch.commit();
 
-  await addDoc(collection(db, 'audit_logs'), {
+
+  batch.set(doc(collection(db, 'audit_logs')), {
     adminId: actorLabel,
     adminUid: actor.uid,
     action: registerProtection ? 'APPROVE_AND_PROTECT_VIDEO' : 'APPROVE_VIDEO',
@@ -711,6 +733,8 @@ export async function approveFirebaseVideo(
       candidateCount: String(item.candidate_count),
     },
     createdAt: Timestamp.now(),
+  });
+
   });
 }
 
@@ -726,13 +750,21 @@ export async function rejectFirebaseVideo(
     reason.trim() || 'Không đạt điều kiện kiểm duyệt / nghi ngờ trùng lặp chưa xác minh quyền sử dụng';
 
   const videoRef = doc(db, 'videos', item.video_id);
-  const videoSnap = await getDoc(videoRef);
+  return runTransaction(db, async batch => {
+  const videoSnap = await batch.get(videoRef);
+  const protRef = doc(db, 'protected_sources', item.video_id);
+  const protSnap = await batch.get(protRef);
+  if (!videoSnap.exists() || Number(videoSnap.data()?.assetVersion ?? 1) !== item.asset_version ||
+      Number(videoSnap.data()?.analysisGeneration ?? 1) !== item.analysis_generation ||
+      (item.moderation_status && videoSnap.data()?.moderationStatus !== item.moderation_status)) {
+    throw new Error('Video changed; reload before rejecting.');
+  }
   const vdata = videoSnap.exists() ? (videoSnap.data() as Record<string, any>) : {};
   const authorId = String(vdata.authorId || item.author_id || '');
   const prevStatus = String(vdata.moderationStatus || item.moderation_status || 'pending_review');
   const assetVersion = Number(vdata.assetVersion || item.asset_version || 1);
 
-  const batch = writeBatch(db);
+
   batch.update(videoRef, {
     moderationStatus: 'rejected',
     isPublic: false,
@@ -781,12 +813,11 @@ export async function rejectFirebaseVideo(
     nowMs,
   });
 
-  await batch.commit();
 
-  const protRef = doc(db, 'protected_sources', item.video_id);
-  const protSnap = await getDoc(protRef);
+
+
   if (protSnap.exists()) {
-    await updateDoc(protRef, {
+    batch.update(protRef, {
       status: 'revoked',
       revokedBy: actorLabel,
       revokeReason: finalReason,
@@ -794,13 +825,16 @@ export async function rejectFirebaseVideo(
     });
   }
 
-  await addDoc(collection(db, 'audit_logs'), {
+  batch.set(doc(collection(db, 'audit_logs')), {
     adminId: actorLabel,
     adminUid: actor.uid,
     action: 'REJECT_VIDEO',
     targetId: item.video_id,
     details: { reason: finalReason },
     createdAt: Timestamp.now(),
+  });
+
+
   });
 }
 
@@ -844,9 +878,9 @@ export async function holdFirebaseVideoPending(
     details: {},
     nowMs,
   });
-  await batch.commit();
 
-  await addDoc(collection(db, 'audit_logs'), {
+
+  batch.set(doc(collection(db, 'audit_logs')), {
     adminId: actorLabel,
     adminUid: actor.uid,
     action: 'HOLD_VIDEO_PENDING',
@@ -854,6 +888,8 @@ export async function holdFirebaseVideoPending(
     details: { note },
     createdAt: Timestamp.now(),
   });
+
+  await batch.commit();
 }
 
 export async function activateFirebaseProtection(
@@ -909,9 +945,9 @@ export async function activateFirebaseProtection(
     details: {},
     nowMs,
   });
-  await batch.commit();
 
-  await addDoc(collection(db, 'audit_logs'), {
+
+  batch.set(doc(collection(db, 'audit_logs')), {
     adminId: actorLabel,
     adminUid: actor.uid,
     action: 'ACTIVATE_COPYRIGHT_PROTECTION',
@@ -919,6 +955,8 @@ export async function activateFirebaseProtection(
     details: {},
     createdAt: Timestamp.now(),
   });
+
+  await batch.commit();
 }
 
 export async function revokeFirebaseProtection(
@@ -955,9 +993,9 @@ export async function revokeFirebaseProtection(
     details: {},
     nowMs,
   });
-  await batch.commit();
 
-  await addDoc(collection(db, 'audit_logs'), {
+
+  batch.set(doc(collection(db, 'audit_logs')), {
     adminId: actorLabel,
     adminUid: actor.uid,
     action: 'REVOKE_COPYRIGHT_PROTECTION',
@@ -965,6 +1003,8 @@ export async function revokeFirebaseProtection(
     details: { reason },
     createdAt: Timestamp.now(),
   });
+
+  await batch.commit();
 }
 
 export interface ApproveAppealParams {
@@ -1003,9 +1043,21 @@ export async function approveCopyrightAppeal({
   const nowMs = Date.now();
   const actorLabel = actor.email || actor.displayName || actor.uid;
   const videoRef = doc(db, 'videos', appeal.videoId);
-  const videoSnap = await getDoc(videoRef);
+  return runTransaction(db, async batch => {
+  const videoSnap = await batch.get(videoRef);
+  const liveAppeal = (await batch.get(doc(db, 'copyright_appeals', appeal.appealId))).data();
+  if (!videoSnap.exists() || !liveAppeal || liveAppeal.status !== 'pending' ||
+      liveAppeal.videoId !== appeal.videoId || liveAppeal.authorId !== appeal.authorId ||
+      liveAppeal.assetVersion !== appeal.assetVersion ||
+      Number(videoSnap.data()?.assetVersion ?? 1) !== appeal.assetVersion ||
+      videoSnap.data()?.activeAppealId !== appeal.appealId) {
+    throw new Error('Appeal changed; reload before reviewing.');
+  }
   const vdata = videoSnap.exists() ? (videoSnap.data() as Record<string, any>) : {};
 
+  if (!isModerationAnalysisReady(vdata.analysisStatus, vdata.mediaState, vdata.safeError)) {
+    throw new Error('Phân tích video chưa hoàn tất; chưa thể khôi phục công khai khi duyệt khiếu nại.');
+  }
   const authorId = String(vdata.authorId || item?.author_id || appeal.authorId || '');
   const title = String(vdata.title || item?.title || vdata.description || appeal.videoId);
   const rawVideoUri = String(
@@ -1024,7 +1076,7 @@ export async function approveCopyrightAppeal({
     ? 'protected'
     : String(vdata.copyrightProtectionStatus || item?.copyright_protection_status || 'none');
 
-  const batch = writeBatch(db);
+
 
   batch.update(videoRef, {
     moderationStatus: 'approved',
@@ -1154,9 +1206,9 @@ export async function approveCopyrightAppeal({
     nowMs,
   });
 
-  await batch.commit();
 
-  await addDoc(collection(db, 'audit_logs'), {
+
+  batch.set(doc(collection(db, 'audit_logs')), {
     adminId: actorLabel,
     adminUid: actor.uid,
     action: grantExemption ? 'APPEAL_APPROVED_WITH_EXEMPTION' : 'APPEAL_APPROVED',
@@ -1167,6 +1219,9 @@ export async function approveCopyrightAppeal({
       exemptionNote: finalExemptionNote || '',
     },
     createdAt: Timestamp.now(),
+  });
+
+
   });
 }
 
@@ -1192,13 +1247,22 @@ export async function rejectCopyrightAppeal({
   const nowMs = Date.now();
   const actorLabel = actor.email || actor.displayName || actor.uid;
   const videoRef = doc(db, 'videos', appeal.videoId);
-  const videoSnap = await getDoc(videoRef);
+  return runTransaction(db, async batch => {
+  const videoSnap = await batch.get(videoRef);
+  const liveAppeal = (await batch.get(doc(db, 'copyright_appeals', appeal.appealId))).data();
+  if (!videoSnap.exists() || !liveAppeal || liveAppeal.status !== 'pending' ||
+      liveAppeal.videoId !== appeal.videoId || liveAppeal.authorId !== appeal.authorId ||
+      liveAppeal.assetVersion !== appeal.assetVersion ||
+      Number(videoSnap.data()?.assetVersion ?? 1) !== appeal.assetVersion ||
+      videoSnap.data()?.activeAppealId !== appeal.appealId) {
+    throw new Error('Appeal changed; reload before reviewing.');
+  }
   const vdata = videoSnap.exists() ? (videoSnap.data() as Record<string, any>) : {};
   const authorId = String(vdata.authorId || item?.author_id || appeal.authorId || '');
   const assetVersion = Number(vdata.assetVersion || item?.asset_version || appeal.assetVersion || 1);
   const prevModStatus = String(vdata.moderationStatus || item?.moderation_status || 'copyright_restricted');
 
-  const batch = writeBatch(db);
+
 
   batch.update(doc(db, 'copyright_appeals', appeal.appealId), {
     status: 'rejected',
@@ -1258,9 +1322,9 @@ export async function rejectCopyrightAppeal({
     nowMs,
   });
 
-  await batch.commit();
 
-  await addDoc(collection(db, 'audit_logs'), {
+
+  batch.set(doc(collection(db, 'audit_logs')), {
     adminId: actorLabel,
     adminUid: actor.uid,
     action: 'APPEAL_REJECTED',
@@ -1270,5 +1334,8 @@ export async function rejectCopyrightAppeal({
       reason: finalReason,
     },
     createdAt: Timestamp.now(),
+  });
+
+
   });
 }

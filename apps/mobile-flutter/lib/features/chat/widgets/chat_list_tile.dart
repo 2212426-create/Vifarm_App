@@ -1,5 +1,4 @@
 import '../../../core/providers/firebase_providers.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -12,6 +11,7 @@ import '../providers/chat_provider.dart';
 import 'chat_options_popup.dart';
 import 'create_group_bottom_sheet.dart';
 import '../../profile/providers/profile_provider.dart';
+import '../../../shared/widgets/safe_avatar.dart';
 
 /// ==== 1. Ví dụ 1 dòng trong danh sách Inbox có gắn onLongPress ====
 class ChatListTile extends ConsumerStatefulWidget {
@@ -23,6 +23,42 @@ class ChatListTile extends ConsumerStatefulWidget {
 }
 
 class _ChatListTileState extends ConsumerState<ChatListTile> {
+  bool _updatingPreference = false;
+
+  Future<void> _preference(
+    String uid,
+    String peer,
+    String field,
+    bool value,
+  ) async {
+    if (_updatingPreference ||
+        widget.chat.isGroup ||
+        FirebaseAuth.instance.currentUser?.uid != uid)
+      return;
+    _updatingPreference = true;
+    try {
+      await ref
+          .read(chatRepositoryProvider)
+          .updateDirectPreference(
+            viewerId: uid,
+            peerId: peer,
+            field: field,
+            value: value,
+          );
+    } catch (_) {
+      if (mounted && FirebaseAuth.instance.currentUser?.uid == uid)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Chưa cập nhật được tùy chọn hội thoại. Vui lòng thử lại.',
+            ),
+          ),
+        );
+    } finally {
+      _updatingPreference = false;
+    }
+  }
+
   Offset _tapPosition = Offset.zero;
 
   void _getTapPosition(TapDownDetails details) {
@@ -70,12 +106,6 @@ class _ChatListTileState extends ConsumerState<ChatListTile> {
                   }
                 }
               },
-              onArchive: () {
-                FirebaseFirestore.instance
-                    .collection('chats')
-                    .doc(widget.chat.id)
-                    .update({'isArchived': !widget.chat.isArchived});
-              },
               onTogglePin: () {
                 final otherUid = widget.chat.isGroup
                     ? null
@@ -95,16 +125,30 @@ class _ChatListTileState extends ConsumerState<ChatListTile> {
                     );
               },
               onToggleMute: () {
-                FirebaseFirestore.instance
-                    .collection('chats')
-                    .doc(widget.chat.id)
-                    .update({'isMuted': !widget.chat.isMuted});
+                if (currentUid == null) return;
+                final peer = widget.chat.memberIds
+                    .where((id) => id != currentUid)
+                    .firstOrNull;
+                if (peer != null)
+                  _preference(
+                    currentUid,
+                    peer,
+                    'isMuted',
+                    !widget.chat.isMuted,
+                  );
               },
               onToggleStar: () {
-                FirebaseFirestore.instance
-                    .collection('chats')
-                    .doc(widget.chat.id)
-                    .update({'isStarred': !widget.chat.isStarred});
+                if (currentUid == null) return;
+                final peer = widget.chat.memberIds
+                    .where((id) => id != currentUid)
+                    .firstOrNull;
+                if (peer != null)
+                  _preference(
+                    currentUid,
+                    peer,
+                    'isStarred',
+                    !widget.chat.isStarred,
+                  );
               },
               onDelete: () async {
                 final currentUid = FirebaseAuth.instance.currentUser?.uid;
@@ -204,16 +248,11 @@ class _ChatListTileState extends ConsumerState<ChatListTile> {
             }
           }
         },
-        leading: CircleAvatar(
+        leading: SafeAvatar(
+          imageUrl: widget.chat.avatarUrl,
+          name: widget.chat.title,
           radius: 26,
           backgroundColor: Colors.grey[800],
-          backgroundImage:
-              widget.chat.avatarUrl != null && widget.chat.avatarUrl!.isNotEmpty
-              ? CachedNetworkImageProvider(widget.chat.avatarUrl!)
-              : null,
-          child: widget.chat.avatarUrl == null || widget.chat.avatarUrl!.isEmpty
-              ? const Icon(Icons.person, size: 28, color: Colors.white)
-              : null,
         ),
         title: Text(
           widget.chat.title,
@@ -307,6 +346,8 @@ Future<void> createGroupWith(BuildContext context, ChatPreview chat) async {
     'groupName': groupName,
     'memberIds': memberIds,
     'createdBy': currentUid,
+    'ownerId': currentUid,
+    'ownershipRevision': 0,
     'createdAt': FieldValue.serverTimestamp(),
     'lastMessage': 'Bạn đã tạo nhóm.',
     'lastMessageAt': FieldValue.serverTimestamp(),

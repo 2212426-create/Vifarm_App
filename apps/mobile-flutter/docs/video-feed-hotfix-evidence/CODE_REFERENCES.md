@@ -91,5 +91,3 @@ Working tree hiện tại; không phải Rules đang deploy.
 - [test/firestore/feed_contract.rules:28](../../test/firestore/feed_contract.rules#L28) — `allow read: if owner(uid);`
 
 ## test/firestore/feed_rules_test.cjs
-
-

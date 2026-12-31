@@ -1,9 +1,11 @@
+import '../../../core/media/cloudinary_image.dart';
 import 'package:toptop_flutter/core/router/auth_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/commerce_quantity.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../cart/providers/cart_provider.dart';
 import '../../quote_requests/repositories/quote_repository.dart';
@@ -26,13 +28,97 @@ class ProductBottomSheet extends ConsumerStatefulWidget {
     );
   }
 
+  static Future<void> showLinked(
+    BuildContext context, {
+    required List<String> productIds,
+  }) async {
+    final ids = productIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+    if (ids.isEmpty) return;
+    var selected = ids.first;
+    if (ids.length > 1) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => SimpleDialog(
+          title: const Text('Sản phẩm trong video'),
+          children: [
+            SizedBox(
+              width: 360,
+              height: MediaQuery.sizeOf(dialogContext).height * .45,
+              child: ListView(
+                children: [
+                  for (final id in ids) _LinkedProductChoice(productId: id),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Đóng'),
+            ),
+          ],
+        ),
+      );
+      if (choice == null) return;
+      selected = choice;
+    }
+    if (context.mounted) await show(context, productId: selected);
+  }
+
   @override
   ConsumerState<ProductBottomSheet> createState() => _ProductBottomSheetState();
+}
+
+class _LinkedProductChoice extends ConsumerWidget {
+  final String productId;
+  const _LinkedProductChoice({required this.productId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = productDetailStreamProvider(productId);
+    return ref
+        .watch(provider)
+        .when(
+          data: (product) {
+            if (product == null ||
+                product.status != 'active' ||
+                product.moderationStatus != 'approved') {
+              return const ListTile(
+                enabled: false,
+                title: Text('Sản phẩm không còn được bán công khai'),
+              );
+            }
+            return ListTile(
+              leading: const Icon(Icons.shopping_bag_outlined),
+              title: Text(product.name),
+              subtitle: Text(
+                product.saleType == 'quote_required'
+                    ? 'Yêu cầu báo giá'
+                    : 'Xem quy cách và giá bán',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.pop(context, productId),
+            );
+          },
+          loading: () => const ListTile(title: Text('Đang tải sản phẩm…')),
+          error: (_, _) => ListTile(
+            title: const Text('Chưa thể tải sản phẩm'),
+            trailing: TextButton(
+              onPressed: () => ref.invalidate(provider),
+              child: const Text('Thử lại'),
+            ),
+          ),
+        );
+  }
 }
 
 class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
   ProductVariantModel? _selectedVariant;
   double _quantity = 1.0;
+  bool _initialized = false;
+  bool _acting = false;
 
   @override
   Widget build(BuildContext context) {
@@ -62,9 +148,17 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
               );
             }
 
-            if (_selectedVariant == null && product.variants.isNotEmpty) {
-              _selectedVariant = product.variants.first;
+            if (!_initialized) {
+              _quantity = product.minOrderQuantity;
+              _initialized = true;
             }
+            final selectedId = _selectedVariant?.variantId;
+            final index = product.variants.indexWhere(
+              (variant) => variant.variantId == selectedId,
+            );
+            _selectedVariant = product.variants.isEmpty
+                ? null
+                : product.variants[index >= 0 ? index : 0];
 
             final isFixedPrice = product.saleType == 'fixed_price';
             final displayPrice = _selectedVariant != null
@@ -120,7 +214,10 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
                       ),
                       child: product.images.isNotEmpty
                           ? Image.network(
-                              product.images.first,
+                              cloudinaryImageDelivery(
+                                product.images.first,
+                                displayWidth: 80,
+                              ),
                               fit: BoxFit.cover,
                               errorBuilder: (context, error, stackTrace) =>
                                   const Icon(Icons.image, color: Colors.grey),
@@ -222,9 +319,7 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
                                 : null,
                           ),
                           Text(
-                            product.isDecimalAllowed
-                                ? _quantity.toStringAsFixed(1)
-                                : _quantity.toInt().toString(),
+                            commerceQuantity(_quantity),
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                           IconButton(
@@ -245,68 +340,98 @@ class _ProductBottomSheetState extends ConsumerState<ProductBottomSheet> {
                               ? AppColors.primary
                               : AppColors.accentBrown,
                         ),
-                        onPressed: () async {
-                          if (currentUser == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Vui lòng đăng nhập để thao tác!',
-                                ),
-                              ),
-                            );
-                            requestAuthentication(context);
-                            return;
-                          }
+                        onPressed: _acting
+                            ? null
+                            : () async {
+                                if (_acting) return;
+                                if (currentUser == null) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Vui lòng đăng nhập để thao tác!',
+                                      ),
+                                    ),
+                                  );
+                                  requestAuthentication(context);
+                                  return;
+                                }
 
-                          if (isFixedPrice) {
-                            await ref
-                                .read(cartProvider.notifier)
-                                .addToCart(
-                                  userId: currentUser.uid,
-                                  product: product,
-                                  variant: _selectedVariant,
-                                  quantity: _quantity,
-                                );
-                            if (mounted) {
-                              Navigator.pop(context);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Đã thêm ${product.name} vào giỏ!',
-                                  ),
-                                  action: SnackBarAction(
-                                    label: 'Xem giỏ',
-                                    textColor: Colors.yellow,
-                                    onPressed: () => context.push('/cart'),
-                                  ),
-                                ),
-                              );
-                            }
-                          } else {
-                            await ref
-                                .read(quoteRepositoryProvider)
-                                .createQuoteRequest(
-                                  buyerId: currentUser.uid,
-                                  buyerName:
-                                      currentUser.email?.split('@')[0] ??
-                                      'Người mua',
-                                  product: product,
-                                  variant: _selectedVariant,
-                                  quantity: _quantity,
-                                );
-                            if (mounted) {
-                              Navigator.pop(context);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Đã gửi yêu cầu báo giá!'),
-                                ),
-                              );
-                              context.push(
-                                '/chat/${product.sellerId}?name=${Uri.encodeComponent(product.sellerName)}',
-                              );
-                            }
-                          }
-                        },
+                                final navigator = Navigator.of(context);
+                                final messenger = ScaffoldMessenger.of(context);
+                                final router = GoRouter.of(context);
+                                setState(() => _acting = true);
+                                try {
+                                  if (isFixedPrice) {
+                                    await ref
+                                        .read(cartProvider.notifier)
+                                        .addToCart(
+                                          userId: currentUser.uid,
+                                          product: product,
+                                          variant: _selectedVariant,
+                                          quantity: _quantity,
+                                        );
+                                    if (context.mounted &&
+                                        ref.read(currentUserProvider)?.uid ==
+                                            currentUser.uid) {
+                                      navigator.pop();
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Đã thêm ${product.name} vào giỏ!',
+                                          ),
+                                          action: SnackBarAction(
+                                            label: 'Xem giỏ',
+                                            textColor: Colors.yellow,
+                                            onPressed: () =>
+                                                router.push('/cart'),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  } else {
+                                    await ref
+                                        .read(quoteRepositoryProvider)
+                                        .createQuoteRequest(
+                                          buyerId: currentUser.uid,
+                                          buyerName:
+                                              currentUser.email?.split(
+                                                '@',
+                                              )[0] ??
+                                              'Người mua',
+                                          product: product,
+                                          variant: _selectedVariant,
+                                          quantity: _quantity,
+                                        );
+                                    if (context.mounted &&
+                                        ref.read(currentUserProvider)?.uid ==
+                                            currentUser.uid) {
+                                      navigator.pop();
+                                      messenger.showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Đã gửi yêu cầu báo giá!',
+                                          ),
+                                        ),
+                                      );
+                                      router.push(
+                                        '/chat/${product.sellerId}?name=${Uri.encodeComponent(product.sellerName)}',
+                                      );
+                                    }
+                                  }
+                                } catch (_) {
+                                  if (context.mounted) {
+                                    messenger.showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Chưa thực hiện được. Vui lòng thử lại.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                } finally {
+                                  if (mounted) setState(() => _acting = false);
+                                }
+                              },
                         child: Text(
                           isFixedPrice ? 'Thêm vào giỏ' : 'Báo Giá',
                           style: const TextStyle(

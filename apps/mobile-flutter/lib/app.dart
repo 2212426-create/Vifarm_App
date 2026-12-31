@@ -7,6 +7,7 @@ import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/chat/providers/chat_provider.dart';
 import 'features/video_feed/services/volume_sync_service.dart';
+import 'core/services/application_telemetry.dart';
 
 /// Widget gốc của ứng dụng ViFarm
 /// Cấu hình Material 3 theme, GoRouter, và quản lý Presence người dùng
@@ -53,6 +54,9 @@ class _ViFarmAppState extends ConsumerState<ViFarmApp>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(currentUserProvider.select((u) => u?.uid), (_, uid) {
+      if (uid != null) ApplicationTelemetry.emit('session_start');
+    });
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeNotifierProvider);
 

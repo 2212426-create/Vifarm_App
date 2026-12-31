@@ -29,7 +29,8 @@ Từ 02/11/2026 Git là nơi lưu lịch sử. Sửa thẳng tài liệu hiện 
 
 1. Đối chiếu code thực thi và metadata gốc; tách rõ đã triển khai, kết quả validation/test và giả thuyết.
 2. Sau khi đổi source/config, chạy kiểm chứng rồi cập nhật CURRENT_STATE và `state_snapshot.json`.
-   Không đổi hash của lượt chạy cũ; nếu chưa chạy lại thì ghi rõ số thuộc mốc trước.
+   Cập nhật `serving_verification.source_sha256_lf` theo `source_signature()` nếu
+   chỉ kiểm chứng phần phục vụ ứng dụng. Giữ hash và số liệu của lượt chạy nghiên cứu cũ.
 3. Không ghi đè file kết quả hoặc PDF; lượt chạy mới tạo file mới và đăng ký trong `results/CATALOG.md`.
 4. Đăng ký file mới trong `catalog.json` (`path`, `role`, `immutable`; file bảo vệ có thêm `sha256`).
 5. Chạy `check_docs.py`.

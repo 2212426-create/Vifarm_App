@@ -18,6 +18,7 @@ Project: ViFarm (services/recsys)
 import json
 import logging
 import os
+import threading
 import urllib.error
 import urllib.request
 from functools import partial
@@ -34,6 +35,14 @@ from src.api.firebase_bridge import InteractionLog, load_snapshot
 from src.api.schemas import CompareRequest, InteractionRequest, RecommendRequest, RecommendResponse
 
 logger = logging.getLogger(__name__)
+
+
+def public_response_videos(recommendations):
+    """HTTP access policy, independent of scoring/training and debug filters."""
+    return [video for video in recommendations
+            if video.get('isPublic') is True and video.get('status') == 'active'
+            and video.get('moderationStatus') == 'approved'
+            and video.get('mediaState') in (None, 'validated', 'ready', 'published')]
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -65,18 +74,24 @@ def create_app(engine=None, auth=None):
     auth = auth or ApiAuth.from_env()
     app = FastAPI(title="ViFarm API Server", version="2.0.0",
                   description="Backend API cung cấp RecSys (ConAlign / DR-BIAS+CDR / MF) và Weather Proxy cho ViFarm.")
+    origins = [value.strip() for value in os.environ.get("RECSYS_ALLOWED_ORIGINS", "*").split(",") if value.strip()]
+    if os.environ.get("RECSYS_ALLOWED_ORIGINS") is not None and (not origins or "*" in origins):
+        raise ValueError("Explicit RecSys origins must be nonempty and cannot include a wildcard")
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=origins,
         allow_credentials=False,  # API không dùng cookie; xác thực bằng Bearer token
         allow_methods=["GET", "POST"],
         allow_headers=["Authorization", "Content-Type", "X-Admin-Key"],
     )
     state = {"engine": engine}
+    engine_lock = threading.Lock()
 
     def get_engine():
         if state["engine"] is None:
-            state["engine"] = build_engine_from_env()
+            with engine_lock:
+                if state["engine"] is None:
+                    state["engine"] = build_engine_from_env()
         return state["engine"]
 
     @app.get("/")
@@ -85,7 +100,9 @@ def create_app(engine=None, auth=None):
 
     @app.get("/health")
     def health():
-        return get_engine().health()
+        return {**get_engine().health(), "service": "vifarm-recsys-api",
+                "project_id": os.environ.get("TOPTOP_FIREBASE_PROJECT", "mytiktokclone-f9789"),
+                "auth_mode": auth.mode}
 
     @app.get("/api/v1/weather")
     def weather(lat: float, lon: float):
@@ -151,7 +168,8 @@ def create_app(engine=None, auth=None):
             user_id, k=req.k, model=req.model, filter_rejected=req.filter_rejected,
             exclude_video_ids=req.exclude_video_ids)
         return RecommendResponse(user_id=user_id, model_requested=req.model, model_used=used,
-                                 is_cold_start=cold, fallback_reason=reason, recommendations=recs)
+                                 is_cold_start=cold, fallback_reason=reason,
+                                 recommendations=public_response_videos(recs))
 
     @app.post("/api/v1/interaction")
     def interaction(req: InteractionRequest, authorization: Optional[str] = Header(default=None)):
@@ -166,6 +184,7 @@ def create_app(engine=None, auth=None):
         for name in engine.health()["models_available"]:
             recs, used, cold, reason = engine.recommend(user_id, k=req.k, model=name,
                                                         filter_rejected=req.filter_rejected)
+            recs = public_response_videos(recs)
             out[name] = {"model_used": used, "is_cold_start": cold, "fallback_reason": reason,
                          "video_ids": [r["videoId"] for r in recs],
                          "scores": [r["score"] for r in recs]}
@@ -174,7 +193,7 @@ def create_app(engine=None, auth=None):
     @app.get("/api/v1/items/popular")
     def popular(k: int = 10):
         recs, _, _, _ = get_engine().recommend("__popular__", k=k, model="popularity")
-        return {"recommendations": recs}
+        return {"recommendations": public_response_videos(recs)}
 
     @app.post("/api/v1/sync")
     def sync(x_admin_key: Optional[str] = Header(default=None)):

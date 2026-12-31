@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { applicationApi } from '../lib/applicationApi';
+import { recentReportReasons } from '../lib/dashboardSummary';
 import { Users, Video, Eye, CircleSlash, AlertTriangle, RefreshCw } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Tooltip } from 'recharts';
-import { db, collection, onSnapshot, getCountFromServer, getDocs } from '../lib/firebase';
+
 import { formatTimeAgo, formatNumber } from '../lib/utils';
 import type { Report } from '../types';
 import { clsx } from 'clsx';
@@ -24,180 +26,42 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const [chartTab, setChartTab] = useState<'traffic' | 'reports'>('traffic');
   const [reasonStats, setReasonStats] = useState<{ name: string; count: number; color: string }[]>([]);
 
-  // Helper to construct 7 days date buckets
-  const get7DaysBuckets = () => {
-    const buckets = [];
-    const dayNames = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-    const now = new Date();
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-      buckets.push({
-        dateStr: d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }),
-        name: `${dayNames[d.getDay()]} (${d.getDate()}/${d.getMonth() + 1})`,
-        shortName: dayNames[d.getDay()],
-        timestampStart: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(),
-        timestampEnd: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime(),
-        visits: 0,
-        uploads: 0,
-        registrations: 0,
-        newReports: 0,
-        resolvedReports: 0,
-      });
-    }
-    return buckets;
-  };
-
+  const [error, setError] = useState<string | null>(null);
+  const [hasTelemetry, setHasTelemetry] = useState(false);
+  const chartHost = useRef<HTMLDivElement | null>(null);
+  const [chartWidth, setChartWidth] = useState(0);
   useEffect(() => {
-    let usersList: any[] = [];
-    let videosList: any[] = [];
-    let reportsList: Report[] = [];
-
-    const calculateAllStats = (uList: any[], vList: any[], rList: Report[]) => {
-      const buckets = get7DaysBuckets();
-
-      // 1. Group users (registrations)
-      uList.forEach(user => {
-        const rawTime = user.createdAt;
-        const ms = rawTime?.toMillis?.() || rawTime || Date.now();
-        const bucket = buckets.find(b => ms >= b.timestampStart && ms <= b.timestampEnd);
-        if (bucket) {
-          bucket.registrations++;
-        }
-      });
-
-      // 2. Group videos (uploads)
-      vList.forEach(vid => {
-        const rawTime = vid.timestamp || vid.createdAt;
-        const ms = rawTime?.toMillis?.() || rawTime || Date.now();
-        const bucket = buckets.find(b => ms >= b.timestampStart && ms <= b.timestampEnd);
-        if (bucket) {
-          bucket.uploads++;
-        }
-      });
-
-      // 3. Group reports (new & resolved)
-      rList.forEach(rep => {
-        const rawTime: any = rep.createdAt;
-        const ms = typeof rawTime === 'number' ? rawTime : (rawTime?.toMillis?.() || Date.now());
-        const bucket = buckets.find(b => ms >= b.timestampStart && ms <= b.timestampEnd);
-        if (bucket) {
-          bucket.newReports++;
-          if (rep.status === 'resolved' || rep.status === 'dismissed') {
-            bucket.resolvedReports++;
-          }
-        }
-      });
-
-      // 4. Calculate visits (dynamic correlation)
-      buckets.forEach((b, index) => {
-        // base traffic curve to look realistic, combined with database action
-        const baseline = Math.floor(Math.sin(index * 1.5) * 12) + 35; // 23 to 47
-        b.visits = baseline + (b.registrations * 6) + (b.uploads * 3);
-      });
-
-      // Map to chart formats
-      setTrafficChartData(buckets.map(b => ({
-        name: b.name,
-        visits: b.visits,
-        uploads: b.uploads,
-        registrations: b.registrations,
-      })));
-
-      setReportsChartData(buckets.map(b => ({
-        name: b.name,
-        newReports: b.newReports,
-        resolvedReports: b.resolvedReports,
-      })));
-
-      // 5. Calculate Report Reason Distribution
-      const reasonsMap: Record<string, number> = {};
-      rList.forEach(rep => {
-        const reason = rep.reason || 'Khác';
-        reasonsMap[reason] = (reasonsMap[reason] || 0) + 1;
-      });
-
-      const colors = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#a855f7', '#64748b'];
-      const stats = Object.entries(reasonsMap).map(([name, count], index) => ({
-        name,
-        count,
-        color: colors[index % colors.length],
-      })).sort((a, b) => b.count - a.count);
-      
-      setReasonStats(stats);
-    };
-
-    // Load initial counts & lists
-    const fetchCountsAndLists = async () => {
-      try {
-        const [usersCount, videosCount, usersSnap, videosSnap] = await Promise.all([
-          getCountFromServer(collection(db, 'users')),
-          getCountFromServer(collection(db, 'videos')),
-          getDocs(collection(db, 'users')),
-          getDocs(collection(db, 'videos')),
-        ]);
-        
-        setTotalUsers(usersCount.data().count);
-        setTotalVideos(videosCount.data().count);
-
-        const uData: any[] = [];
-        usersSnap.forEach(doc => {
-          uData.push({ id: doc.id, ...doc.data() });
-        });
-        usersList = uData;
-
-        const vData: any[] = [];
-        videosSnap.forEach(doc => {
-          vData.push({ id: doc.id, ...doc.data() });
-        });
-        videosList = vData;
-
-        // Trigger calculation with current reports
-        calculateAllStats(usersList, videosList, reportsList);
-      } catch (err) {
-        console.error('Error fetching dashboard database records:', err);
-      }
-    };
-    fetchCountsAndLists();
-
-    // Listen to reports in real-time
-    const reportsRef = collection(db, 'reports');
-    const unsubReports = onSnapshot(reportsRef, (snapshot) => {
-      let pending = 0;
-      const reports: Report[] = [];
-      snapshot.forEach((doc) => {
-        const data = doc.data();
-        if (data.status === 'pending') pending++;
-        reports.push({
-          id: doc.id,
-          reporterId: data.reporterId || '',
-          targetType: data.targetType || 'video',
-          targetId: data.targetId || '',
-          reason: data.reason || '',
-          details: data.details || '',
-          status: data.status || 'pending',
-          createdAt: data.timestamp?.toMillis?.() || data.timestamp || data.createdAt?.toMillis?.() || data.createdAt || Date.now(),
-          handledBy: data.handledBy || '',
-        });
-      });
-      setPendingReports(pending);
-      setTotalReports(snapshot.size);
-      
-      // Sort newest first and take 5
-      const sorted = [...reports];
-      sorted.sort((a, b) => b.createdAt - a.createdAt);
-      setRecentReports(sorted.slice(0, 5));
-
-      reportsList = reports;
-      calculateAllStats(usersList, videosList, reportsList);
-      setLoading(false);
-    }, (error) => {
-      console.error("Error listening to reports collection: ", error);
-      setLoading(false);
+    const host = chartHost.current;
+    if (!host) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setChartWidth(Math.floor(entry.contentRect.width));
     });
-
-    return () => {
-      unsubReports();
-    };
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const result = await applicationApi<{
+          totals: {users: number; videos: number; reports: number; pendingReports: number};
+          days: Array<{day: string; visits: number | null; uploads: number | null; registrations: number | null; newReports: number | null}>;
+          recentReports: Report[];
+        }>('/v1/admin/analytics');
+        if (!active) return;
+        setTotalUsers(result.totals.users); setTotalVideos(result.totals.videos);
+        setTotalReports(result.totals.reports); setPendingReports(result.totals.pendingReports);
+        setRecentReports(result.recentReports);
+        setTrafficChartData(result.days.map(d => ({...d, name: d.day})));
+        setReportsChartData(result.days.map(d => ({name: d.day, newReports: d.newReports})));
+        setHasTelemetry(result.days.some(d => d.visits !== null));
+        setReasonStats(recentReportReasons(result.recentReports)); setError(null);
+      } catch (_) { if (active) setError('Không thể tải thống kê đã xác thực. Vui lòng kiểm tra kết nối dịch vụ.'); }
+      finally { if (active) setLoading(false); }
+    }
+    void load();
+    const timer = setInterval(() => { void load(); }, 60000);
+    return () => { active = false; clearInterval(timer); };
   }, []);
 
   const getReportColor = (reason: string) => {
@@ -221,7 +85,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             if (pld.name === 'registrations') labelText = 'Đăng ký mới';
             if (pld.name === 'newReports') labelText = 'Báo cáo mới';
             if (pld.name === 'resolvedReports') labelText = 'Đã xử lý';
-            
+
             return (
               <div key={pld.name} className="flex items-center gap-2 mt-1.5">
                 <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ backgroundColor: pld.color || pld.fill }}></span>
@@ -238,6 +102,9 @@ export function Dashboard({ onNavigate }: DashboardProps) {
 
   return (
     <div className="space-y-6">
+      {error && <p role="alert" className="text-error">{error}</p>}
+      {!error && !loading && !hasTelemetry && <p>Chưa có dữ liệu phiên truy cập. Các điểm chưa được ghi nhận được để trống.</p>}
+      <p className="text-xs text-on-surface-variant">Thống kê ngày theo UTC. Lượt truy cập là phiên đăng nhập được ghi nhận, chống trùng theo tài khoản trong 15 phút.</p>
       {/* Metrics Bento Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="glass-panel rounded-xl p-6 flex flex-col justify-between">
@@ -245,7 +112,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             <div>
               <h3 className="font-label text-xs text-on-surface-variant uppercase tracking-wider">Tổng người dùng</h3>
               <div className="mt-2 flex items-baseline gap-3">
-                <span className="font-headline text-4xl font-bold text-on-surface">{loading ? '...' : formatNumber(totalUsers)}</span>
+                <span className="font-headline text-4xl font-bold text-on-surface">{loading || error ? '—' : formatNumber(totalUsers)}</span>
               </div>
             </div>
             <div className="p-2 bg-surface-high rounded-lg text-primary">
@@ -253,10 +120,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             </div>
           </div>
           <div className="h-10 w-full bg-gradient-to-r from-primary/5 via-primary/20 to-primary/5 rounded-md mt-auto relative overflow-hidden">
-            <svg className="absolute bottom-0 w-full h-full" preserveAspectRatio="none" viewBox="0 0 100 100">
-                <path d="M0 100 C 20 80, 40 90, 60 50 S 80 40, 100 20 L 100 100 Z" fill="var(--color-primary)" style={{ opacity: 0.1 }}></path>
-                <path d="M0 100 C 20 80, 40 90, 60 50 S 80 40, 100 20" fill="none" stroke="var(--color-primary)" strokeWidth="2"></path>
-            </svg>
+
           </div>
         </div>
 
@@ -265,7 +129,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             <div>
               <h3 className="font-label text-xs text-on-surface-variant uppercase tracking-wider">Tổng số video</h3>
               <div className="mt-2 flex items-baseline gap-3">
-                <span className="font-headline text-4xl font-bold text-on-surface">{loading ? '...' : formatNumber(totalVideos)}</span>
+                <span className="font-headline text-4xl font-bold text-on-surface">{loading || error ? '—' : formatNumber(totalVideos)}</span>
               </div>
             </div>
             <div className="p-2 bg-surface-high rounded-lg text-secondary">
@@ -273,10 +137,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             </div>
           </div>
           <div className="h-10 w-full bg-gradient-to-r from-secondary/5 via-secondary/20 to-secondary/5 rounded-md mt-auto relative overflow-hidden">
-            <svg className="absolute bottom-0 w-full h-full" preserveAspectRatio="none" viewBox="0 0 100 100">
-                <path d="M0 100 C 30 70, 50 80, 70 30 S 90 20, 100 10 L 100 100 Z" fill="var(--color-secondary)" style={{ opacity: 0.1 }}></path>
-                <path d="M0 100 C 30 70, 50 80, 70 30 S 90 20, 100 10" fill="none" stroke="var(--color-secondary)" strokeWidth="2"></path>
-            </svg>
+
           </div>
         </div>
 
@@ -285,7 +146,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             <div>
               <h3 className="font-label text-xs text-on-surface-variant uppercase tracking-wider">Tổng báo cáo</h3>
               <div className="mt-2 flex items-baseline gap-3">
-                <span className="font-headline text-4xl font-bold text-on-surface">{loading ? '...' : formatNumber(totalReports)}</span>
+                <span className="font-headline text-4xl font-bold text-on-surface">{loading || error ? '—' : formatNumber(totalReports)}</span>
               </div>
             </div>
             <div className="p-2 bg-surface rounded-lg text-tertiary">
@@ -293,10 +154,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             </div>
           </div>
           <div className="h-10 w-full bg-gradient-to-r from-tertiary/5 via-tertiary/20 to-tertiary/5 rounded-md mt-auto relative overflow-hidden">
-            <svg className="absolute bottom-0 w-full h-full" preserveAspectRatio="none" viewBox="0 0 100 100">
-                <path d="M0 50 L 20 60 L 40 40 L 60 55 L 80 45 L 100 50 L 100 100 L 0 100 Z" fill="var(--color-tertiary)" style={{ opacity: 0.05 }}></path>
-                <path d="M0 50 L 20 60 L 40 40 L 60 55 L 80 45 L 100 50" fill="none" stroke="var(--color-tertiary)" strokeWidth="2"></path>
-            </svg>
+
           </div>
         </div>
 
@@ -306,7 +164,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             <div>
               <h3 className="font-label text-xs text-on-surface-variant uppercase tracking-wider">Chờ xử lý</h3>
               <div className="mt-2 flex items-baseline gap-3">
-                <span className="font-headline text-4xl font-bold text-error">{loading ? '...' : pendingReports}</span>
+                <span className="font-headline text-4xl font-bold text-error">{loading || error ? '—' : pendingReports}</span>
               </div>
             </div>
             <div className="p-2 bg-error-container/30 rounded-lg text-error">
@@ -316,7 +174,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           <div className="flex items-center gap-2 mt-auto relative z-10">
             {pendingReports > 0 && <span className="w-2 h-2 rounded-full bg-error animate-pulse"></span>}
             <span className="font-label text-sm text-on-surface-variant">
-              {pendingReports > 0 ? 'Cần xem xét ngay' : 'Không có báo cáo mới'}
+              {loading ? 'Đang tải...' : error ? 'Chưa có số liệu' : pendingReports > 0 ? 'Cần xem xét ngay' : 'Không có báo cáo mới'}
             </span>
           </div>
         </div>
@@ -360,9 +218,9 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             </div>
 
             {/* Recharts Wrapper */}
-            <div className="h-[300px] w-full">
-              {chartTab === 'traffic' ? (
-                <ResponsiveContainer width="100%" height="100%">
+            <div ref={chartHost} className="h-[300px] min-h-[300px] min-w-[280px] w-full">
+              {loading || chartWidth < 280 ? null : chartTab === 'traffic' ? (
+                <ResponsiveContainer width={chartWidth} height={300}>
                   <AreaChart data={trafficChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                     <defs>
                       <linearGradient id="colorVisits" x1="0" y1="0" x2="0" y2="1">
@@ -383,7 +241,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                   </AreaChart>
                 </ResponsiveContainer>
               ) : (
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width={chartWidth} height={300}>
                   <AreaChart data={reportsChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                     <defs>
                       <linearGradient id="colorNewReports" x1="0" y1="0" x2="0" y2="1">
@@ -400,7 +258,6 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" strokeOpacity={0.25} />
                     <Tooltip content={<CustomTooltip />} />
                     <Area type="monotone" name="newReports" dataKey="newReports" stroke="var(--color-error)" strokeWidth={3} fillOpacity={1} fill="url(#colorNewReports)" />
-                    <Area type="monotone" name="resolvedReports" dataKey="resolvedReports" stroke="var(--color-secondary)" strokeWidth={2} strokeDasharray="4 4" fillOpacity={1} fill="url(#colorResolvedReports)" />
                   </AreaChart>
                 </ResponsiveContainer>
               )}
@@ -436,14 +293,14 @@ export function Dashboard({ onNavigate }: DashboardProps) {
 
           {/* Violation Reason Breakdown */}
           <div className="bg-surface-low border border-outline-variant/20 rounded-xl p-6">
-            <h3 className="font-headline text-lg font-semibold text-on-surface mb-1">Phân tích lý do báo cáo</h3>
-            <p className="font-label text-xs text-on-surface-variant mb-6">Tỷ lệ các loại vi phạm được người dùng gắn cờ.</p>
+            <h3 className="font-headline text-lg font-semibold text-on-surface mb-1">Lý do trong các báo cáo gần nhất</h3>
+            <p className="font-label text-xs text-on-surface-variant mb-6">{loading ? 'Đang tải phân loại.' : error ? 'Chưa có số liệu phân loại đã xác thực.' : `Phân loại ${recentReports.length} báo cáo gần nhất; không đại diện cho toàn bộ ${totalReports} báo cáo.`}</p>
             {reasonStats.length === 0 ? (
-              <p className="font-label text-sm text-on-surface-variant py-4 text-center">Chưa ghi nhận dữ liệu tố cáo nào.</p>
+              <p className="font-label text-sm text-on-surface-variant py-4 text-center">{loading ? 'Đang tải thống kê.' : error ? 'Không tải được thống kê.' : 'Chưa có báo cáo gần nhất đủ dữ liệu để phân loại.'}</p>
             ) : (
               <div className="space-y-4">
                 {reasonStats.map(stat => {
-                  const total = totalReports || 1;
+                  const total = reasonStats.reduce((sum, row) => sum + row.count, 0) || 1;
                   const percentage = Math.round((stat.count / total) * 100);
                   return (
                     <div key={stat.name} className="space-y-1.5 group select-none">
@@ -452,11 +309,11 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                         <span className="text-on-surface-variant font-mono font-semibold">{stat.count} lượt ({percentage}%)</span>
                       </div>
                       <div className="w-full bg-surface-high rounded-full h-2 relative overflow-hidden">
-                        <div 
-                          className="h-2 rounded-full transition-all duration-700 ease-out" 
-                          style={{ 
+                        <div
+                          className="h-2 rounded-full transition-all duration-700 ease-out"
+                          style={{
                             width: `${percentage}%`,
-                            backgroundColor: stat.color 
+                            backgroundColor: stat.color
                           }}
                         ></div>
                       </div>
@@ -476,7 +333,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               Báo cáo vi phạm
             </h2>
             <span className="bg-error/20 text-error font-label text-xs px-3 py-1 rounded-full font-bold">
-              {pendingReports} Mới
+              {loading || error ? '—' : pendingReports} Mới
             </span>
           </div>
           <div className="flex-1 overflow-y-auto">
@@ -487,7 +344,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               </div>
             ) : recentReports.length === 0 ? (
               <div className="p-6 text-center text-on-surface-variant">
-                Không có báo cáo nào.
+                {error ? 'Không tải được báo cáo.' : 'Không có báo cáo nào.'}
               </div>
             ) : (
               recentReports.map((report) => (

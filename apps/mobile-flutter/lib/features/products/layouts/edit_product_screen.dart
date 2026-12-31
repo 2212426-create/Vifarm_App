@@ -1,3 +1,4 @@
+import '../../../core/router/detail_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,10 +27,19 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
 
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
+  final _originController = TextEditingController();
+  final _qualityController = TextEditingController();
   final _priceController = TextEditingController();
   final _regionController = TextEditingController(text: 'Đà Lạt, Lâm Đồng');
   final _unitController = TextEditingController(text: 'kg');
-  final _stockController = TextEditingController(text: '100');
+  final _stockController = TextEditingController();
+  final _minimumController = TextEditingController(text: '1');
+  final _stepController = TextEditingController(text: '1');
+  bool _decimalAllowed = false;
+  final List<ProductVariantModel> _variants = [];
+  String? _creationId;
+  String? _formActorUid;
+  bool _variantEditing = false;
 
   String _category = 'Nông sản';
   String _saleType = 'fixed_price';
@@ -37,6 +47,9 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
   String _selectedDistrict = 'Đà Lạt';
 
   bool _isLoading = false;
+  bool _isLoadingProduct = false;
+  String? _productLoadError;
+  String? _loadedForUid;
   ProductModel? _originalProduct;
   bool _isUploadingImage = false;
   bool _allowPop = false;
@@ -143,26 +156,39 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
   @override
   void initState() {
     super.initState();
+    _formActorUid = ref.read(currentUserProvider)?.uid;
     if (widget.productId != null && widget.productId!.isNotEmpty) {
       _loadProductData();
     }
   }
 
   Future<void> _loadProductData() async {
-    final product = await ref
-        .read(productRepositoryProvider)
-        .getProductOnce(widget.productId!);
-    if (product != null && mounted) {
-      if (product.sellerId != ref.read(currentUserProvider)?.uid) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Bạn không có quyền sửa sản phẩm này.')),
+    final actor = ref.read(currentUserProvider)?.uid;
+    setState(() {
+      _isLoadingProduct = true;
+      _productLoadError = null;
+    });
+    try {
+      final product = await ref
+          .read(productRepositoryProvider)
+          .getProductOnce(widget.productId!);
+      if (!mounted) return;
+      if (actor == null || ref.read(currentUserProvider)?.uid != actor) {
+        throw StateError(
+          'Phiên đăng nhập đã thay đổi. Vui lòng tải lại sản phẩm.',
         );
-        context.pop();
-        return;
+      }
+      if (product == null) throw StateError('Sản phẩm không còn tồn tại.');
+      if (product.sellerId != actor) {
+        throw StateError('Bạn không có quyền sửa sản phẩm này.');
       }
       _originalProduct = product;
       _nameController.text = product.name;
       _descriptionController.text = product.description;
+      final origin = product.provenance?['originDescription'];
+      final quality = product.provenance?['qualityDescription'];
+      _originController.text = origin is String ? origin : '';
+      _qualityController.text = quality is String ? quality : '';
       _priceController.text = product.saleType == 'fixed_price'
           ? product.listedPrice.toString()
           : product.referencePrice.toString();
@@ -171,6 +197,12 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
       _regionController.text = product.region;
       _unitController.text = product.unit;
       _stockController.text = product.stock.toString();
+      _minimumController.text = product.minOrderQuantity.toString();
+      _stepController.text = product.quantityStep.toString();
+      _decimalAllowed = product.isDecimalAllowed;
+      _variants
+        ..clear()
+        ..addAll(product.variants);
 
       // Phân tích tỉnh / huyện nếu có
       for (final prov in _provinces) {
@@ -188,16 +220,25 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
       }
 
       setState(() {
+        _loadedForUid = actor;
         _category = product.category;
         _saleType = product.saleType;
       });
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _productLoadError = error is StateError
+              ? error.message
+              : 'Không tải được sản phẩm. Kiểm tra kết nối rồi thử lại.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingProduct = false);
     }
   }
 
   Future<void> _pickProductImages() async {
-    final List<XFile> selected = await _picker.pickMultiImage(imageQuality: 85);
-    if (selected.isEmpty) return;
-
+    if (_isLoading || _isUploadingImage) return;
     final currentUser = ref.read(currentUserProvider);
     if (currentUser == null) {
       if (mounted) {
@@ -212,33 +253,42 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
 
     setState(() => _isUploadingImage = true);
     int successCount = 0;
-
+    final repository = ref.read(productRepositoryProvider);
     try {
+      final selected = await _picker.pickMultiImage(imageQuality: 85);
+      if (!mounted || ref.read(currentUserProvider)?.uid != currentUser.uid)
+        return;
       for (final file in selected) {
-        if (!mounted) break;
-        final url = await ref
-            .read(productRepositoryProvider)
-            .uploadProductMedia(sellerId: currentUser.uid, file: file);
-        if (mounted && url.isNotEmpty) {
+        if (!mounted || ref.read(currentUserProvider)?.uid != currentUser.uid)
+          break;
+        final url = await repository.uploadProductMedia(
+          sellerId: currentUser.uid,
+          file: file,
+        );
+        if (mounted &&
+            ref.read(currentUserProvider)?.uid == currentUser.uid &&
+            url.isNotEmpty) {
           setState(() {
             _productImages.add(url);
           });
           successCount++;
         }
       }
-      if (mounted && successCount > 0) {
+      if (mounted &&
+          ref.read(currentUserProvider)?.uid == currentUser.uid &&
+          successCount > 0) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Đã tải lên $successCount hình ảnh sản phẩm!'),
           ),
         );
       }
-    } catch (e) {
-      if (mounted) {
+    } catch (_) {
+      if (mounted && ref.read(currentUserProvider)?.uid == currentUser.uid) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Lỗi tải ảnh: ${e.toString().replaceAll('Exception: ', '')}',
+              'Chưa chọn hoặc tải được ảnh. Kiểm tra quyền truy cập và kết nối rồi thử lại.',
             ),
           ),
         );
@@ -300,6 +350,127 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
         );
       },
     );
+  }
+
+  String? _quantityError(String? value) {
+    final number = double.tryParse(value?.trim() ?? '');
+    if (number == null || !number.isFinite || number <= 0 || number > 1e9) {
+      return 'Nhập số dương hợp lệ (tối đa 1 tỷ).';
+    }
+    if (!_decimalAllowed && number % 1 != 0) {
+      return 'Bật số lượng lẻ hoặc nhập số nguyên.';
+    }
+    return null;
+  }
+
+  Future<void> _editVariant([int? index]) async {
+    if (_variantEditing || _isLoading || _isUploadingImage) return;
+    _variantEditing = true;
+    final before = index == null ? null : _variants[index];
+    final name = TextEditingController(text: before?.name ?? '');
+    final price = TextEditingController(text: before?.price.toString() ?? '');
+    final stock = TextEditingController(text: before?.stock.toString() ?? '');
+    final key = GlobalKey<FormState>();
+    final uid = ref.read(currentUserProvider)?.uid;
+    try {
+      final saved = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          scrollable: true,
+          title: Text(before == null ? 'Thêm quy cách' : 'Sửa quy cách'),
+          content: Form(
+            key: key,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: name,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên quy cách *',
+                  ),
+                  validator: (v) => v == null || v.trim().isEmpty
+                      ? 'Nhập tên quy cách'
+                      : null,
+                ),
+                TextFormField(
+                  controller: price,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Giá quy cách (đ) *',
+                  ),
+                  validator: (v) {
+                    final n = int.tryParse(v?.trim() ?? '');
+                    return n == null || n <= 0 || n > 9007199254740991
+                        ? 'Nhập giá nguyên dương hợp lệ'
+                        : null;
+                  },
+                ),
+                TextFormField(
+                  controller: stock,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Tồn kho quy cách *',
+                  ),
+                  validator: (v) {
+                    final n = num.tryParse(v?.trim() ?? '');
+                    return n == null || !n.isFinite || n < 0
+                        ? 'Nhập tồn kho không âm'
+                        : null;
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (key.currentState!.validate()) Navigator.pop(dialog, true);
+              },
+              child: const Text('Áp dụng'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted ||
+          saved != true ||
+          ref.read(currentUserProvider)?.uid != uid)
+        return;
+      var id =
+          before?.variantId ?? 'v_${DateTime.now().microsecondsSinceEpoch}';
+      if (before == null) {
+        while (_variants.any((v) => v.variantId == id)) {
+          id += 'x';
+        }
+      }
+      final variant = ProductVariantModel(
+        variantId: id,
+        name: name.text.trim(),
+        price: int.parse(price.text.trim()),
+        stock: num.parse(stock.text.trim()),
+        weightKg: before?.weightKg,
+        originalData: before?.originalData,
+      );
+      setState(() {
+        if (index == null) {
+          _variants.add(variant);
+        } else {
+          _variants[index] = variant;
+        }
+      });
+    } finally {
+      _variantEditing = false;
+      // Wait until the dialog's closing animation no longer references fields.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      name.dispose();
+      price.dispose();
+      stock.dispose();
+    }
   }
 
   void _showProvincePicker() {
@@ -429,24 +600,39 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
   void dispose() {
     _nameController.dispose();
     _descriptionController.dispose();
+    _originController.dispose();
+    _qualityController.dispose();
     _priceController.dispose();
     _regionController.dispose();
     _unitController.dispose();
     _stockController.dispose();
+    _minimumController.dispose();
+    _stepController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
+    if (_isLoading ||
+        _isUploadingImage ||
+        _isLoadingProduct ||
+        _productLoadError != null)
+      return;
+    if (widget.productId != null &&
+        (_originalProduct == null ||
+            _loadedForUid != ref.read(currentUserProvider)?.uid)) {
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     final currentUser = ref.read(currentUserProvider);
-    if (currentUser == null) {
+    if (currentUser == null || currentUser.uid != _formActorUid) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Vui lòng đăng nhập để thao tác!')),
       );
       return;
     }
 
+    if (currentUser.uid != _formActorUid) return;
     final userProfile = ref.read(currentUserProfileProvider).valueOrNull;
     final sellerName =
         userProfile?.username ?? currentUser.email?.split('@')[0] ?? '';
@@ -464,10 +650,10 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
         id: widget.productId ?? '',
         sellerId: currentUser.uid,
         storeId: _originalProduct?.storeId,
-        variants: _originalProduct?.variants ?? const [],
-        isDecimalAllowed: _originalProduct?.isDecimalAllowed ?? false,
-        minOrderQuantity: _originalProduct?.minOrderQuantity ?? 1,
-        quantityStep: _originalProduct?.quantityStep ?? 1,
+        variants: List.of(_variants),
+        isDecimalAllowed: _decimalAllowed,
+        minOrderQuantity: double.parse(_minimumController.text.trim()),
+        quantityStep: double.parse(_stepController.text.trim()),
         fulfillmentTypes:
             _originalProduct?.fulfillmentTypes ??
             const ['pickup', 'agreed_delivery'],
@@ -476,6 +662,16 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
         sellerPhone: '',
         name: _nameController.text.trim(),
         description: _descriptionController.text.trim(),
+        provenance:
+            _originController.text.trim().isEmpty &&
+                _qualityController.text.trim().isEmpty
+            ? _originalProduct?.provenance
+            : {
+                'version': 1,
+                'originDescription': _originController.text.trim(),
+                'qualityDescription': _qualityController.text.trim(),
+                'verificationStatus': 'self_declared',
+              },
         images: _productImages,
         category: _category,
         unit: _unitController.text.trim(),
@@ -491,16 +687,24 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
 
       final newId = await ref
           .read(productRepositoryProvider)
-          .saveProduct(product, expectedProduct: _originalProduct);
+          .saveProduct(
+            product,
+            expectedProduct: _originalProduct,
+            creationId: widget.productId == null
+                ? (_creationId ??= ref
+                      .read(productRepositoryProvider)
+                      .newProductId())
+                : null,
+          );
 
-      if (mounted) {
+      if (mounted && ref.read(currentUserProvider)?.uid == currentUser.uid) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Đã lưu sản phẩm, chờ xét duyệt.')),
         );
         context.pushReplacement('/marketplace/products/$newId');
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && ref.read(currentUserProvider)?.uid == currentUser.uid) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('Lỗi khi lưu sản phẩm: $e')));
@@ -510,12 +714,41 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
     }
   }
 
+  Widget _loadProblem(String message, VoidCallback retry) {
+    return Scaffold(
+      appBar: DetailAppBar(
+        title: Text(
+          widget.productId != null ? 'Sửa Sản Phẩm' : 'Đăng Sản Phẩm Mới',
+        ),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(message, textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              ElevatedButton(onPressed: retry, child: const Text('Thử lại')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentUser = ref.watch(currentUserProvider);
+    if (_formActorUid != null && currentUser?.uid != _formActorUid) {
+      return _loadProblem(
+        'Phiên đăng nhập đã thay đổi. Hãy mở lại form sản phẩm.',
+        () => context.go('/seller/products'),
+      );
+    }
     if (currentUser == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Đăng Sản Phẩm Mới')),
+        appBar: DetailAppBar(title: const Text('Đăng Sản Phẩm Mới')),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -534,26 +767,52 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
       );
     }
 
+    if (_isLoadingProduct) {
+      return Scaffold(
+        appBar: DetailAppBar(title: const Text('Sửa Sản Phẩm')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_productLoadError != null ||
+        (widget.productId != null && _loadedForUid != currentUser.uid)) {
+      return _loadProblem(
+        _productLoadError ??
+            'Phiên đăng nhập đã thay đổi. Vui lòng tải lại sản phẩm.',
+        _loadProductData,
+      );
+    }
+
     final userStoreAsync = ref.watch(userStoreStreamProvider(currentUser.uid));
     final store = userStoreAsync.valueOrNull;
 
+    if (userStoreAsync.hasError) {
+      return _loadProblem(
+        'Không tải được thông tin gian hàng.',
+        () => ref.invalidate(userStoreStreamProvider(currentUser.uid)),
+      );
+    }
+
     if (userStoreAsync.isLoading) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Đăng Sản Phẩm Mới')),
+        appBar: DetailAppBar(title: const Text('Đăng Sản Phẩm Mới')),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
 
     if (store == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Đăng Sản Phẩm Mới')),
+        appBar: DetailAppBar(title: const Text('Đăng Sản Phẩm Mới')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.storefront, size: 64, color: AppColors.primary),
+                const Icon(
+                  Icons.storefront,
+                  size: 64,
+                  color: AppColors.primary,
+                ),
                 const SizedBox(height: 16),
                 const Text(
                   'Bạn chưa đăng ký gian hàng',
@@ -579,14 +838,18 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
 
     if (store.status == 'pending' || store.status == 'draft') {
       return Scaffold(
-        appBar: AppBar(title: const Text('Đăng Sản Phẩm Mới')),
+        appBar: DetailAppBar(title: const Text('Đăng Sản Phẩm Mới')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.hourglass_empty, size: 64, color: Colors.orange),
+                const Icon(
+                  Icons.hourglass_empty,
+                  size: 64,
+                  color: Colors.orange,
+                ),
                 const SizedBox(height: 16),
                 const Text(
                   'Gian hàng đang chờ xét duyệt',
@@ -605,9 +868,9 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
       );
     }
 
-    if (store.status == 'rejected' || store.operatingStatus != 'active') {
+    if (!store.canSell) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Đăng Sản Phẩm Mới')),
+        appBar: DetailAppBar(title: const Text('Đăng Sản Phẩm Mới')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -622,7 +885,8 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  store.rejectionReason ?? 'Gian hàng của bạn hiện đang bị tạm ngưng hoặc không hoạt động.',
+                  store.rejectionReason ??
+                      'Gian hàng của bạn hiện đang bị tạm ngưng hoặc không hoạt động.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.grey),
                 ),
@@ -644,11 +908,15 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
           });
           if (context.canPop()) {
             context.pop();
+          } else {
+            context.go(
+              detailFallback(GoRouterState.of(context).uri.toString()),
+            );
           }
         }
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: DetailAppBar(
           title: Text(
             widget.productId != null ? 'Sửa Sản Phẩm' : 'Đăng Sản Phẩm Mới',
           ),
@@ -662,7 +930,7 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
               children: [
                 // Product Image Picker Row
                 const Text(
-                  'Hình ảnh sản phẩm *',
+                  'Hình ảnh sản phẩm (không bắt buộc)',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
@@ -673,7 +941,9 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
                     scrollDirection: Axis.horizontal,
                     children: [
                       InkWell(
-                        onTap: _isUploadingImage ? null : _pickProductImages,
+                        onTap: _isUploadingImage || _isLoading
+                            ? null
+                            : _pickProductImages,
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
                           width: 90,
@@ -928,6 +1198,103 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
                 ),
                 const SizedBox(height: 12),
 
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Cho phép số lượng lẻ'),
+                  value: _decimalAllowed,
+                  onChanged: _isLoading
+                      ? null
+                      : (v) => setState(() => _decimalAllowed = v),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _minimumController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Số lượng tối thiểu *',
+                        ),
+                        validator: _quantityError,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _stepController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Bước số lượng *',
+                        ),
+                        validator: _quantityError,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Quy cách bán (không bắt buộc)',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const Text(
+                  'Nếu có quy cách, tồn kho tính riêng theo quy cách được chọn; tồn kho mặc định dùng khi không có quy cách.',
+                ),
+                for (var i = 0; i < _variants.length; i++)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(_variants[i].name),
+                    subtitle: Text(
+                      '${_variants[i].price}đ • Tồn: ${_variants[i].stock}',
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Sửa quy cách',
+                          onPressed: _isLoading ? null : () => _editVariant(i),
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
+                        IconButton(
+                          tooltip: 'Bỏ quy cách',
+                          onPressed: _isLoading
+                              ? null
+                              : () => setState(() => _variants.removeAt(i)),
+                          icon: const Icon(Icons.remove_circle_outline),
+                        ),
+                      ],
+                    ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: _isLoading || _isUploadingImage
+                      ? null
+                      : () => _editVariant(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Thêm quy cách'),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _originController,
+                  maxLength: 2000,
+                  decoration: const InputDecoration(
+                    labelText: 'Nguồn gốc (tự khai, không bắt buộc)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _qualityController,
+                  maxLength: 2000,
+                  decoration: const InputDecoration(
+                    labelText: 'Chất lượng / phương pháp canh tác (tự khai)',
+                  ),
+                ),
+                const Text(
+                  'Thông tin tự khai không thay thế chứng nhận hoặc xác minh chất lượng.',
+                ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _descriptionController,
                   maxLines: 4,
@@ -946,7 +1313,7 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
                   width: double.infinity,
                   height: 50,
                   child: ElevatedButton(
-                    onPressed: _isLoading ? null : _submit,
+                    onPressed: _isLoading || _isUploadingImage ? null : _submit,
                     child: _isLoading
                         ? const CircularProgressIndicator(color: Colors.white)
                         : Text(

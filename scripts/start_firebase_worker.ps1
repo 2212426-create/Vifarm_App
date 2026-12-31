@@ -14,13 +14,13 @@ $LogDir = Join-Path $RuntimeDir "logs"
 $PidFile = Join-Path $RuntimeDir "firebase_worker_pid.json"
 $StatusFile = Join-Path $RuntimeDir "firebase_worker_status.json"
 $ExpectedWeightsSha = "b938bf1bc15cd2ec0feacfe3a1bb553fe8ea9ca46a7e1d8d00217f29aef60cd9"
-$WeightsPath = "D:\ViFarm-Research\vf-data-006\models\checkpoints\dinov2_vits14_pretrain.pth"
+$ModelDir = if ($env:VF_MODEL_DIR) { $env:VF_MODEL_DIR } else { Join-Path $RepoRoot ".tooling\research-models" }
+$WeightsPath = Join-Path $ModelDir "checkpoints\dinov2_vits14_pretrain.pth"
 
 function Resolve-PythonExe {
     $candidates = @(
         $env:VIFARM_PYTHON,
         (Join-Path $ServiceDir ".venv\Scripts\python.exe"),
-        "D:\ViFarm-Research\VF-AI-001\.venv\Scripts\python.exe",
         (Get-Command python -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
     )
     foreach ($cand in $candidates) {
@@ -102,7 +102,7 @@ $docArgs = @(
     "--runtime-dir", $RuntimeDir,
     "firebase-doctor",
     "--project-id", $ProjectId,
-    "--storage-bucket", $StorageBucket
+        "--storage-bucket", $StorageBucket, "--model-dir", $ModelDir
 )
 if ($ResolvedCreds) {
     $docArgs += @("--credentials", $ResolvedCreds)
@@ -126,7 +126,7 @@ $wrkArgs = @(
     "--runtime-dir", $RuntimeDir,
     "firebase-worker",
     "--project-id", $ProjectId,
-    "--storage-bucket", $StorageBucket
+    "--storage-bucket", $StorageBucket, "--model-dir", $ModelDir
 )
 if ($ResolvedCreds) {
     $wrkArgs += @("--credentials", $ResolvedCreds)

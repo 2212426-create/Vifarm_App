@@ -1,12 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../video_upload/services/copyright_coordinator_service.dart';
+
+final isLocalDemoModeProvider = Provider<bool>(
+  (ref) => kDebugMode && const bool.fromEnvironment('LOCAL_DEMO_MODE'),
+);
 
 /// Phiên đăng nhập Local Demo Mode được xác thực bởi Copyright Coordinator
 class LocalDemoAuthState {
@@ -50,12 +55,12 @@ class LocalDemoAuthState {
   }
 }
 
-typedef CoordinatorServiceFactory = CopyrightCoordinatorService Function(
-  String baseUrl,
-);
+typedef CoordinatorServiceFactory =
+    CopyrightCoordinatorService Function(String baseUrl);
 
-final coordinatorServiceFactoryProvider =
-    Provider<CoordinatorServiceFactory>((ref) {
+final coordinatorServiceFactoryProvider = Provider<CoordinatorServiceFactory>((
+  ref,
+) {
   return (baseUrl) => CopyrightCoordinatorService(baseUrl: baseUrl);
 });
 
@@ -71,12 +76,10 @@ class LocalDemoAuthNotifier extends StateNotifier<LocalDemoAuthState> {
   LocalDemoAuthNotifier(
     this._serviceFactory, {
     bool allowSessionRestore = AppConstants.localDemoMode,
-  })  : _allowSessionRestore = allowSessionRestore,
-        super(
-          LocalDemoAuthState(
-            baseUrl: AppConstants.defaultLocalCopyrightApiUrl,
-          ),
-        ) {
+  }) : _allowSessionRestore = allowSessionRestore,
+       super(
+         LocalDemoAuthState(baseUrl: AppConstants.defaultLocalCopyrightApiUrl),
+       ) {
     _restoreSession();
   }
 
@@ -172,13 +175,15 @@ class LocalDemoAuthNotifier extends StateNotifier<LocalDemoAuthState> {
     );
 
     try {
-      final result = await _serviceFactory(targetUrl).login(
-        username: username,
-        password: password,
-      );
+      final result = await _serviceFactory(
+        targetUrl,
+      ).login(username: username, password: password);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(AppConstants.copyrightApiUrlStorageKey, targetUrl);
-      await prefs.setString(AppConstants.localDemoTokenStorageKey, result.token);
+      await prefs.setString(
+        AppConstants.localDemoTokenStorageKey,
+        result.token,
+      );
       await prefs.setString(
         AppConstants.localDemoUserStorageKey,
         jsonEncode(result.user.toJson()),
@@ -193,10 +198,7 @@ class LocalDemoAuthNotifier extends StateNotifier<LocalDemoAuthState> {
       );
       return true;
     } on CoordinatorApiException catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        errorMessage: e.message,
-      );
+      state = state.copyWith(isLoading: false, errorMessage: e.message);
       return false;
     } on http.ClientException {
       state = state.copyWith(
@@ -242,16 +244,15 @@ class LocalDemoAuthNotifier extends StateNotifier<LocalDemoAuthState> {
 
 final localDemoAuthProvider =
     StateNotifierProvider<LocalDemoAuthNotifier, LocalDemoAuthState>((ref) {
-  return LocalDemoAuthNotifier(
-    ref.watch(coordinatorServiceFactoryProvider),
-    allowSessionRestore: ref.watch(allowDemoSessionRestoreProvider),
-  );
-});
+      return LocalDemoAuthNotifier(
+        ref.watch(coordinatorServiceFactoryProvider),
+        allowSessionRestore: ref.watch(allowDemoSessionRestoreProvider),
+      );
+    });
 
-final copyrightCoordinatorProvider =
-    Provider<CopyrightCoordinatorService>((ref) {
-  final baseUrl = ref.watch(
-    localDemoAuthProvider.select((s) => s.baseUrl),
-  );
+final copyrightCoordinatorProvider = Provider<CopyrightCoordinatorService>((
+  ref,
+) {
+  final baseUrl = ref.watch(localDemoAuthProvider.select((s) => s.baseUrl));
   return ref.watch(coordinatorServiceFactoryProvider)(baseUrl);
 });

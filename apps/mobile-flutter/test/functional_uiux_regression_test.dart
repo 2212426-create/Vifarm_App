@@ -118,7 +118,10 @@ void main() {
         'videoUri': 'https://res.cloudinary.com/demo/video/upload/v1/farm.mp4',
       }, 'doc-id');
       expect(value.videoId, 'doc-id');
-      expect(value.thumbnailUri, contains('/so_0,f_jpg/'));
+      expect(
+        value.thumbnailUri,
+        contains('/so_0,f_jpg,q_auto:good,w_480,c_limit/'),
+      );
       expect(
         value.copyWith(description: 'Updated').thumbnailUri,
         value.thumbnailUri,
@@ -137,7 +140,7 @@ void main() {
         cloudinaryVideoThumbnail(
           'https://res.cloudinary.com/demo/video/upload/v1/folder/farm.mp4',
         ),
-        'https://res.cloudinary.com/demo/video/upload/so_0,f_jpg/v1/folder/farm.jpg',
+        'https://res.cloudinary.com/demo/video/upload/so_0,f_jpg,q_auto:good,w_480,c_limit/v1/folder/farm.jpg',
       );
     },
   );
@@ -146,6 +149,7 @@ void main() {
     () {
       const public = {
         'authorId': 'owner',
+        'status': 'active',
         'isPublic': true,
         'moderationStatus': 'approved',
       };

@@ -307,6 +307,39 @@ void main() {
     },
   );
   test(
+    'Quantity validation matches minimum-based API increments and bounds',
+    () {
+      ProductModel product({
+        double min = 0.3,
+        double step = 0.2,
+        num stock = 3,
+      }) => ProductModel(
+        id: 'p',
+        sellerId: 'seller',
+        name: 'Fixture',
+        description: '',
+        category: '',
+        region: '',
+        createdAt: 1,
+        isDecimalAllowed: true,
+        minOrderQuantity: min,
+        quantityStep: step,
+        stock: stock,
+      );
+      for (final quantity in [0.3, 0.5, 0.7, 0.3 + 3 * 0.2]) {
+        expect(quantityIssue(product(), quantity), isNull);
+      }
+      for (final quantity in [0.2, 0.4, 0.6, 1e9 + 1, double.nan]) {
+        expect(quantityIssue(product(), quantity), isNotNull);
+      }
+      for (final invalid in [0.0, -1.0, double.nan, double.infinity]) {
+        expect(quantityIssue(product(min: invalid), 0.5), isNotNull);
+        expect(quantityIssue(product(step: invalid), 0.5), isNotNull);
+        expect(quantityIssue(product(stock: invalid), 0.5), isNotNull);
+      }
+    },
+  );
+  test(
     'Legacy malformed cart entries are isolated and preserved for explicit removal',
     () {
       final items = CartItemModel.parseItems([

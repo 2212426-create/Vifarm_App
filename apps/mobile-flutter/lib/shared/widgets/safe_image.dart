@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/media/cloudinary_image.dart';
 
 /// Widget hiển thị hình ảnh an toàn, hỗ trợ validate URL, caching, shimmer loading
 /// và fallback placeholder khi URL rỗng, không hợp lệ hoặc lỗi mạng.
@@ -72,7 +73,7 @@ class SafeImage extends StatelessWidget {
       return placeholderWidget;
     }
 
-    final cleanUrl = imageUrl!.trim();
+    final cleanUrl = cloudinaryImageDelivery(imageUrl!, displayWidth: width);
 
     Widget imageWidget = CachedNetworkImage(
       imageUrl: cleanUrl,

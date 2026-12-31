@@ -157,11 +157,21 @@ def main() -> None:
     p_fb_wrk.add_argument("--model-dir", default=str(DEFAULT_MODEL_DIR))
     p_fb_wrk.add_argument("--worker-id", default=None)
     p_fb_wrk.add_argument("--poll-interval", type=float, default=2.0)
+    p_fb_wrk.add_argument("--request-id", default=None,
+                         help="Accept exactly one real analysis_request and process its versioned job once.")
+    p_fb_wrk.add_argument(
+        "--target-job-id",
+        default=None,
+        help="Process exactly this existing Firestore job once; never reconcile or scan other jobs.",
+    )
     p_fb_wrk.add_argument("--mode", default=DEFAULT_PROCESSING_MODE, choices=list(VALID_PROCESSING_MODES))
     p_fb_wrk.add_argument("--allowed-video-ids", default=None, help="Comma-separated exact videoId allowlist (WP2 Production Isolation Gate)")
     p_fb_wrk.add_argument("--allowlist-file", default=None, help="Path to JSON array or newline-delimited file of allowed videoIds")
 
     args = parser.parse_args()
+    if args.cmd == "firebase-worker" and (args.target_job_id or args.request_id):
+        if not args.once or (args.target_job_id and args.request_id):
+            parser.error("Use --once with exactly one of --request-id or --target-job-id")
     if args.cmd == "index-gallery":
         rep = build_gallery_index(
             dataset_dir=Path(args.dataset_dir),
@@ -198,6 +208,7 @@ def main() -> None:
             storage_bucket=args.storage_bucket,
             credentials_path=args.credentials,
             runtime_dir=args.runtime_dir,
+            reference_read_only=True,
             allowed_video_ids=allowlist,
         )
         adapter.read_only_doctor = True
@@ -213,6 +224,7 @@ def main() -> None:
             storage_bucket=args.storage_bucket,
             credentials_path=args.credentials,
             runtime_dir=args.runtime_dir,
+            reference_read_only=bool(args.target_job_id or args.request_id),
             allowed_video_ids=allowlist,
         )
         worker = FirebaseCopyrightWorker(
@@ -224,14 +236,28 @@ def main() -> None:
         if args.once:
             health = worker.preload_all()
             worker.write_status("ready", health=health)
-            adapter.reconcile_missing_jobs()
+            target_job_id = args.target_job_id
+            if args.request_id:
+                target_job_id = adapter.enqueue_analysis_request(args.request_id)
+            if not target_job_id:
+                adapter.reconcile_missing_jobs()
             count = 0
-            while True:
-                out = worker.process_one()
-                if out is None:
-                    break
-                count += 1
-                print(json.dumps({"jobId": out["jobId"], "videoId": out.get("videoId"), "status": out.get("conclusion", "failed")}, ensure_ascii=False))
+            if target_job_id:
+                out = worker.process_one(target_job_id=target_job_id)
+                if out is not None:
+                    count = 1
+                    print(json.dumps({"jobId": out["jobId"], "videoId": out.get("videoId"), "status": out.get("conclusion", "failed")}, ensure_ascii=False))
+                else:
+                    state = adapter.db.collection("analysis_jobs").document(target_job_id).get().to_dict() or {}
+                    print(json.dumps({"jobId": target_job_id, "processed": False,
+                                      "jobStatus": state.get("status", "missing")}))
+            else:
+                while True:
+                    out = worker.process_one()
+                    if out is None:
+                        break
+                    count += 1
+                    print(json.dumps({"jobId": out["jobId"], "videoId": out.get("videoId"), "status": out.get("conclusion", "failed")}, ensure_ascii=False))
             worker.write_status("stopped", health=health)
             print(f"Processed {count} Firebase job(s).")
         else:

@@ -1,8 +1,11 @@
+import 'video_journal_commit.dart';
+import 'package:http/http.dart' as http;
+export '../../../core/services/cloudinary_media_service.dart'
+    show CloudinaryMediaUrlBuilder;
 // ignore_for_file: prefer_initializing_formals
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../../core/constants/app_constants.dart';
 import '../../../core/media/media_thumbnail.dart';
 import '../../../core/utils/text_utils.dart';
 import '../../../core/services/cloudinary_media_service.dart';
@@ -11,12 +14,28 @@ import '../../../core/services/cloudinary_media_service.dart';
 class UploadRepository {
   final FirebaseFirestore _firestore;
   final CloudinaryMediaService _cloudinaryService;
+  final String? Function()? _currentUid;
 
   UploadRepository({
     required FirebaseFirestore firestore,
     CloudinaryMediaService? cloudinaryService,
+    http.Client? httpClient,
+    String? Function()? currentUid,
   }) : _firestore = firestore,
-       _cloudinaryService = cloudinaryService ?? CloudinaryMediaService();
+       _currentUid = currentUid,
+       _cloudinaryService =
+           cloudinaryService ?? CloudinaryMediaService(client: httpClient);
+
+  Future<String> uploadVideoToCloudinaryWithBytes({
+    required XFile file,
+    required void Function(double) onProgress,
+    required void Function(int, int) onBytesProgress,
+  }) => _cloudinaryService.uploadVideo(
+    file: file,
+    folder: 'vifarm/videos',
+    onProgress: onProgress,
+    onBytesProgress: onBytesProgress,
+  );
 
   /// Tải video cục bộ lên Cloudinary bằng REST API và báo tiến trình tải lên từ 0.0 -> 1.0
   Future<String> uploadVideoToCloudinary({
@@ -55,26 +74,27 @@ class UploadRepository {
     String? relatedJournalId,
     List<String>? taggedProductIds,
     List<String>? keyframesPhash,
-    String moderationStatus = 'pending',
+    String moderationStatus = 'pending_review',
     Map<String, dynamic>? copyrightMatch,
   }) async {
     final uri = Uri.tryParse(videoUrl);
+    final qaLoopback =
+        const bool.fromEnvironment('USE_FIREBASE_EMULATORS') &&
+        uri != null &&
+        uri.scheme == 'http' &&
+        const ['127.0.0.1', 'localhost'].contains(uri.host);
     if (uri == null ||
-        uri.scheme != 'https' ||
+        !(uri.scheme == 'https' || qaLoopback) ||
         uri.host.isEmpty ||
         videoId.isEmpty ||
         authorId.isEmpty ||
         hashtags.length > 100) {
       throw ArgumentError('Video URL, tài khoản hoặc metadata không hợp lệ.');
     }
-    // 1. Tạo bản ghi video gốc trong bộ sưu tập "videos" (tuân thủ Firestore Rules production)
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final effectiveModerationStatus =
-        moderationStatus == 'pending' ? 'pending_review' : moderationStatus;
+    // 1. Tạo bản ghi video gốc trong bộ sưu tập "videos"
     final videoData = {
       'videoId': videoId,
       'videoUri': videoUrl,
-      'sourceVideoUri': videoUrl,
       'authorId': authorId,
       'username': username,
       'description': description,
@@ -88,19 +108,15 @@ class UploadRepository {
       'totalLikes': 0,
       'totalComments': 0,
       'watchCount': 0,
-      'timestamp': nowMs,
-      'updatedAtMs': nowMs,
+      'timestamp': DateTime.now().millisecondsSinceEpoch,
       'status': 'active',
-      'mediaAccessMode': 'legacy_public',
-      'assetVersion': 1,
-      'analysisGeneration': 1,
-      'moderationStatus': effectiveModerationStatus,
+      'moderationStatus': moderationStatus,
       'isPublic': false,
       'mediaState': 'pending_analysis',
       'analysisStatus': 'queued',
-      'copyrightProtectionRequested': isCopyrightProtected,
-      'copyrightProtectionStatus':
-          isCopyrightProtected ? 'pending_approval' : 'none',
+      'copyrightProtectionStatus': isCopyrightProtected
+          ? 'pending_approval'
+          : 'none',
       'appealStatus': 'none',
       'activeAppealId': null,
       'copyrightExemptionGranted': false,
@@ -119,59 +135,29 @@ class UploadRepository {
         'relatedJournalId': relatedJournalId,
       if (taggedProductIds != null && taggedProductIds.isNotEmpty)
         'taggedProductIds': taggedProductIds,
+      'sourceVideoUri': videoUrl,
+      'mediaAccessMode': 'legacy_public',
+      'assetVersion': 1,
+      'analysisGeneration': 1,
+      'copyrightProtectionRequested': isCopyrightProtected,
     };
-
-    final batch = _firestore.batch();
-    batch.set(
-      _firestore.collection(AppConstants.videosCollection).doc(videoId),
-      videoData,
-    );
-    if (effectiveModerationStatus == 'pending_review') {
-      final reqId = '${videoId}_v1';
-      batch.set(
-        _firestore
-            .collection(AppConstants.analysisRequestsCollection)
-            .doc(reqId),
-        {
-          'requestId': reqId,
-          'videoId': videoId,
-          'authorId': authorId,
-          'assetVersion': 1,
-          'status': 'requested',
-          'createdAtMs': nowMs,
-        },
-      );
-    }
-    // Do not publish pending thumbnails through public mirrors or hashtag indexes.
-    if (effectiveModerationStatus == 'approved') {
-      final summary = {
+    videoData['moderationStatus'] = 'pending_review';
+    await commitVideoWithJournal(
+      firestore: _firestore,
+      videoId: videoId,
+      authorId: authorId,
+      data: videoData,
+      create: true,
+      currentUid: _currentUid,
+      analysisRequest: {
+        'requestId': '${videoId}_v1',
         'videoId': videoId,
-        'thumbnailUri': cloudinaryVideoThumbnail(videoUrl),
-        'watchCount': 0,
-      };
-      batch.set(_firestore.collection('video_summaries').doc(videoId), summary);
-      batch.set(
-        _firestore
-            .collection(AppConstants.profilesCollection)
-            .doc(authorId)
-            .collection('public_videos')
-            .doc(videoId),
-        summary,
-      );
-      for (final tag in hashtags.toSet()) {
-        batch.set(
-          _firestore
-              .collection('hashtags')
-              .doc('${videoId}_${Uri.encodeComponent(tag)}'),
-          {
-            'hashtag': tag,
-            'videoId': videoId,
-            'thumbnailUri': summary['thumbnailUri'],
-          },
-        );
-      }
-    }
-    await batch.commit();
+        'authorId': authorId,
+        'assetVersion': 1,
+        'status': 'requested',
+        'createdAtMs': DateTime.now().millisecondsSinceEpoch,
+      },
+    );
   }
 
   /// Lấy danh sách vân tay video để đối soát bản quyền

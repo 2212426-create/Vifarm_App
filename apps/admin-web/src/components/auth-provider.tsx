@@ -1,3 +1,5 @@
+import { applicationApi } from '../lib/applicationApi';
+import { createAuthAttemptScope, resolveStaffSession } from '../lib/staffSession';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   auth,
@@ -9,7 +11,7 @@ import {
   db,
   doc,
   getDoc,
-  setDoc,
+  onSnapshot,
   hasFirebaseConfig,
 } from '../lib/firebase';
 import type { FirebaseUser } from '../lib/firebase';
@@ -19,6 +21,8 @@ import {
   LOCAL_ADMIN_TOKEN_KEY,
   loginLocalDemo,
 } from '../lib/copyrightCoordinator';
+
+const allowLocalDemo = import.meta.env.DEV && import.meta.env.VITE_ENABLE_LOCAL_DEMO === 'true';
 
 export type AuthMode = 'firebase' | 'local_demo';
 
@@ -65,9 +69,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    const attempts = createAuthAttemptScope();
+    let roleUnsubscribe: (() => void) | undefined;
     const initAuth = async () => {
       const savedToken = localStorage.getItem(LOCAL_ADMIN_TOKEN_KEY);
-      if (savedToken) {
+      if (allowLocalDemo && savedToken) {
         try {
           const me = await fetchLocalMe(savedToken);
           if (me && (me.role === 'admin' || me.role === 'moderator' || me.role === 'viewer')) {
@@ -96,22 +102,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return () => {};
       }
 
+      if (!active) return;
       const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: FirebaseUser | null) => {
         if (!active) return;
+        const latestAttempt = attempts.begin();
+        const isCurrent = () => active && latestAttempt() && auth.currentUser?.uid === firebaseUser?.uid;
+        roleUnsubscribe?.();
+        roleUnsubscribe = undefined;
+        setUser(null);
+        setAuthMode(null);
+        setLoading(true);
         if (firebaseUser) {
           try {
-            const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
-            let role: UserRole = 'user';
-            if (userDoc.exists()) {
-              role = userDoc.data().role || 'user';
-            }
-            if (role !== 'admin' && role !== 'moderator' && role !== 'viewer') {
+            const resolution = await resolveStaffSession({
+              loadAccount: async () => (await getDoc(doc(db, 'users', firebaseUser.uid))).data(),
+              verifyRole: () => applicationApi<{ role: UserRole }>('/v1/admin/session'),
+              isCurrent,
+            });
+            if (!isCurrent() || resolution.kind === 'stale') return;
+            if (resolution.kind === 'denied') {
               await signOut(auth);
+              if (!isCurrent()) return;
               setUser(null);
               setAuthMode(null);
               setLoading(false);
               return;
             }
+            const role = resolution.role;
+            roleUnsubscribe = onSnapshot(doc(db, 'users', firebaseUser.uid), snapshot => {
+              if (!isCurrent()) return;
+              const account = snapshot.data();
+              if (!account || !['admin', 'moderator', 'viewer'].includes(account.role) ||
+                  !['active', 'warned'].includes(account.status ?? 'active') ||
+                  (account.lifecycleState ?? 'active') !== 'active') {
+                setUser(null); setAuthMode(null); void signOut(auth);
+              } else {
+                setUser(previous => previous ? { ...previous, role: account.role } : previous);
+              }
+            }, () => { if (isCurrent()) { setUser(null); setAuthMode(null); void signOut(auth); } });
             setAuthMode('firebase');
             setLocalToken(null);
             setUser({
@@ -123,32 +151,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             });
             setError(null);
           } catch (err) {
+            if (!isCurrent()) return;
             console.error('Error fetching user role:', err);
             setError('Không thể xác thực quyền truy cập. Vui lòng thử lại.');
             await signOut(auth);
+            if (!isCurrent()) return;
             setUser(null);
             setAuthMode(null);
           }
         } else {
-          setUser((prev) => (prev && authMode === 'local_demo' ? prev : null));
+          setUser(null);
+          setAuthMode(null);
+          setLocalToken(null);
         }
-        setLoading(false);
+        if (isCurrent()) setLoading(false);
       });
       return unsubscribe;
     };
 
     let cleanup: (() => void) | void;
     initAuth().then((fn) => {
-      cleanup = fn;
+      if (!active) { if (fn) fn(); }
+      else cleanup = fn;
     });
 
     return () => {
       active = false;
+      attempts.invalidate();
+      roleUnsubscribe?.();
       if (cleanup) cleanup();
     };
   }, []);
 
   const signInLocalDemo = async (username: string, password: string) => {
+    if (!allowLocalDemo) {
+      setError('Phương thức đăng nhập không khả dụng.');
+      return;
+    }
     try {
       setError(null);
       setLoading(true);
@@ -175,7 +214,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = async () => {
     if (!hasFirebaseConfig) {
-      setError('Chưa cấu hình Firebase (.env). Vui lòng dùng chế độ Local Demo.');
+      setError('Chưa cấu hình dịch vụ đăng nhập. Vui lòng liên hệ quản trị viên.');
       return;
     }
     try {
@@ -185,36 +224,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const firebaseUser = result.user;
       const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
 
-      if (!userDoc.exists()) {
-        await setDoc(doc(db, 'users', firebaseUser.uid), {
-          userId: firebaseUser.uid,
-          username: firebaseUser.displayName || 'Admin',
-          avatarUrl: firebaseUser.photoURL || '',
-          email: firebaseUser.email || '',
-          phone: '',
-          birthdate: '',
-          isPrivate: false,
-          followers: 0,
-          following: 0,
-          likes: 0,
-          role: 'user',
-          status: 'active',
-          createdAt: Date.now(),
-        });
+      const account = userDoc.data();
+      const verified = await applicationApi<{ role: UserRole }>('/v1/admin/session');
+      const role = verified.role;
+      if (!account || !['admin', 'moderator', 'viewer'].includes(role) ||
+          !['active', 'warned'].includes(account.status ?? 'active') ||
+          (account.lifecycleState ?? 'active') !== 'active') {
+        setError('Bạn không có quyền truy cập hệ thống quản trị.');
+        await signOut(auth); setUser(null); setAuthMode(null); return;
       }
-
-      const updatedDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
-      const role = updatedDoc.exists() ? (updatedDoc.data().role || 'user') : 'user';
-
-      if (role !== 'admin' && role !== 'moderator' && role !== 'viewer') {
-        setError('Bạn không có quyền truy cập hệ thống quản trị. Vui lòng liên hệ Admin.');
-        await signOut(auth);
-        setUser(null);
-        setAuthMode(null);
-        setLoading(false);
-        return;
-      }
-
       setAuthMode('firebase');
       setLocalToken(null);
       setUser({
@@ -228,6 +246,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error('Google sign-in error:', err);
       if (err.code === 'auth/popup-closed-by-user') {
         setError(null);
+      } else if (err.code === 'auth/unauthorized-domain') {
+        setError(
+          'Firebase chưa cho phép domain hiện tại. Hãy mở Admin bằng http://localhost:3000 hoặc thêm domain này vào Firebase Authentication > Settings > Authorized domains; bạn cũng có thể dùng Email/Password.'
+        );
       } else {
         setError('Đăng nhập thất bại: ' + (err.message || 'Lỗi không xác định'));
       }
@@ -238,7 +260,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithEmail = async (email: string, password: string) => {
     if (!hasFirebaseConfig) {
-      setError('Chưa cấu hình Firebase (.env).');
+      setError('Chưa cấu hình Firebase.');
       return;
     }
     try {
@@ -246,26 +268,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(true);
       const result = await signInWithEmailAndPassword(auth, email.trim(), password);
       const firebaseUser = result.user;
-      const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
-      const role: UserRole = userDoc.exists() ? (userDoc.data().role || 'user') : 'user';
-      if (role !== 'admin' && role !== 'moderator' && role !== 'viewer') {
-        setError('Bạn không có quyền truy cập hệ thống quản trị (role=' + role + ').');
+      const account = (await getDoc(doc(db, 'users', firebaseUser.uid))).data();
+      const verified = await applicationApi<{ role: UserRole }>('/v1/admin/session');
+      if (!account || !['admin', 'moderator', 'viewer'].includes(verified.role) ||
+          !['active', 'warned'].includes(account.status ?? 'active') ||
+          (account.lifecycleState ?? 'active') !== 'active') {
         await signOut(auth);
-        setUser(null);
-        setAuthMode(null);
-        return;
+        throw new Error('Tài khoản không có quyền truy cập Admin Web.');
       }
       setAuthMode('firebase');
       setLocalToken(null);
-      setUser({
-        uid: firebaseUser.uid,
-        email: firebaseUser.email,
-        displayName: firebaseUser.displayName || userDoc.data()?.username || firebaseUser.email,
-        photoURL: firebaseUser.photoURL,
-        role,
-      });
+      setUser({ uid: firebaseUser.uid, email: firebaseUser.email, displayName: firebaseUser.displayName || account.username || firebaseUser.email, photoURL: firebaseUser.photoURL, role: verified.role });
     } catch (err: any) {
-      setError('Đăng nhập Firebase thất bại: ' + (err?.message || 'Lỗi không xác định'));
+      await signOut(auth).catch(() => undefined);
+      setError(err?.message || 'Đăng nhập Email/Password thất bại.');
     } finally {
       setLoading(false);
     }

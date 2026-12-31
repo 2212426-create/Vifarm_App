@@ -1,3 +1,4 @@
+import '../../../core/media/cloudinary_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -378,12 +379,11 @@ class _RecipientTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return FutureBuilder(
-      future: isGroup
-          ? Future.value(null)
-          : ref.read(userProfileStreamProvider(id).future),
-      builder: (context, snap) {
-        final profile = snap.data;
+    final profile = isGroup
+        ? null
+        : ref.watch(userProfileStreamProvider(id)).valueOrNull;
+    return Builder(
+      builder: (context) {
         final displayTitle = isGroup
             ? (title ?? 'Nhóm')
             : (profile?.username ?? 'Người dùng');
@@ -399,7 +399,7 @@ class _RecipientTile extends ConsumerWidget {
                 radius: 22,
                 backgroundColor: Colors.grey[200],
                 backgroundImage: displayAvatar.isNotEmpty
-                    ? NetworkImage(displayAvatar)
+                    ? NetworkImage(cloudinaryImageDelivery(displayAvatar, displayWidth: 40))
                     : null,
                 child: displayAvatar.isEmpty
                     ? Icon(

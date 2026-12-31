@@ -17,6 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import { clsx } from 'clsx';
+import { isModerationAnalysisReady } from '../lib/moderationReadiness';
+import { buildPlaybackUrlFromUri } from '../lib/firebaseModeration';
 import type { CopyrightCandidate, CopyrightModerationItem, DynamicProtectedSource } from '../lib/copyrightCoordinator';
 import type { CopyrightAppeal, CopyrightEvidenceV2, ModerationAuditLog, WorkerStatusSnapshot } from '../types';
 import { CopyrightEvidenceV2Panel } from './CopyrightEvidenceV2Panel';
@@ -112,7 +114,7 @@ export function ModerationInspectorModal({
 }: ModerationInspectorModalProps) {
   const [selectedCandIdx, setSelectedCandIdx] = useState(0);
   const [playerMode, setPlayerMode] = useState<'playback' | 'raw'>(
-    item.playback_url ? 'playback' : 'raw',
+    'playback',
   );
   const [registerProtectionChoice, setRegisterProtectionChoice] = useState(
     Boolean(item.copyright_protection_requested),
@@ -137,7 +139,7 @@ export function ModerationInspectorModal({
 
   useEffect(() => {
     setSelectedCandIdx(0);
-    setPlayerMode(item.playback_url ? 'playback' : 'raw');
+    setPlayerMode('playback');
     setRegisterProtectionChoice(Boolean(item.copyright_protection_requested));
     setSelectedAppealId(
       initialAppeal?.appealId ||
@@ -157,6 +159,7 @@ export function ModerationInspectorModal({
   }, [item.video_id, initialAppeal?.appealId]);
 
   const selectedCand: CopyrightCandidate | null = item.candidates?.[selectedCandIdx] || null;
+  const analysisReady = isModerationAnalysisReady(item.analysisStatus, item.media_state, item.error);
 
   const matchedProtectedSource = useMemo(() => {
     const srcId =
@@ -175,7 +178,7 @@ export function ModerationInspectorModal({
   }, [selectedAppealId, videoAppeals, initialAppeal]);
 
   const rawSourceUrl = item.source_video_uri || item.previewUrl || '';
-  const playbackStreamUrl = item.playback_url || item.previewUrl || rawSourceUrl;
+  const playbackStreamUrl = buildPlaybackUrlFromUri(rawSourceUrl, item.playback_url || undefined);
   const activePlayerUrl = playerMode === 'playback' ? playbackStreamUrl : rawSourceUrl;
 
   const rightPreviewUrl =
@@ -404,6 +407,7 @@ export function ModerationInspectorModal({
                     key={activePlayerUrl}
                     src={resolveMediaUrl(activePlayerUrl)}
                     controls
+                    preload="none"
                     className="w-full h-full object-contain"
                   />
                 ) : (
@@ -418,7 +422,7 @@ export function ModerationInspectorModal({
                   ? `Video nguồn đối chiếu (${selectedCand.sourceVideoId} · ${selectedCand.sourceKind})`
                   : matchedProtectedSource
                     ? `Nguồn bảo vệ (${matchedProtectedSource.source_video_id} · ${matchedProtectedSource.status})`
-                    : 'Không có ứng viên vượt ngưỡng'}
+                    : analysisReady ? 'Không có ứng viên vượt ngưỡng' : 'Chưa có kết quả phân tích'}
               </div>
               <div className="bg-black rounded-xl overflow-hidden aspect-video flex items-center justify-center">
                 {rightPreviewUrl ? (
@@ -426,13 +430,16 @@ export function ModerationInspectorModal({
                     key={rightPreviewUrl}
                     src={resolveMediaUrl(rightPreviewUrl)}
                     controls
+                    preload="none"
                     className="w-full h-full object-contain"
                   />
                 ) : (
                   <div className="text-xs font-label text-white/60 px-6 text-center">
                     {selectedCand || matchedProtectedSource
                       ? `Nguồn thuộc kho tham chiếu (${selectedCand?.sourceVideoId || matchedProtectedSource?.source_video_id}). Xem thông số chi tiết bên dưới.`
-                      : 'Không phát hiện ứng viên tương đồng vượt ngưỡng khóa. Vui lòng xem video bên trái trước khi duyệt.'}
+                      : analysisReady
+                        ? 'Không phát hiện ứng viên tương đồng vượt ngưỡng khóa. Vui lòng xem video bên trái trước khi duyệt.'
+                        : 'Phân tích chưa hoàn tất. Chưa thể kết luận về ứng viên tương đồng hoặc duyệt công khai.'}
                   </div>
                 )}
               </div>
@@ -991,7 +998,7 @@ export function ModerationInspectorModal({
             {!isViewer && item.status !== 'approved' && item.status !== 'copyright_restricted' && (
               <button
                 onClick={() => void onApproveVideo(item, registerProtectionChoice)}
-                disabled={actionBusy}
+                disabled={actionBusy || !analysisReady}
                 className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-label font-bold hover:bg-emerald-700 disabled:opacity-50"
               >
                 Duyệt & Công khai

@@ -1,7 +1,71 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:toptop_flutter/features/auth/providers/auth_provider.dart';
+import 'package:toptop_flutter/features/store/providers/app_mode_provider.dart';
+import 'marketplace_stabilization_test.dart' show TestBuyer;
+import 'package:toptop_flutter/features/store/repositories/store_repository.dart';
+import 'support/memory_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toptop_flutter/features/store/models/store_model.dart';
 
 void main() {
+  test(
+    'Ambiguous owner cannot restore or enter Seller mode and never throws an unhandled init error',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({'app_mode_test-buyer': 'seller'});
+      final db = MemoryFirestore({
+        'stores/one': {'ownerId': 'test-buyer', 'status': 'approved'},
+        'stores/two': {'ownerId': 'test-buyer', 'status': 'approved'},
+      });
+      final container = ProviderContainer(
+        overrides: [
+          currentUserProvider.overrideWithValue(TestBuyer()),
+          storeRepositoryProvider.overrideWithValue(
+            StoreRepository(firestore: db, currentUid: () => 'test-buyer'),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      expect(container.read(appModeProvider), AppMode.normal);
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        await container.read(appModeProvider.notifier).switchToSellerMode(),
+        false,
+      );
+      expect(container.read(appModeProvider), AppMode.normal);
+      db.documents.remove('stores/two');
+      expect(
+        await container.read(appModeProvider.notifier).switchToSellerMode(),
+        true,
+      );
+      expect(container.read(appModeProvider), AppMode.seller);
+    },
+  );
+
+  test(
+    'Owner store lookup and stream reject ambiguity instead of choosing the first store',
+    () async {
+      final db = MemoryFirestore({
+        'stores/one': {
+          'ownerId': 'seller',
+          'storeName': 'One',
+          'status': 'approved',
+        },
+      });
+      final repo = StoreRepository(firestore: db, currentUid: () => 'seller');
+      expect((await repo.getStoreByOwner('seller'))?.storeId, 'one');
+      expect((await repo.watchUserStore('seller').first)?.storeId, 'one');
+      db.documents['stores/two'] = {
+        'ownerId': 'seller',
+        'storeName': 'Two',
+        'status': 'approved',
+      };
+      await expectLater(repo.getStoreByOwner('seller'), throwsStateError);
+      await expectLater(repo.watchUserStore('seller').first, throwsStateError);
+    },
+  );
+
   group('StoreModel & Dual Mode Permission Tests', () {
     test('StoreModel status and canSell getter', () {
       final pendingStore = StoreModel(

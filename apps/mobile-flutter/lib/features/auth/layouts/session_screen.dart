@@ -9,6 +9,19 @@ class SessionScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider);
+    void retry() {
+      final uid = ref.read(authStateProvider).valueOrNull?.uid;
+      if (uid == null) return;
+      try {
+        ref.read(authRepositoryProvider).retryBootstrap(uid);
+      } on SessionException catch (error) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(sessionErrorMessage(error))),
+        );
+        return;
+      }
+      ref.invalidate(sessionProvider);
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Phiên sử dụng'),
@@ -23,8 +36,12 @@ class SessionScreen extends ConsumerWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (session.isLoading)
-                const CircularProgressIndicator()
+              if (session.isLoading) ...[
+                const CircularProgressIndicator(),
+                const SizedBox(height: 16),
+                const Text('Đang xác minh phiên sử dụng…'),
+                TextButton(onPressed: retry, child: const Text('Thử lại')),
+              ]
               else ...[
                 Text(
                   session.hasError
@@ -32,7 +49,7 @@ class SessionScreen extends ConsumerWidget {
                       : 'Vui lòng đăng nhập.',
                 ),
                 TextButton(
-                  onPressed: () => ref.invalidate(sessionProvider),
+                  onPressed: retry,
                   child: const Text('Thử lại'),
                 ),
                 if (session.error is SessionException &&

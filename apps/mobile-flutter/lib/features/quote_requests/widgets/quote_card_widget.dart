@@ -1,11 +1,20 @@
+import '../../../core/media/cloudinary_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/commerce_quantity.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/quote_model.dart';
 import '../repositories/quote_repository.dart';
+
+/// Parses an explicitly entered seller shipping fee. Empty text is invalid;
+/// zero is accepted only when the seller typed it deliberately.
+int? parseSellerShippingFee(String raw) {
+  final value = int.tryParse(raw.trim());
+  return value == null || value < 0 ? null : value;
+}
 
 /// Structured Card hiển thị Yêu cầu báo giá & Thỏa thuận giá
 class QuoteCardWidget extends ConsumerStatefulWidget {
@@ -19,13 +28,43 @@ class QuoteCardWidget extends ConsumerStatefulWidget {
 
 class _QuoteCardWidgetState extends ConsumerState<QuoteCardWidget> {
   final _priceController = TextEditingController();
-  final _shippingController = TextEditingController(text: '30000');
+  // Shipping is part of the seller's explicit offer. Do not pre-fill a fee
+  // that could be mistaken for the store's configured shipping terms.
+  final _shippingController = TextEditingController();
   final _notesController = TextEditingController();
 
   final _addressController = TextEditingController();
   final _phoneController = TextEditingController();
 
   bool _isSubmitting = false;
+
+  Future<void> _rejectQuote(BuildContext context) async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await ref
+          .read(quoteRepositoryProvider)
+          .rejectQuote(
+            quoteId: widget.quote.id,
+            expectedVersion: widget.quote.currentVersion,
+            expectedStatus: widget.quote.status,
+          );
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is StateError
+                  ? error.message.toString()
+                  : 'Không thể từ chối báo giá.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -38,6 +77,7 @@ class _QuoteCardWidgetState extends ConsumerState<QuoteCardWidget> {
   }
 
   void _showSellerQuoteModal(BuildContext context) {
+    final openedQuote = widget.quote;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -58,7 +98,7 @@ class _QuoteCardWidgetState extends ConsumerState<QuoteCardWidget> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Báo Giá / Thỏa Thuận (Phiên bản ${widget.quote.currentVersion + 1})',
+                  'Báo Giá / Thỏa Thuận (Phiên bản ${openedQuote.currentVersion + 1})',
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -67,7 +107,7 @@ class _QuoteCardWidgetState extends ConsumerState<QuoteCardWidget> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Sản phẩm: ${widget.quote.productName} x ${widget.quote.quantity} ${widget.quote.unit}',
+                  'Sản phẩm: ${openedQuote.productName} x ${openedQuote.quantity} ${openedQuote.unit}',
                 ),
                 const SizedBox(height: 12),
 
@@ -110,17 +150,29 @@ class _QuoteCardWidgetState extends ConsumerState<QuoteCardWidget> {
                             if (_isSubmitting) return;
                             final itemPrice =
                                 int.tryParse(_priceController.text.trim()) ?? 0;
-                            final shipFee =
-                                int.tryParse(_shippingController.text.trim()) ??
-                                0;
-                            if (itemPrice <= 0) return;
+                            final shipFee = parseSellerShippingFee(
+                              _shippingController.text,
+                            );
+                            if (itemPrice <= 0 ||
+                                shipFee == null ||
+                                shipFee < 0) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Vui lòng nhập giá sản phẩm và phí vận chuyển hợp lệ.',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
 
                             setSheetState(() => _isSubmitting = true);
                             try {
                               await ref
                                   .read(quoteRepositoryProvider)
                                   .submitQuoteOffer(
-                                    quoteId: widget.quote.id,
+                                    quoteId: openedQuote.id,
+                                    expectedVersion: openedQuote.currentVersion,
                                     itemPrice: itemPrice,
                                     shippingFee: shipFee,
                                     validHours: 48,
@@ -159,6 +211,9 @@ class _QuoteCardWidgetState extends ConsumerState<QuoteCardWidget> {
   }
 
   void _showBuyerConfirmModal(BuildContext context) {
+    final openedQuote = widget.quote;
+    final reviewedVersion = openedQuote.latestVersion;
+    if (reviewedVersion == null) return;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -185,6 +240,17 @@ class _QuoteCardWidgetState extends ConsumerState<QuoteCardWidget> {
                     fontWeight: FontWeight.bold,
                     color: AppColors.primary,
                   ),
+                ),
+                const SizedBox(height: 12),
+                Text('Phiên bản ${reviewedVersion.version}'),
+                Text(
+                  '${openedQuote.productName}: ${commerceQuantity(openedQuote.quantity)} ${openedQuote.unit}',
+                ),
+                Text(
+                  'Phí vận chuyển: ${_formatVND(reviewedVersion.shippingFee)}',
+                ),
+                Text(
+                  'Tổng thanh toán: ${_formatVND(reviewedVersion.grandTotal)}',
                 ),
                 const SizedBox(height: 12),
 
@@ -225,9 +291,8 @@ class _QuoteCardWidgetState extends ConsumerState<QuoteCardWidget> {
                               final orderId = await ref
                                   .read(quoteRepositoryProvider)
                                   .acceptQuoteOffer(
-                                    quoteId: widget.quote.id,
-                                    expectedVersion:
-                                        widget.quote.latestVersion?.version,
+                                    quoteId: openedQuote.id,
+                                    expectedVersion: reviewedVersion.version,
                                     deliveryAddress: _addressController.text
                                         .trim(),
                                     contactPhone: _phoneController.text.trim(),
@@ -313,7 +378,10 @@ class _QuoteCardWidgetState extends ConsumerState<QuoteCardWidget> {
                   ),
                   child: widget.quote.productImage.isNotEmpty
                       ? Image.network(
-                          widget.quote.productImage,
+                          cloudinaryImageDelivery(
+                            widget.quote.productImage,
+                            displayWidth: 80,
+                          ),
                           fit: BoxFit.cover,
                           errorBuilder: (ctx, err, st) =>
                               const Icon(Icons.image, color: Colors.grey),
@@ -411,10 +479,16 @@ class _QuoteCardWidgetState extends ConsumerState<QuoteCardWidget> {
             // Action Buttons
             Row(
               children: [
-                if (isSeller && widget.quote.status != 'accepted') ...[
+                if (isSeller &&
+                    ['pending', 'quoted'].contains(widget.quote.status)) ...[
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => _showSellerQuoteModal(context),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => _showSellerQuoteModal(context),
                       child: Text(
                         widget.quote.status == 'pending'
                             ? 'Báo Giá Ngay'
@@ -422,6 +496,19 @@ class _QuoteCardWidgetState extends ConsumerState<QuoteCardWidget> {
                       ),
                     ),
                   ),
+                  if (widget.quote.status == 'pending' ||
+                      widget.quote.status == 'quoted') ...[
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => _rejectQuote(context),
+                      child: const Text('Từ chối'),
+                    ),
+                  ],
                 ],
 
                 if (isBuyer &&
@@ -432,12 +519,24 @@ class _QuoteCardWidgetState extends ConsumerState<QuoteCardWidget> {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primary,
                       ),
-                      onPressed: () => _showBuyerConfirmModal(context),
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => _showBuyerConfirmModal(context),
                       child: const Text(
                         'Xác Nhận & Đặt Hàng',
                         style: TextStyle(color: Colors.white),
                       ),
                     ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                    ),
+                    onPressed: _isSubmitting
+                        ? null
+                        : () => _rejectQuote(context),
+                    child: const Text('Từ chối'),
                   ),
                 ],
               ],
@@ -491,7 +590,12 @@ class _QuoteCardWidgetState extends ConsumerState<QuoteCardWidget> {
       default:
         return Chip(
           label: Text(
-            status,
+            const {
+                  'rejected': 'Đã từ chối',
+                  'cancelled': 'Đã hủy',
+                  'expired': 'Hết hạn',
+                }[status] ??
+                'Đang cập nhật',
             style: const TextStyle(color: Colors.white, fontSize: 10),
           ),
           backgroundColor: Colors.grey,

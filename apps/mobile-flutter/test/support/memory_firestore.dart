@@ -2,13 +2,24 @@
 // FlutterFire's annotation-sealed interfaces are implemented only at this test
 // boundary so the actual repository transaction callback can be verified.
 // ignore_for_file: subtype_of_sealed_class
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class MemoryFirestore implements FirebaseFirestore {
   final Map<String, Map<String, dynamic>> documents;
+  final Stream<void>? queryChanges;
+  Future<void> Function()? beforeQuery;
+  int queryReads = 0;
   bool rejectCommit = false;
   int commits = 0;
-  MemoryFirestore(this.documents);
+  bool fromCache = false;
+  final Future<void> Function(String path)? beforeRead;
+  MemoryFirestore(
+    this.documents, {
+    this.beforeRead,
+    this.queryChanges,
+    this.beforeQuery,
+  });
   @override
   CollectionReference<Map<String, dynamic>> collection(String path) =>
       _Collection(this, path);
@@ -51,7 +62,15 @@ class _Reference implements DocumentReference<Map<String, dynamic>> {
   @override
   Future<DocumentSnapshot<Map<String, dynamic>>> get([
     GetOptions? options,
-  ]) async => _Snapshot<Map<String, dynamic>>(this, db.documents[path]);
+  ]) async {
+    if (db.beforeRead != null) await db.beforeRead!(path);
+    return _Snapshot<Map<String, dynamic>>(this, db.documents[path]);
+  }
+  @override
+  Stream<DocumentSnapshot<Map<String, dynamic>>> snapshots({
+    bool includeMetadataChanges = false,
+    ListenSource source = ListenSource.defaultSource,
+  }) => Stream.fromFuture(get());
 
   @override
   Future<void> set(Map<String, dynamic> data, [SetOptions? options]) async {
@@ -108,7 +127,9 @@ class _WriteBatch implements WriteBatch {
 
   @override
   void update<T>(DocumentReference<T> ref, dynamic data) {
-    final current = Map<String, dynamic>.from(pending[ref.path] ?? db.documents[ref.path] ?? {});
+    final current = Map<String, dynamic>.from(
+      pending[ref.path] ?? db.documents[ref.path] ?? {},
+    );
     if (data is Map) {
       data.forEach((key, value) {
         if (value is FieldValue) {
@@ -150,6 +171,7 @@ class _Collection implements CollectionReference<Map<String, dynamic>> {
   final int maximum;
   final String? afterId;
   final bool orderById;
+  final String? endId;
   _Collection(
     this.db,
     this.path, [
@@ -157,6 +179,7 @@ class _Collection implements CollectionReference<Map<String, dynamic>> {
     this.maximum = 10000,
     this.afterId,
     this.orderById = false,
+    this.endId,
   ]);
   @override
   DocumentReference<Map<String, dynamic>> doc([String? id]) =>
@@ -180,6 +203,7 @@ class _Collection implements CollectionReference<Map<String, dynamic>> {
         maximum,
         afterId,
         orderById,
+        endId,
       );
     }
     if (invocation.memberName == #limit) {
@@ -190,11 +214,12 @@ class _Collection implements CollectionReference<Map<String, dynamic>> {
         invocation.positionalArguments.first as int,
         afterId,
         orderById,
+        endId,
       );
     }
     if (invocation.memberName == #orderBy &&
         invocation.positionalArguments.first == FieldPath.documentId) {
-      return _Collection(db, path, filters, maximum, afterId, true);
+      return _Collection(db, path, filters, maximum, afterId, true, endId);
     }
     if (invocation.memberName == #startAfterDocument) {
       return _Collection(
@@ -204,17 +229,59 @@ class _Collection implements CollectionReference<Map<String, dynamic>> {
         maximum,
         (invocation.positionalArguments.first as DocumentSnapshot).id,
         orderById,
+        endId,
       );
     }
-    if (invocation.memberName == #snapshots) return get().asStream();
+    if (invocation.memberName == #startAfter ||
+        invocation.memberName == #endAt) {
+      final id =
+          (invocation.positionalArguments.first as List).single as String;
+      return _Collection(
+        db,
+        path,
+        filters,
+        maximum,
+        invocation.memberName == #startAfter ? id : afterId,
+        orderById,
+        invocation.memberName == #endAt ? id : endId,
+      );
+    }
+    if (invocation.memberName == #snapshots) {
+      if (db.queryChanges == null) return get().asStream();
+      StreamSubscription<void>? subscription;
+      late StreamController<QuerySnapshot<Map<String, dynamic>>> controller;
+      Future<void> emit() async {
+        try {
+          final snapshot = await get();
+          if (!controller.isClosed) controller.add(snapshot);
+        } catch (e, s) {
+          if (!controller.isClosed) controller.addError(e, s);
+        }
+      }
+
+      controller = StreamController(
+        onListen: () {
+          subscription = db.queryChanges!.listen((_) {
+            unawaited(emit());
+          });
+          unawaited(emit());
+        },
+        onCancel: () => subscription?.cancel(),
+      );
+      return controller.stream;
+    }
     if (invocation.memberName == #get) {
-      final entries = db.documents.entries.toList();
-      if (orderById) entries.sort((a, b) => a.key.compareTo(b.key));
-      return Future<QuerySnapshot<Map<String, dynamic>>>.value(
-        _QueryResult(
+      db.queryReads++;
+      return Future<QuerySnapshot<Map<String, dynamic>>>(() async {
+        if (db.beforeQuery != null) await db.beforeQuery!();
+        final entries = db.documents.entries.toList();
+        if (orderById) entries.sort((a, b) => a.key.compareTo(b.key));
+        return _QueryResult(
           [
             for (final entry in entries)
               if (entry.key.startsWith('$path/') &&
+                  (endId == null ||
+                      entry.key.split('/').last.compareTo(endId!) <= 0) &&
                   (afterId == null ||
                       entry.key.split('/').last.compareTo(afterId!) > 0) &&
                   entry.key.split('/').length == path.split('/').length + 1 &&
@@ -228,8 +295,8 @@ class _Collection implements CollectionReference<Map<String, dynamic>> {
                   }))
                 _QueryDocument(_Reference(db, entry.key), entry.value),
           ].take(maximum).toList(),
-        ),
-      );
+        );
+      });
     }
     return super.noSuchMethod(invocation);
   }
@@ -243,6 +310,8 @@ class _Snapshot<T> implements DocumentSnapshot<T> {
   String get id => ref.id;
   @override
   bool get exists => value != null;
+  @override
+  SnapshotMetadata get metadata => _Metadata(ref.db.fromCache);
   @override
   T? data() => value == null ? null : Map<String, dynamic>.from(value!) as T;
   @override
@@ -264,6 +333,21 @@ class _QueryResult implements QuerySnapshot<Map<String, dynamic>> {
   final List<QueryDocumentSnapshot<Map<String, dynamic>>> docs;
   _QueryResult(this.docs);
   @override
+  SnapshotMetadata get metadata => _Metadata(
+    docs.isNotEmpty &&
+        (docs.first.reference.firestore as MemoryFirestore).fromCache,
+  );
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Metadata implements SnapshotMetadata {
+  @override
+  final bool isFromCache;
+  _Metadata(this.isFromCache);
+  @override
+  bool get hasPendingWrites => false;
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -279,6 +363,7 @@ class _Transaction implements Transaction {
     if (pending.isNotEmpty || deleted.isNotEmpty) {
       throw StateError('Transaction read after write');
     }
+    if (db.beforeRead != null) await db.beforeRead!(ref.path);
     return _Snapshot<T>(ref as _Reference, db.documents[ref.path]);
   }
 

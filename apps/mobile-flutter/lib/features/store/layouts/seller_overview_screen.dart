@@ -1,3 +1,4 @@
+import '../../../core/media/cloudinary_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -119,7 +120,12 @@ class SellerOverviewScreen extends ConsumerWidget {
                               radius: 28,
                               backgroundColor: AppColors.primary.withAlpha(30),
                               backgroundImage: store.avatarUrl.isNotEmpty
-                                  ? NetworkImage(store.avatarUrl)
+                                  ? NetworkImage(
+                                      cloudinaryImageDelivery(
+                                        store.avatarUrl,
+                                        displayWidth: 56,
+                                      ),
+                                    )
                                   : null,
                               child: store.avatarUrl.isEmpty
                                   ? const Icon(
@@ -255,7 +261,7 @@ class SellerOverviewScreen extends ConsumerWidget {
                     ),
                     error: (e, s) => _MetricTile(
                       title: 'Đơn cần xử lý',
-                      count: '0',
+                      count: '—',
                       icon: Icons.receipt_long,
                       color: AppColors.primary,
                     ),
@@ -290,7 +296,7 @@ class SellerOverviewScreen extends ConsumerWidget {
                     ),
                     error: (e, s) => _MetricTile(
                       title: 'Báo giá mới',
-                      count: '0',
+                      count: '—',
                       icon: Icons.sell_outlined,
                       color: AppColors.accentBrown,
                     ),
@@ -325,7 +331,7 @@ class SellerOverviewScreen extends ConsumerWidget {
                     ),
                     error: (e, s) => _MetricTile(
                       title: 'Sắp hết hàng',
-                      count: '0',
+                      count: '?',
                       icon: Icons.warning_amber,
                       color: Colors.orange,
                     ),
@@ -356,7 +362,7 @@ class SellerOverviewScreen extends ConsumerWidget {
                     ),
                     error: (e, s) => _MetricTile(
                       title: 'SP đang bán',
-                      count: '0',
+                      count: '?',
                       icon: Icons.storefront,
                       color: Colors.blue,
                     ),

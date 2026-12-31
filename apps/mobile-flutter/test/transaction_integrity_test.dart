@@ -55,6 +55,112 @@ Future<String> accept(OrderRepository repo, QuoteRequestModel quote) =>
     );
 
 void main() {
+  test(
+    'Quote creation and seller offers accept only the absent owner-UID alias, preserving stock and product data',
+    () async {
+      for (final defect in ['none', 'foreign', 'ambiguous', 'unrelated']) {
+        final db = fixtures.database();
+        seedQuote(db);
+        db.documents['products/p1']!['storeId'] = defect == 'unrelated'
+            ? 'missing-other'
+            : 'seller1';
+        if (defect == 'foreign')
+          db.documents['stores/seller1'] = {
+            ...db.documents['stores/store1']!,
+            'ownerId': 'outsider',
+          };
+        if (defect == 'ambiguous')
+          db.documents['stores/duplicate'] = {
+            ...db.documents['stores/store1']!,
+          };
+        final product = ProductModel.fromMap(
+          db.documents['products/p1']!,
+          'p1',
+        );
+        final beforeStock = db.documents['products/p1']!['stock'];
+        String actor = 'buyer';
+        final repo = QuoteRepository(
+          firestore: db,
+          database: NoNetworkDatabase(),
+          currentUid: () => actor,
+          orderRepository: OrderRepository(
+            firestore: db,
+            currentUid: () => actor,
+            localTransactionTesting: true,
+          ),
+        );
+        final create = repo.createQuoteRequest(
+          buyerId: 'buyer',
+          buyerName: 'Test',
+          product: product,
+          quantity: 1,
+        );
+        if (defect == 'none') {
+          final id = await create;
+          expect(db.documents['quote_requests/$id']!['sellerId'], 'seller1');
+        } else {
+          await expectLater(create, throwsStateError);
+        }
+        actor = 'seller1';
+        final offer = repo.submitQuoteOffer(
+          quoteId: 'q',
+          expectedVersion: 2,
+          itemPrice: 90000,
+          shippingFee: 0,
+          validHours: 1,
+          notes: '',
+        );
+        if (defect == 'none') {
+          await offer;
+          expect(db.documents['quote_requests/q']!['currentVersion'], 3);
+        } else {
+          await expectLater(offer, throwsStateError);
+          expect(db.documents['quote_requests/q']!['currentVersion'], 2);
+        }
+        expect(db.documents['products/p1']!['stock'], beforeStock);
+        expect(db.documents['products/p1']!['storeId'], product.storeId);
+      }
+    },
+  );
+  test(
+    'Account switch while resolving legacy quote store cannot commit an offer',
+    () async {
+      String actor = 'seller1';
+      final db = MemoryFirestore(
+        fixtures.database().documents,
+        beforeRead: (path) async {
+          if (path == 'stores/seller1') actor = 'buyer';
+        },
+      );
+      seedQuote(db);
+      db.documents['products/p1']!['storeId'] = 'seller1';
+      final repo = QuoteRepository(
+        firestore: db,
+        database: NoNetworkDatabase(),
+        currentUid: () => actor,
+        orderRepository: OrderRepository(
+          firestore: db,
+          currentUid: () => actor,
+          localTransactionTesting: true,
+        ),
+      );
+      await expectLater(
+        repo.submitQuoteOffer(
+          quoteId: 'q',
+          expectedVersion: 2,
+          itemPrice: 90000,
+          shippingFee: 0,
+          validHours: 1,
+          notes: '',
+        ),
+        throwsStateError,
+      );
+      expect(db.commits, 0);
+      expect(db.documents['quote_requests/q']!['currentVersion'], 2);
+      expect(db.documents['products/p1']!['stock'], 10);
+    },
+  );
+
   for (final kind in ['cart', 'quote']) {
     test('A seller cannot buy their own $kind listing', () async {
       final db = fixtures.database();
@@ -130,6 +236,7 @@ void main() {
         );
         final result = repo.submitQuoteOffer(
           quoteId: 'q',
+          expectedVersion: 2,
           itemPrice: 80000,
           shippingFee: 30000,
           validHours: 24,
@@ -417,6 +524,7 @@ void main() {
       await expectLater(
         repo.submitQuoteOffer(
           quoteId: 'q',
+          expectedVersion: 2,
           itemPrice: 90000,
           shippingFee: 30000,
           validHours: 24,

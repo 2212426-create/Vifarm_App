@@ -38,6 +38,7 @@ class _SingleVideoScreenState extends ConsumerState<SingleVideoScreen> {
     if (_hasShownComments) return;
     _hasShownComments = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       showModalBottomSheet(
         context: context,
         isScrollControlled: true,

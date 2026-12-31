@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useAuth } from '../auth-provider';
-import logoImg from '../../assets/logo.png';
+import logoImg from '../../assets/vifarm-mark.svg';
 
 interface SidebarProps {
   currentTab: string;
@@ -26,12 +26,13 @@ export function Sidebar({ currentTab, onTabChange, mobileOpen, onMobileClose }: 
   const role = user?.role || 'user';
 
   const tabs = [
+    { id: 'campaigns', label: 'Chiến dịch địa phương', icon: Megaphone, roles: ['admin', 'moderator', 'viewer'] },
     { id: 'dashboard', label: 'Tổng quan', icon: LayoutDashboard },
-    { id: 'users', label: 'Người dùng', icon: Users },
+    { id: 'users', label: 'Người dùng', icon: Users, roles: ['admin'] },
     { id: 'moderation', label: 'Kiểm duyệt Video', icon: ShieldCheck, roles: ['admin', 'moderator'] },
     { id: 'stores', label: 'Kiểm duyệt Gian hàng', icon: Store, roles: ['admin', 'moderator'] },
     { id: 'products', label: 'Kiểm duyệt Sản phẩm', icon: ShoppingBag, roles: ['admin', 'moderator'] },
-    { id: 'reports', label: 'Báo cáo', icon: BarChart },
+    { id: 'reports', label: 'Báo cáo', icon: BarChart, roles: ['admin', 'moderator'] },
     { id: 'ads', label: 'Quảng cáo', icon: Megaphone, roles: ['admin'] },
     { id: 'settings', label: 'Cài đặt', icon: Settings, roles: ['admin'] },
   ].filter(tab => !tab.roles || tab.roles.includes(role));
@@ -59,10 +60,10 @@ export function Sidebar({ currentTab, onTabChange, mobileOpen, onMobileClose }: 
           <div className="flex items-center justify-between px-4 mb-16">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0">
-                <img src={logoImg} alt="Nông Video Logo" className="w-full h-full object-cover" />
+                <img src={logoImg} alt="ViFarm Admin Logo" className="w-full h-full object-cover" />
               </div>
               <div>
-                <h1 className="font-headline text-2xl font-bold text-primary">Nông Video</h1>
+                <h1 className="font-headline text-2xl font-bold text-primary">ViFarm Admin</h1>
                 <p className="font-label text-xs text-on-surface-variant">Hệ thống quản trị</p>
               </div>
             </div>

@@ -21,6 +21,7 @@ class WeatherRepository {
   // In-memory cache keyed by prefix + rounded lat,lon string
   final Map<String, WeatherData> _cache = {};
   final Map<String, DateTime> _lastFetchTimes = {};
+  final Map<String, Future<WeatherData>> _pending = {};
 
   static const Duration defaultTtl = Duration(minutes: 20);
   static const Duration minFetchInterval = Duration(seconds: 3);
@@ -38,6 +39,42 @@ class WeatherRepository {
 
   /// Get live weather data directly from official Open-Meteo HTTPS API
   Future<WeatherData> getWeather({
+    required double latitude,
+    required double longitude,
+    required String locationName,
+    bool forceRefresh = false,
+  }) {
+    if (!latitude.isFinite ||
+        !longitude.isFinite ||
+        latitude.abs() > 90 ||
+        longitude.abs() > 180) {
+      return Future.error(
+        WeatherException(
+          'Tọa độ thời tiết không hợp lệ.',
+          code: 'INVALID_LOCATION',
+        ),
+      );
+    }
+    final key = _getCacheKey(latitude, longitude);
+    final existing = _pending[key];
+    if (existing != null) {
+      return existing.then((data) => data.copyWith(locationName: locationName));
+    }
+    late final Future<WeatherData> request;
+    request =
+        _fetchWeather(
+          latitude: latitude,
+          longitude: longitude,
+          locationName: locationName,
+          forceRefresh: forceRefresh,
+        ).whenComplete(() {
+          if (identical(_pending[key], request)) _pending.remove(key);
+        });
+    _pending[key] = request;
+    return request;
+  }
+
+  Future<WeatherData> _fetchWeather({
     required double latitude,
     required double longitude,
     required String locationName,

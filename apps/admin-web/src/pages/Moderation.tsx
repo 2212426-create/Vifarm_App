@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { isModerationAnalysisReady } from '../lib/moderationReadiness';
 import { useAuth } from '../components/auth-provider';
 import {
   AlertTriangle,
@@ -17,7 +18,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { clsx } from 'clsx';
-import { db, collection, onSnapshot, hasFirebaseConfig } from '../lib/firebase';
+import { db, collection, onSnapshot, hasFirebaseConfig, firebaseConfig, useFirebaseEmulators } from '../lib/firebase';
 import {
   buildMediaPreviewUrl,
   decideModeration,
@@ -33,6 +34,7 @@ import {
 } from '../lib/copyrightCoordinator';
 import {
   activateFirebaseProtection,
+  buildThumbnailFromUri,
   approveCopyrightAppeal,
   approveFirebaseVideo,
   fetchFirebaseEvidenceV2,
@@ -88,6 +90,8 @@ export function Moderation() {
   const [appealStatusFilter, setAppealStatusFilter] = useState<'all' | CopyrightAppealStatus>('all');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [sourceErrors, setSourceErrors] = useState<Record<string, string>>({});
+  const [retrySources, setRetrySources] = useState(0);
 
   // Local Demo Coordinator states
   const [health, setHealth] = useState<CoordinatorHealth | null>(null);
@@ -150,6 +154,12 @@ export function Moderation() {
     setLoading(true);
     setErrorMsg(null);
 
+    setSourceErrors({});
+    const clearSourceError = (key: string) => setSourceErrors(previous => {
+      if (!previous[key]) return previous;
+      const next = { ...previous }; delete next[key]; return next;
+    });
+
     const unsubVideos = onSnapshot(
       collection(db, 'videos'),
       (snap) => {
@@ -165,6 +175,7 @@ export function Moderation() {
     const unsubQueue = onSnapshot(
       collection(db, 'copyright_moderation_queue'),
       (snap) => {
+        clearSourceError('queue');
         const map: Record<string, Record<string, any>> = {};
         snap.docs.forEach((d) => {
           const data = d.data() as Record<string, any>;
@@ -173,31 +184,34 @@ export function Moderation() {
         });
         setFbQueueMap(map);
       },
-      () => {},
+      () => setSourceErrors(previous => ({ ...previous, queue: 'Chưa tải được kết quả phân tích.' })),
     );
 
     const unsubProtected = onSnapshot(
       collection(db, 'protected_sources'),
       (snap) => {
+        clearSourceError('protected');
         setFbRawProtected(snap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, any> })));
       },
-      () => {},
+      () => setSourceErrors(previous => ({ ...previous, protected: 'Chưa tải được kho bảo vệ.' })),
     );
 
     const unsubAppeals = onSnapshot(
       collection(db, 'copyright_appeals'),
       (snap) => {
+        clearSourceError('appeals');
         setFbRawAppeals(snap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, any> })));
       },
-      () => {},
+      () => setSourceErrors(previous => ({ ...previous, appeals: 'Chưa tải được khiếu nại.' })),
     );
 
     const unsubAuditLogs = onSnapshot(
       collection(db, 'moderation_audit_logs'),
       (snap) => {
+        clearSourceError('audit');
         setFbRawAuditLogs(snap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, any> })));
       },
-      () => {},
+      () => setSourceErrors(previous => ({ ...previous, audit: 'Chưa tải được nhật ký kiểm duyệt.' })),
     );
 
     return () => {
@@ -207,7 +221,7 @@ export function Moderation() {
       unsubAppeals();
       unsubAuditLogs();
     };
-  }, [isLocalDemo, loadLocalData]);
+  }, [isLocalDemo, loadLocalData, retrySources]);
 
   // Poll Worker V2 live status from Firestore (non-blocking)
   useEffect(() => {
@@ -619,7 +633,7 @@ export function Moderation() {
       <div className="p-3.5 rounded-xl bg-surface-low border border-outline-variant/20 flex flex-wrap items-center gap-4 text-xs font-label text-on-surface-variant">
         <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold">
           <CheckCircle2 className="w-4 h-4" />
-          {isLocalDemo ? 'Local Coordinator Online' : 'Firebase Realtime Connected (mytiktokclone-f9789)'}
+          {isLocalDemo ? 'Local Coordinator Online' : `Firebase${useFirebaseEmulators ? ' Emulator' : ''} (${firebaseConfig.projectId})`}
         </span>
         <span>
           Pipeline: <code className="text-on-surface">{health?.pipelineVersion || 'vf-hybrid-union-1fps-v1'}</code>
@@ -663,7 +677,12 @@ export function Moderation() {
         </div>
       )}
 
-      {loading ? (
+      {!isLocalDemo && Object.keys(sourceErrors).length > 0 ? (
+        <div role="alert" className="p-4 rounded-xl bg-error/10 border border-error/30 text-error text-sm">
+          <p>{Object.values(sourceErrors).join(' ')} Danh sách và số đếm chưa được xác nhận; không dùng để kết luận hoặc ra quyết định.</p>
+          <button onClick={() => setRetrySources(value => value + 1)} className="mt-2 underline">Thử tải lại dữ liệu kiểm duyệt</button>
+        </div>
+      ) : loading ? (
         <div className="flex items-center justify-center py-20">
           <RefreshCw className="w-7 h-7 animate-spin text-primary" />
           <span className="ml-3 font-label text-sm text-on-surface-variant">
@@ -972,7 +991,8 @@ export function Moderation() {
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
           {visibleItems.map((item) => {
-            const hasMatches = item.candidates.length > 0;
+            const analysisReady = isModerationAnalysisReady(item.analysisStatus, item.media_state, item.error);
+            const hasMatches = analysisReady && item.candidates.length > 0;
             const isUnavailable = item.conclusion === 'analysis_unavailable' || Boolean(item.error);
             const isRestricted = item.status === 'copyright_restricted';
             const isWaitingWorker =
@@ -1000,13 +1020,9 @@ export function Moderation() {
                 <div className="p-4 flex gap-4">
                   {/* Video Preview */}
                   <div className="w-36 aspect-[9/16] bg-black rounded-lg overflow-hidden shrink-0 relative">
-                    <video
-                      src={resolveMediaUrl(item.previewUrl)}
-                      className="w-full h-full object-cover"
-                      controls
-                      muted
-                      preload="metadata"
-                    />
+                    <button type="button" className="w-full h-full" aria-label={`Xem video ${item.title || item.video_id}`} onClick={() => openInspector(item, pendingAppeal)}>
+                      <img src={resolveMediaUrl(buildThumbnailFromUri(item.previewUrl, item.thumbnail_url || ''))} alt="Xem video" className="w-full h-full object-cover" loading="lazy" decoding="async" />
+                    </button>
                   </div>
 
                   {/* Metadata + Candidates / Auto-Hold Summary */}
@@ -1043,6 +1059,10 @@ export function Moderation() {
                         ) : isWaitingWorker ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-label font-bold bg-blue-500/15 text-blue-500 border border-blue-500/30">
                             <RefreshCw className="w-3 h-3 animate-spin" /> Đang chờ/chạy Worker
+                          </span>
+                        ) : !analysisReady ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-label font-bold bg-surface-high text-on-surface-variant border border-outline-variant/30">
+                            <Info className="w-3.5 h-3.5" /> Chưa có kết quả phân tích được xác nhận
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-label font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
@@ -1166,8 +1186,12 @@ export function Moderation() {
                       <div className="p-2.5 rounded-lg bg-surface border border-outline-variant/15 text-[11px] font-label text-on-surface-variant flex items-start gap-2">
                         <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-primary" />
                         <span>
-                          {isWaitingWorker
+                          {isUnavailable
+                            ? 'Chưa có kết quả phân tích hợp lệ. Vui lòng kiểm tra lỗi xử lý trước khi duyệt.'
+                            : isWaitingWorker
                             ? 'Video chưa công khai và đang chờ Copyright Worker trích xuất SHA-256 / pHash / DINOv2.'
+                            : !analysisReady
+                              ? 'Trạng thái phân tích chưa được xác nhận. Chưa thể kết luận về độ tương đồng hoặc duyệt công khai.'
                             : 'Không phát hiện video tương đồng trong phạm vi dữ liệu đối chiếu. Lưu ý: chưa hỗ trợ đoạn chèn ngắn 2–4.5s (short_insert_not_supported).'}
                         </span>
                       </div>
@@ -1191,7 +1215,7 @@ export function Moderation() {
                         <>
                           <button
                             onClick={() => void handleApprove(item)}
-                            disabled={actionBusy}
+                            disabled={actionBusy || !isModerationAnalysisReady(item.analysisStatus, item.media_state, item.error)}
                             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 font-label text-xs font-bold disabled:opacity-50"
                           >
                             <Check className="w-3.5 h-3.5" /> Duyệt

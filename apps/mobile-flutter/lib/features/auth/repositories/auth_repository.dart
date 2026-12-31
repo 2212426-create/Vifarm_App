@@ -8,13 +8,46 @@ import '../../../core/constants/app_constants.dart';
 import '../models/profile_model.dart';
 import '../models/user_model.dart';
 import '../models/session_model.dart';
+import 'session_document_reader.dart';
 
 /// Repository xử lý logic xác thực và quản lý user/profile ViFarm
 class AuthRepository {
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
+  final _bootstraps = <(String, bool), Future<SessionData>>{};
+  final SessionDocumentReader? _sessionDocumentReader;
 
-  AuthRepository({required this._auth, required this._firestore});
+  AuthRepository({
+    required this._auth,
+    required this._firestore,
+    this._sessionDocumentReader,
+  });
+
+  Future<Map<String, dynamic>?> _readSessionDocument(
+    DocumentReference<Map<String, dynamic>> reference,
+  ) async {
+    // The Web REST reader targets the live Firestore service. Emulator tokens
+    // must stay with the SDK instance already configured by main.dart.
+    const emulatorDebug =
+        kDebugMode && bool.fromEnvironment('USE_FIREBASE_EMULATORS');
+    if ((!kIsWeb || emulatorDebug) && _sessionDocumentReader == null) {
+      final snapshot = await reference
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 20));
+      return snapshot.exists ? snapshot.data() : null;
+    }
+    final collection = reference.parent.id;
+    final uid = reference.id;
+    final project = _firestore.app.options.projectId;
+    if (project.isEmpty) {
+      throw SessionException('unavailable', 'get', '$collection/{uid}');
+    }
+    return (_sessionDocumentReader ?? SessionDocumentReader(_auth)).read(
+      project,
+      collection,
+      uid,
+    );
+  }
 
   User? get currentUser => _auth.currentUser;
 
@@ -116,7 +149,39 @@ class AuthRepository {
     }
   }
 
-  Future<SessionData> bootstrap(User user, {bool initialize = false}) async {
+  Future<SessionData> bootstrap(User user, {bool initialize = false}) {
+    // Auth-state listeners and the signup callback can initialize the same
+    // account together. Share that operation rather than racing two creates.
+    final key = (user.uid, initialize);
+    final existing = _bootstraps[key];
+    if (existing != null) return existing;
+    late final Future<SessionData> pending;
+    pending = _bootstrap(user, initialize: initialize)
+        .timeout(
+          const Duration(seconds: 45),
+          onTimeout: () => throw const SessionException(
+            'unavailable',
+            'bootstrap',
+            'session',
+          ),
+        )
+        .whenComplete(() {
+          // A late completion from an earlier retry must not evict the new one.
+          if (identical(_bootstraps[key], pending)) _bootstraps.remove(key);
+        });
+    _bootstraps[key] = pending;
+    return pending;
+  }
+
+  void retryBootstrap(String uid) {
+    if (_auth.currentUser?.uid != uid) {
+      throw const SessionException('session-changed', 'bootstrap', 'session');
+    }
+    // Clear only this identity's pending cache, not its Auth session or data.
+    _bootstraps.removeWhere((key, _) => key.$1 == uid);
+  }
+
+  Future<SessionData> _bootstrap(User user, {bool initialize = false}) async {
     final uid = user.uid;
     if (uid.trim().isEmpty ||
         uid.contains('/') ||
@@ -141,30 +206,40 @@ class AuthRepository {
     var path = 'users/{uid}';
     try {
       diagnostic(step, operation: operation, path: path);
-      final accountDoc = await accountRef
-          .get(const GetOptions(source: Source.server))
-          .timeout(const Duration(seconds: 20));
-      if (accountDoc.data()?['status'] == 'banned') {
+      final accountData = await _readSessionDocument(accountRef);
+      if (_auth.currentUser?.uid != uid) {
+        throw const SessionException(
+          'session-changed',
+          'bootstrap',
+          'users/{uid}',
+        );
+      }
+      if (accountData?['status'] == 'banned') {
         await _auth.signOut();
         throw FirebaseAuthException(code: 'user-disabled');
       }
       step = 7;
       path = 'profiles/{uid}';
       diagnostic(step, operation: operation, path: path);
-      final profileDoc = await profileRef
-          .get(const GetOptions(source: Source.server))
-          .timeout(const Duration(seconds: 20));
+      final profileData = await _readSessionDocument(profileRef);
+      if (_auth.currentUser?.uid != uid) {
+        throw const SessionException(
+          'session-changed',
+          'bootstrap',
+          'users/{uid}',
+        );
+      }
       step = 8;
       diagnostic(step);
-      if (accountDoc.data()?['status'] == 'banned') {
+      if (accountData?['status'] == 'banned') {
         throw const SessionException('user-disabled', 'get', 'users/{uid}');
       }
-      if (!accountDoc.exists || !profileDoc.exists) {
+      if (accountData == null || profileData == null) {
         if (!initialize)
           throw SessionException(
-            'profile-required',
+            accountData == null ? 'account-required' : 'profile-required',
             'get',
-            !accountDoc.exists ? 'users/{uid}' : 'profiles/{uid}',
+            accountData == null ? 'users/{uid}' : 'profiles/{uid}',
           );
         step = 9;
         operation = 'transaction:create-missing';
@@ -179,10 +254,17 @@ class AuthRepository {
         await _firestore.runTransaction((tx) async {
           final account = await tx.get(accountRef);
           final profile = await tx.get(profileRef);
+          if (_auth.currentUser?.uid != uid) {
+            throw const SessionException(
+              'session-changed',
+              'bootstrap',
+              'users/{uid}',
+            );
+          }
           if (account.data()?['status'] == 'banned') {
             throw const SessionException('user-disabled', 'get', 'users/{uid}');
           }
-          if (!account.exists)
+          if (accountData == null && !account.exists)
             tx.set(
               accountRef,
               UserModel(
@@ -192,12 +274,15 @@ class AuthRepository {
                 avatarUrl: user.photoURL ?? '',
               ).toMap(),
             );
-          if (!profile.exists)
+          if (profileData == null && !profile.exists)
             tx.set(
               profileRef,
               ProfileModel(
                 userId: uid,
-                username: account.data()?['username'] as String? ?? username,
+                username:
+                    (account.data()?['username'] ?? accountData?['username'])
+                        as String? ??
+                    username,
                 fullname: raw.substring(0, raw.length.clamp(0, 160)),
                 avatarUrl: user.photoURL ?? '',
                 bio: 'Thành viên ViFarm',
@@ -213,11 +298,29 @@ class AuthRepository {
           'users/{uid}',
         );
       }
-      final account = UserModel.fromMap({...accountDoc.data()!, 'userId': uid});
-      final profile = ProfileModel.fromMap({
-        ...profileDoc.data()!,
-        'userId': uid,
-      });
+      final account = UserModel.fromMap({...accountData, 'userId': uid});
+      // Public profile cards tolerate legacy display fields. Session bootstrap
+      // must still reject a malformed own profile instead of authorizing it.
+      if (const [
+            'username',
+            'fullname',
+            'avatar',
+            'avatarUrl',
+            'bio',
+            'birthdate',
+          ].any(
+            (field) =>
+                profileData[field] != null && profileData[field] is! String,
+          ) ||
+          (profileData['isPrivate'] != null &&
+              profileData['isPrivate'] is! bool)) {
+        throw const SessionException(
+          'invalid-profile',
+          'get',
+          'profiles/{uid}',
+        );
+      }
+      final profile = ProfileModel.fromMap({...profileData, 'userId': uid});
       diagnostic(10);
       diagnostic(11);
       return SessionData(uid, account, profile);
@@ -254,23 +357,37 @@ class AuthRepository {
   }
 
   Future<UserModel?> getUserData(String uid) async {
+    if (kIsWeb && _auth.currentUser?.uid == uid) {
+      final data = await _readSessionDocument(
+        _firestore.collection(AppConstants.usersCollection).doc(uid),
+      );
+      return data == null ? null : UserModel.fromMap({...data, 'userId': uid});
+    }
     final doc = await _firestore
         .collection(AppConstants.usersCollection)
         .doc(uid)
         .get();
 
     if (!doc.exists || doc.data() == null) return null;
-    return UserModel.fromMap(doc.data()!);
+    return UserModel.fromMap({...doc.data()!, 'userId': doc.id});
   }
 
   Future<ProfileModel?> getProfile(String uid) async {
+    if (kIsWeb && _auth.currentUser?.uid == uid) {
+      final data = await _readSessionDocument(
+        _firestore.collection(AppConstants.profilesCollection).doc(uid),
+      );
+      return data == null
+          ? null
+          : ProfileModel.fromMap({...data, 'userId': uid});
+    }
     final doc = await _firestore
         .collection(AppConstants.profilesCollection)
         .doc(uid)
         .get();
 
     if (!doc.exists || doc.data() == null) return null;
-    return ProfileModel.fromMap(doc.data()!);
+    return ProfileModel.fromMap({...doc.data()!, 'userId': doc.id});
   }
 
   Stream<UserModel?> watchUserStatus(String uid) {
@@ -280,7 +397,7 @@ class AuthRepository {
         .snapshots()
         .map((doc) {
           if (!doc.exists || doc.data() == null) return null;
-          return UserModel.fromMap(doc.data()!);
+          return UserModel.fromMap({...doc.data()!, 'userId': doc.id});
         });
   }
 }

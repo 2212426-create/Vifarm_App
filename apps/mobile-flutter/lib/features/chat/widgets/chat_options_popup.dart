@@ -8,16 +8,18 @@ Future<void> showChatOptionsPopup(
   required Offset tapPosition,
   required ChatPreview chat,
   required VoidCallback onMarkUnread,
-  required VoidCallback onArchive,
+  VoidCallback? onArchive,
   required VoidCallback onTogglePin,
   required VoidCallback onToggleMute,
   required VoidCallback onToggleStar,
   required VoidCallback onDelete,
   required VoidCallback onBlock,
   required Function(ChatPreview) onCreateGroup,
+  bool additionalPreferencesEnabled = false,
 }) async {
-  final RenderBox overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-  
+  final RenderBox overlay =
+      Overlay.of(context).context.findRenderObject() as RenderBox;
+
   // Tính toán vị trí hiển thị menu
   final RelativeRect position = RelativeRect.fromRect(
     Rect.fromLTWH(tapPosition.dx, tapPosition.dy, 0, 0),
@@ -33,17 +35,17 @@ Future<void> showChatOptionsPopup(
       PopupMenuItem(
         value: 'markRead',
         child: _buildMenuItem(
-          icon: chat.isRead ? Icons.mark_chat_unread_outlined : Icons.mark_chat_read_outlined,
+          icon: chat.isRead
+              ? Icons.mark_chat_unread_outlined
+              : Icons.mark_chat_read_outlined,
           text: chat.isRead ? 'Đánh dấu là chưa đọc' : 'Đánh dấu là đã đọc',
         ),
       ),
-      PopupMenuItem(
-        value: 'archive',
-        child: _buildMenuItem(
-          icon: Icons.archive_outlined,
-          text: 'Lưu trữ',
+      if (onArchive != null)
+        PopupMenuItem(
+          value: 'archive',
+          child: _buildMenuItem(icon: Icons.archive_outlined, text: 'Lưu trữ'),
         ),
-      ),
       PopupMenuItem(
         value: 'pin',
         child: _buildMenuItem(
@@ -53,13 +55,17 @@ Future<void> showChatOptionsPopup(
       ),
       PopupMenuItem(
         value: 'mute',
+        enabled: additionalPreferencesEnabled,
         child: _buildMenuItem(
-          icon: chat.isMuted ? Icons.notifications_off : Icons.notifications_active_outlined,
+          icon: chat.isMuted
+              ? Icons.notifications_off
+              : Icons.notifications_active_outlined,
           text: chat.isMuted ? 'Tắt tiếng' : 'Bật thông báo',
         ),
       ),
       PopupMenuItem(
         value: 'star',
+        enabled: additionalPreferencesEnabled,
         child: _buildMenuItem(
           icon: chat.isStarred ? Icons.star : Icons.star_border,
           text: chat.isStarred ? 'Bỏ gắn dấu sao' : 'Gắn dấu sao',
@@ -102,14 +108,14 @@ Future<void> showChatOptionsPopup(
     ],
   );
 
-  if (result == null) return;
+  if (!context.mounted || result == null) return;
 
   switch (result) {
     case 'markRead':
       onMarkUnread();
       break;
     case 'archive':
-      onArchive();
+      onArchive?.call();
       break;
     case 'pin':
       onTogglePin();
@@ -170,12 +176,14 @@ Widget _buildMenuItem({
       children: [
         Icon(icon, color: color ?? Colors.black87, size: 24),
         const SizedBox(width: 16),
-        Text(
-          text,
-          style: TextStyle(
-            color: color ?? Colors.black87,
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
+        Flexible(
+          child: Text(
+            text,
+            style: TextStyle(
+              color: color ?? Colors.black87,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],

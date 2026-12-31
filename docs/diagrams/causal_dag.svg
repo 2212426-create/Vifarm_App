@@ -21,7 +21,7 @@
     .node-desc { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11px; }
   </style>
   <rect width="100%" height="100%" fill="#ffffff" rx="10" />
-  
+
   <text x="30" y="35" class="title">ĐỒ THỊ NHÂN QUẢ CÓ HƯỚNG (CAUSAL DAG) &amp; CON ĐƯỜNG CỬA SAU</text>
   <text x="30" y="55" class="subtitle">Mô hình hóa cơ chế thiên lệch hiển thị giữa biến ngoại sinh U, xu hướng O và phản hồi tương tác Y</text>
 

@@ -1,3 +1,5 @@
+import '../../../core/router/detail_navigation.dart';
+import '../../../core/media/cloudinary_image.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -93,16 +95,19 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final currentUser = ref.watch(currentUserProvider);
     final profileState = ref.watch(currentUserProfileProvider);
+    final ownAccount = currentUser == null
+        ? null
+        : ref.watch(userStatusProvider(currentUser.uid));
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
+      appBar: DetailAppBar(
         backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: theme.colorScheme.onSurface),
-          onPressed: () => context.pop(),
+          onPressed: () => leaveDetail(context),
         ),
         title: Text(
           'Sửa hồ sơ',
@@ -114,8 +119,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         ),
       ),
       body: profileState.when(
+        skipLoadingOnRefresh: false,
+        skipError: false,
         data: (profile) {
-          if (profile == null || currentUser == null) {
+          if (profile == null ||
+              currentUser == null ||
+              profile.userId != currentUser.uid) {
             return Center(
               child: Text(
                 'Không tìm thấy thông tin đăng nhập',
@@ -141,7 +150,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                             : const Color(0xFFF0F0F2),
                         backgroundImage: profile.avatarUrl.isNotEmpty
                             ? CachedNetworkImageProvider(
-                                profile.avatarUrl,
+                                cloudinaryImageDelivery(
+                                  profile.avatarUrl,
+                                  displayWidth: 108,
+                                ),
                                 maxWidth: 120,
                               )
                             : const AssetImage(
@@ -236,8 +248,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 // Thay đổi Ngày sinh
                 _buildEditRow(
                   label: 'Ngày sinh',
-                  value: profile.birthdate.isNotEmpty
-                      ? profile.birthdate
+                  value: ownAccount?.isLoading == true
+                      ? 'Đang tải...'
+                      : ownAccount?.hasError == true
+                      ? 'Chưa tải được. Chạm để thử lại'
+                      : ownAccount?.valueOrNull?.birthdate.isNotEmpty == true
+                      ? ownAccount!.valueOrNull!.birthdate
                       : 'Chưa cập nhật',
                   icon: Icons.calendar_today_outlined,
                   onTap: () {

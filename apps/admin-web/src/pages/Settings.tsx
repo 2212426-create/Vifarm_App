@@ -1,9 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../components/auth-provider';
+import { runTransaction, documentId, limit, startAfter } from 'firebase/firestore';
+import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
+import { applyStaffUserAction } from '../lib/staffActions';
 import { Download, Lock, Trash2, ShieldAlert, Eye, ShieldCheck, ChevronLeft, ChevronRight, RefreshCw, CheckCircle, Video, UserX, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { db, collection, onSnapshot, doc, updateDoc, addDoc, query, orderBy, Timestamp, getDocs, where } from '../lib/firebase';
 import type { AuditLog } from '../types';
+import { firstAuditCursors, loadAuditPage, type AuditCursors } from '../lib/auditPage';
 
 const ACTION_LABELS: Record<string, { label: string; color: string }> = {
   'BAN_USER': { label: 'Khóa User', color: 'text-error' },
@@ -27,36 +31,46 @@ export function Settings() {
   const { user } = useAuth();
   const adminName = user?.email || 'admin_unknown';
   
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [auditData, setAuditData] = useState<{uid: string; rows: AuditLog[]}>({uid: '', rows: []});
+  const auditLogs = auditData.uid === user?.uid ? auditData.rows : [];
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState('moderator');
   const [staffEmail, setStaffEmail] = useState('');
   const [granting, setGranting] = useState(false);
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
+  const [auditPage, setAuditPage] = useState(0);
+  const [auditCursors, setAuditCursors] = useState<AuditCursors[]>([firstAuditCursors()]);
+  const [nextCursor, setNextCursor] = useState<AuditCursors | null>(null);
+  const [auditHasMore, setAuditHasMore] = useState(false);
+  const [auditError, setAuditError] = useState(false);
+  const [auditRefresh, setAuditRefresh] = useState(0);
 
   useEffect(() => {
-    const q = query(collection(db, 'audit_logs'), orderBy('createdAt', 'desc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const logs: AuditLog[] = [];
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        logs.push({
-          id: docSnap.id,
-          adminId: data.adminId || '',
-          action: data.action || '',
-          targetId: data.targetId || '',
-          details: data.details || {},
-          createdAt: data.createdAt?.toMillis?.() || data.createdAt || Date.now(),
-        });
-      });
-      setAuditLogs(logs);
+    setAuditPage(0); setAuditCursors([firstAuditCursors()]); setSelectedLog(null);
+  }, [user?.uid]);
+
+  useEffect(() => {
+    let active = true;
+    const uid = user?.uid;
+    setLoading(true); setAuditError(false); setNextCursor(null);
+    setAuditData({uid: uid ?? '', rows: []});
+    if (!uid) { setLoading(false); return; }
+    const cursor = auditCursors[auditPage] ?? firstAuditCursors();
+    void loadAuditPage(cursor, () => active).then(result => {
+      if (!active) return;
+      setAuditData({uid, rows: result.rows});
+      setAuditHasMore(result.hasMore);
+      setNextCursor(result.next);
       setLoading(false);
+    }).catch(() => {
+      if (active) { setAuditError(true); setLoading(false); setAuditHasMore(false); }
     });
 
-    return () => unsubscribe();
-  }, []);
+    return () => { active = false; };
+  }, [user?.uid, auditPage, auditCursors, auditRefresh]);
 
   const handleGrantRole = async () => {
+    if (user?.role !== 'admin' || granting) return;
     if (!staffEmail.trim()) {
       alert('Vui lòng nhập email hoặc ID nhân viên!');
       return;
@@ -81,19 +95,9 @@ export function Settings() {
         targetUserId = querySnapshot.docs[0].id;
       }
 
-      // Update role in Firestore
-      await updateDoc(doc(db, 'users', targetUserId), {
-        role: role
-      });
-
-      // Log the role grant action
-      await addDoc(collection(db, 'audit_logs'), {
-        adminId: adminName,
-        action: 'CHANGE_ROLE',
-        targetId: targetUserId,
-        details: { newRole: role, input: staffEmail },
-        createdAt: Timestamp.now(),
-      });
+      const auditRef = doc(collection(db, 'audit_logs'));
+      await runTransaction(db, tx => applyStaffUserAction(tx,
+        doc(db, 'users', targetUserId), 'role', role, user, auditRef));
       alert(`Đã cấp quyền ${role} cho ${staffEmail} thành công!`);
       setStaffEmail('');
     } catch (err) {
@@ -105,6 +109,7 @@ export function Settings() {
   };
 
   const formatDateTime = (ts: number) => {
+    if (!Number.isFinite(ts) || ts <= 0) return {time: 'Chưa có thời gian', date: '—'};
     const date = new Date(ts);
     return {
       time: date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
@@ -149,7 +154,7 @@ export function Settings() {
 
     const rows = auditLogs.map(log => {
       const dt = new Date(log.createdAt);
-      const timestamp = dt.toLocaleString('vi-VN');
+      const timestamp = log.createdAt > 0 ? dt.toLocaleString('vi-VN') : 'Chưa có thời gian';
       const details = Object.entries(log.details || {}).map(([k, v]) => `${k}: ${v}`).join(' | ');
       return [
         timestamp,
@@ -165,13 +170,14 @@ export function Settings() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `toptop_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `vifarm_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   };
 
+  if (user?.role !== 'admin') return <p role="alert">Bạn không có quyền quản lý cài đặt.</p>;
   return (
     <div className="space-y-6">
       <div className="mb-8">
@@ -187,9 +193,10 @@ export function Settings() {
             <div className="flex gap-2">
               <button 
                 onClick={handleExportAuditCSV}
+                disabled={loading || auditError}
                 className="flex items-center gap-2 px-3 py-1.5 bg-surface-low border border-outline-variant/20 rounded-md font-label text-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-high transition-colors"
               >
-                <Download className="w-4 h-4" /> Xuất CSV
+                <Download className="w-4 h-4" /> Xuất CSV trang hiện tại
               </button>
             </div>
           </div>
@@ -202,7 +209,9 @@ export function Settings() {
               <div className="col-span-1 text-right">Chi tiết</div>
             </div>
 
-            {loading ? (
+            {auditError ? (
+              <button onClick={() => setAuditRefresh(n => n + 1)} className="px-6 py-10" role="alert">Không tải được nhật ký. Thử lại</button>
+            ) : loading ? (
               <div className="px-6 py-10 text-center text-on-surface-variant">
                 <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2" />
                 Đang tải audit logs...
@@ -217,7 +226,7 @@ export function Settings() {
                 const actionInfo = ACTION_LABELS[log.action] || { label: log.action, color: 'text-on-surface-variant' };
                 const ActionIcon = ACTION_ICONS[log.action] || ShieldAlert;
                 return (
-                  <div key={log.id} className="grid grid-cols-12 gap-4 px-6 py-4 border-b border-outline-variant/5 hover:bg-surface-high/50 transition-colors group">
+                  <div key={log.id} data-audit-id={log.id} className="grid grid-cols-12 gap-4 px-6 py-4 border-b border-outline-variant/5 hover:bg-surface-high/50 transition-colors group">
                     <div className="col-span-3 flex flex-col justify-center">
                       <span className="font-label text-sm text-on-surface">{time}</span>
                       <span className="font-label text-xs text-on-surface-variant">{date}</span>
@@ -256,15 +265,20 @@ export function Settings() {
               })
             )}
             
-            <div className="px-6 py-4 flex justify-between items-center bg-surface/30 border-t border-outline-variant/10">
+            <div className="px-6 py-4 flex flex-wrap gap-3 justify-between items-center bg-surface/30 border-t border-outline-variant/10">
               <span className="font-label text-xs text-on-surface-variant">
-                Hiển thị {auditLogs.length} bản ghi
+                Trang {auditPage + 1}: {auditLogs.length} bản ghi. Làm mới để xem nhật ký mới.
               </span>
-              <div className="flex gap-2">
-                <button className="p-1 text-on-surface-variant hover:text-on-surface disabled:opacity-50" disabled>
+              <div className="flex flex-wrap gap-2">
+                <button className="whitespace-nowrap" onClick={() => { setAuditPage(0); setAuditCursors([firstAuditCursors()]); setAuditRefresh(n => n + 1); }} disabled={loading}>Làm mới nhật ký</button>
+                <button aria-label="Trang nhật ký trước" onClick={() => setAuditPage(n => Math.max(0, n - 1))} className="p-1 text-on-surface-variant hover:text-on-surface disabled:opacity-50" disabled={loading || auditPage === 0}>
                   <ChevronLeft className="w-5 h-5" />
                 </button>
-                <button className="p-1 text-on-surface-variant hover:text-on-surface disabled:opacity-50" disabled>
+                <button aria-label="Trang nhật ký sau" onClick={() => {
+                  if (!nextCursor) return;
+                  setAuditCursors(previous => [...previous.slice(0, auditPage + 1), nextCursor]);
+                  setAuditPage(n => n + 1);
+                }} className="p-1 text-on-surface-variant hover:text-on-surface disabled:opacity-50" disabled={loading || !auditHasMore || auditError}>
                   <ChevronRight className="w-5 h-5" />
                 </button>
               </div>
@@ -351,7 +365,7 @@ export function Settings() {
                   </div>
                   <div>
                     <p className="font-label text-sm text-on-surface group-hover:text-primary transition-colors">User (Viewer)</p>
-                    <p className="font-label text-xs text-on-surface-variant mt-1">Chỉ xem báo cáo, xuất dữ liệu, không có quyền can thiệp.</p>
+                    <p className="font-label text-xs text-on-surface-variant mt-1">Xem tổng quan và chiến dịch; không có quyền xử lý dữ liệu hoặc xem nhật ký quản trị.</p>
                   </div>
                 </label>
               </div>
@@ -369,7 +383,7 @@ export function Settings() {
       </div>
 
       {/* Audit Log Details Modal */}
-      {selectedLog && (
+      {selectedLog && auditData.uid === user?.uid && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
           <div className="bg-surface border border-outline-variant/20 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="flex justify-between items-center p-6 border-b border-outline-variant/10">
@@ -384,7 +398,7 @@ export function Settings() {
             <div className="p-6 space-y-4 font-body text-sm text-on-surface">
               <div className="grid grid-cols-3 gap-2">
                 <span className="font-semibold text-on-surface-variant">Thời gian:</span>
-                <span className="col-span-2">{new Date(selectedLog.createdAt).toLocaleString('vi-VN')}</span>
+                <span className="col-span-2">{selectedLog.createdAt > 0 ? new Date(selectedLog.createdAt).toLocaleString('vi-VN') : 'Chưa có thời gian'}</span>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <span className="font-semibold text-on-surface-variant">Admin:</span>

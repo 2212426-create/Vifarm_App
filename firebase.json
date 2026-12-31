@@ -8,17 +8,29 @@
   },
   "emulators": {
     "auth": {
-      "port": 9099
+      "port": 9097
     },
     "firestore": {
-      "port": 8080
+      "port": 8187
     },
     "storage": {
-      "port": 9199
+      "port": 9197
     },
     "ui": {
       "enabled": false
     },
-    "singleProjectMode": true
+    "singleProjectMode": true,
+    "database": {
+      "port": 9007
+    },
+    "hub": {
+      "port": 4417
+    },
+    "logging": {
+      "port": 4517
+    }
+  },
+  "database": {
+    "rules": "firebase/database.rules.json"
   }
 }

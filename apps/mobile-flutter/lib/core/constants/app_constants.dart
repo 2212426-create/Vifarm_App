@@ -7,7 +7,8 @@ class AppConstants {
   static const String appVersion = '1.0.0';
 
   // Link chia sẻ video (apps/share-page, GitHub Pages). Trang mở app qua vifarm://open/video/<id>.
-  static const String shareBaseUrl = 'https://hubertphung.github.io/vifarm-share-page/?id=';
+  static const String shareBaseUrl =
+      'https://hubertphung.github.io/vifarm-share-page/?id=';
   // Tin nhắn cũ còn chứa link toptop-share-page; link này chuyển hướng sang trang mới.
   static const List<String> shareUrlPrefixes = [
     shareBaseUrl,
@@ -19,12 +20,19 @@ class AppConstants {
       'https://mytiktokclone-f9789-default-rtdb.firebaseio.com/';
 
   // Cloudinary
-  static const String cloudinaryCloudName = 'dbxinpidm';
-
-  // Gemini API Key
-  static const String geminiApiKey = String.fromEnvironment(
-    'GEMINI_API_KEY',
-    defaultValue: '', // Cung cap qua --dart-define-from-file=env.json
+  static const String cloudinaryCloudName = String.fromEnvironment(
+    'CLOUDINARY_CLOUD_NAME',
+  );
+  static const String cloudinaryUploadPreset = String.fromEnvironment(
+    'CLOUDINARY_UPLOAD_PRESET',
+  );
+  static const String cloudinaryImageUploadPreset = String.fromEnvironment(
+    'CLOUDINARY_IMAGE_UPLOAD_PRESET',
+    defaultValue: cloudinaryUploadPreset,
+  );
+  static const String cloudinaryVideoUploadPreset = String.fromEnvironment(
+    'CLOUDINARY_VIDEO_UPLOAD_PRESET',
+    defaultValue: cloudinaryUploadPreset,
   );
 
   // Firestore Collections
@@ -58,6 +66,10 @@ class AppConstants {
   static const String actionComment = '1';
   static const String actionLike = '2';
   static const String actionChat = '3';
+  // Trusted API order events use a named action instead of the legacy numeric
+  // social actions. Keep this centralized so rendering and tests share the
+  // same contract.
+  static const String actionOrder = 'order';
 
   // Limits
   static const int maxAvatarBytes = 3 * 1024 * 1024; // 3MB

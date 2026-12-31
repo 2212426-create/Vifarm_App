@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:collection/collection.dart';
 import '../../store/models/store_model.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/providers/firebase_providers.dart';
 import '../../../core/services/cloudinary_media_service.dart';
+import '../../../core/services/application_api.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../../core/utils/text_utils.dart';
 import '../models/product_model.dart';
 
@@ -15,6 +18,17 @@ final productRepositoryProvider = Provider<ProductRepository>((ref) {
     cloudinaryService: ref.watch(cloudinaryMediaServiceProvider),
   );
 });
+
+final relatedProductsProvider = FutureProvider.autoDispose
+    .family<List<ProductModel>, String>((ref, productId) async {
+      if (ref.watch(currentUserProvider) == null) return [];
+      final result = await ApplicationApi().get(
+        '/v1/products/${Uri.encodeComponent(productId)}/related',
+      );
+      return (result['products'] as List)
+          .map((p) => ProductModel.fromMap(Map<String, dynamic>.from(p as Map)))
+          .toList();
+    });
 
 // autoDispose: mỗi chuỗi tìm kiếm là một tham số family; không tự hủy thì mỗi phím gõ
 // để lại một listener Firestore sống mãi trên toàn bộ collection products.
@@ -33,13 +47,20 @@ final marketplaceProductsStreamProvider = StreamProvider.autoDispose
           );
     });
 
-final sellerProductsStreamProvider =
-    StreamProvider.family<List<ProductModel>, String>((ref, sellerId) {
+// Overview metrics retain the complete existing stream; never count only the
+// loaded product page. Server stock aggregation needs an undeployed index.
+final sellerProductsStreamProvider = StreamProvider.autoDispose
+    .family<List<ProductModel>, String>((ref, sellerId) {
+      if (ref.watch(currentUserProvider)?.uid != sellerId) {
+        return Stream.error(
+          StateError('Không có quyền xem số liệu gian hàng.'),
+        );
+      }
       return ref.watch(productRepositoryProvider).watchSellerProducts(sellerId);
     });
 
-final productDetailStreamProvider =
-    StreamProvider.family<ProductModel?, String>((ref, productId) {
+final productDetailStreamProvider = StreamProvider.autoDispose
+    .family<ProductModel?, String>((ref, productId) {
       return ref.watch(productRepositoryProvider).watchProductDetail(productId);
     });
 
@@ -204,23 +225,20 @@ class ProductRepository {
     });
   }
 
-  /// Stream danh sách sản phẩm của người bán
+  /// Complete owner-only overview input, independent from list pagination.
   Stream<List<ProductModel>> watchSellerProducts(String sellerId) {
-    if (sellerId.isEmpty) return Stream.value([]);
     return _firestore
         .collection('products')
         .where('sellerId', isEqualTo: sellerId)
         .snapshots()
-        .map((snapshot) {
-          final list = snapshot.docs
+        .map(
+          (snapshot) => snapshot.docs
               .map((doc) => ProductModel.fromMap(doc.data(), doc.id))
-              .toList();
-          list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-          return list;
-        });
+              .toList(),
+        );
   }
 
-  /// Stream chi tiết 1 sản phẩm
+  /// Stream chi tiết một sản phẩm.
   Stream<ProductModel?> watchProductDetail(String productId) {
     if (productId.isEmpty) return Stream.value(null);
     return _firestore.collection('products').doc(productId).snapshots().map((
@@ -240,20 +258,33 @@ class ProductRepository {
   }
 
   /// Tạo sản phẩm mới
+  String newProductId() => _firestore.collection('products').doc().id;
+
   Future<String> saveProduct(
     ProductModel product, {
     ProductModel? expectedProduct,
+    String? creationId,
   }) async {
+    if (creationId != null &&
+        (creationId.isEmpty ||
+            creationId.contains('/') ||
+            product.id.isNotEmpty ||
+            expectedProduct != null)) {
+      throw StateError('Yêu cầu tạo sản phẩm không hợp lệ.');
+    }
     final uid = _currentUid();
     if (uid == null || uid != product.sellerId) {
       throw StateError('Không có quyền lưu sản phẩm này.');
     }
-    if (product.name.trim().isEmpty ||
+    if (product.requiresVariantReconciliation ||
+        product.name.trim().isEmpty ||
         product.unit.trim().isEmpty ||
         product.category.trim().isEmpty ||
         product.stock < 0 ||
         !product.stock.isFinite ||
+        !product.minOrderQuantity.isFinite ||
         product.minOrderQuantity <= 0 ||
+        !product.quantityStep.isFinite ||
         product.quantityStep <= 0 ||
         !['fixed_price', 'quote_required'].contains(product.saleType)) {
       throw StateError('Thông tin sản phẩm không hợp lệ.');
@@ -284,16 +315,22 @@ class ProductRepository {
         .where('ownerId', isEqualTo: uid)
         .limit(2)
         .get(const GetOptions(source: Source.server));
+    if (_currentUid() != uid) {
+      throw StateError('Phiên đăng nhập đã thay đổi.');
+    }
     if (stores.docs.length != 1) {
       throw StateError('Không xác định được gian hàng của bạn.');
     }
     final storeRef = stores.docs.single.reference;
     final docRef = product.id.isEmpty
-        ? _firestore.collection('products').doc()
+        ? _firestore.collection('products').doc(creationId)
         : _firestore.collection('products').doc(product.id);
     await _firestore.runTransaction((tx) async {
       final existing = await tx.get(docRef);
       final storeDoc = await tx.get(storeRef);
+      if (_currentUid() != uid) {
+        throw StateError('Phiên đăng nhập đã thay đổi.');
+      }
       if (!storeDoc.exists ||
           !StoreModel.fromMap(storeDoc.data()!, storeDoc.id).canSell ||
           StoreModel.fromMap(storeDoc.data()!, storeDoc.id).ownerId != uid) {
@@ -302,21 +339,45 @@ class ProductRepository {
       if (existing.exists && existing.data()?['sellerId'] != uid) {
         throw StateError('Sản phẩm không thuộc quyền quản lý của bạn.');
       }
+      if (existing.exists && creationId != null) {
+        // A lost acknowledgement must not create another product or overwrite
+        // later stock/moderation changes. Compare the exact creation intent.
+        final desired = {
+          ...product.toMap(),
+          'id': docRef.id,
+          'sellerId': uid,
+          'storeId': storeRef.id,
+          'moderationStatus': 'pending',
+          'rejectionReason': null,
+        };
+        final actual = Map<String, dynamic>.from(existing.data()!);
+        desired.remove('createdAt');
+        actual.remove('createdAt');
+        if (const DeepCollectionEquality().equals(desired, actual)) return;
+        throw StateError(
+          'Yêu cầu tạo trước đã có kết quả khác. Hãy mở lại danh sách sản phẩm để kiểm tra trước khi tạo thêm.',
+        );
+      }
       if (product.id.isNotEmpty && !existing.exists) {
         throw StateError('Sản phẩm đã bị xóa.');
       }
       if (existing.exists) {
         final live = ProductModel.fromMap(existing.data()!, existing.id);
-        // A seller's stale edit form must not restore stock consumed by checkout.
+        if (live.requiresVariantReconciliation) {
+          throw StateError(
+            'Dữ liệu biến thể gốc cần được kiểm tra; chưa thể ghi đè bằng form này.',
+          );
+        }
+        // Compare the form's original snapshot inside the transaction. This
+        // protects stock and later edits/moderation, including transaction retries.
         if (expectedProduct == null ||
             expectedProduct.id != live.id ||
-            expectedProduct.stock != live.stock ||
-            !mapEquals(
-              {for (final v in expectedProduct.variants) v.variantId: v.stock},
-              {for (final v in live.variants) v.variantId: v.stock},
+            !const DeepCollectionEquality().equals(
+              expectedProduct.toMap(),
+              live.toMap(),
             )) {
           throw StateError(
-            'Tồn kho đã thay đổi. Vui lòng mở lại sản phẩm trước khi lưu.',
+            'Sản phẩm đã thay đổi. Vui lòng mở lại sản phẩm trước khi lưu.',
           );
         }
       }
@@ -337,35 +398,32 @@ class ProductRepository {
   }
 
   /// Đổi trạng thái ẩn/hiện sản phẩm
-  Future<void> toggleProductStatus(String productId, String newStatus) async {
+  Future<void> toggleProductStatus(
+    String productId,
+    String newStatus, {
+    String? expectedStatus,
+  }) async {
     if (!['active', 'hidden'].contains(newStatus)) {
       throw StateError('Trạng thái sản phẩm không hợp lệ.');
     }
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = _currentUid();
+    if (uid == null) throw StateError('Vui lòng đăng nhập.');
     final ref = _firestore.collection('products').doc(productId);
     await _firestore.runTransaction((tx) async {
       final doc = await tx.get(ref);
-      if (uid == null || !doc.exists || doc.data()?['sellerId'] != uid) {
+      if (_currentUid() != uid ||
+          !doc.exists ||
+          doc.data()?['sellerId'] != uid) {
         throw StateError('Không có quyền sửa sản phẩm.');
       }
+      final currentStatus = doc.data()?['status'] as String? ?? 'active';
+      if (expectedStatus != null && currentStatus != expectedStatus) {
+        throw StateError(
+          'Sản phẩm đã thay đổi. Hãy tải lại trước khi ẩn hoặc hiển thị.',
+        );
+      }
+      if (currentStatus == newStatus) return;
       tx.update(ref, {'status': newStatus});
     });
   }
 }
-
-final publicSellerProductsStreamProvider = StreamProvider.autoDispose
-    .family<List<ProductModel>, String>((ref, seller) {
-      return ref
-          .watch(firestoreProvider)
-          .collection('products')
-          .where('sellerId', isEqualTo: seller)
-          .where('status', isEqualTo: 'active')
-          .where('moderationStatus', isEqualTo: 'approved')
-          .limit(200)
-          .snapshots()
-          .map(
-            (snapshot) => snapshot.docs
-                .map((doc) => ProductModel.fromMap(doc.data(), doc.id))
-                .toList(),
-          );
-    });

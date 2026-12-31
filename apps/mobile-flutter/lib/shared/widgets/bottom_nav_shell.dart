@@ -28,6 +28,7 @@ class BottomNavShell extends ConsumerWidget {
     final uiIndex = currentBranch >= 2 ? currentBranch + 1 : currentBranch;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
       if (ref.read(activeBottomNavIndexProvider) != currentBranch) {
         ref.read(activeBottomNavIndexProvider.notifier).state = currentBranch;
       }
@@ -125,11 +126,17 @@ class BottomNavShell extends ConsumerWidget {
     if (uiIndex == 2) return;
 
     final branchIndex = uiIndex > 2 ? uiIndex - 1 : uiIndex;
+    const roots = ['/home', '/near-me', '/marketplace', '/my-farm'];
+    if (branchIndex == navigationShell.currentIndex &&
+        GoRouterState.of(context).uri.path == roots[branchIndex]) {
+      return;
+    }
     HapticFeedback.selectionClick();
 
     navigationShell.goBranch(
       branchIndex,
-      initialLocation: branchIndex == navigationShell.currentIndex,
+      initialLocation:
+          branchIndex == 0 || branchIndex == navigationShell.currentIndex,
     );
   }
 

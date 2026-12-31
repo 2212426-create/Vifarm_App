@@ -204,8 +204,19 @@ def init_firebase_app(
             raise ValueError(
                 f"Credentials project_id '{file_proj}' does not match expected '{project_id}'"
             )
-        cred_obj = credentials.Certificate(str(p))
-        cred_mode = "service_account"
+        if data.get("type") == "authorized_user":
+            loaded, _ = google.auth.load_credentials_from_file(
+                str(p), scopes=["https://www.googleapis.com/auth/cloud-platform"])
+            quota = getattr(loaded, "quota_project_id", None)
+            if quota and quota != project_id:
+                raise ValueError("ADC quota project differs from the worker project")
+            class AdcFileCredential(credentials.Base):
+                def get_credential(self):
+                    return loaded
+            cred_obj = AdcFileCredential()
+        else:
+            cred_obj = credentials.Certificate(str(p))
+            cred_mode = "service_account"
         cred_source = str(p)
     else:
         adc_creds, adc_proj = google.auth.default(
@@ -268,10 +279,14 @@ class FirebaseCopyrightAdapter:
         max_duration_seconds: float = DEFAULT_UPLOAD_MAX_DURATION_SECONDS,
         db_client: Any = None,
         warm_cloudinary: bool = False,
+        reference_read_only: bool = False,
         allowed_video_ids: Any = None,
     ):
         self.project_id = project_id
         self.runtime_dir = Path(runtime_dir).resolve()
+        if reference_read_only and db_client is None and not (self.runtime_dir / "coordinator.db").is_file():
+            raise PipelineError("REFERENCE_GALLERY_INCOMPLETE", False, "reference_preflight",
+                                "Existing verified runtime/coordinator.db is required; an empty gallery will not be created.")
         self.runtime_dir.mkdir(parents=True, exist_ok=True)
         self.cache_dir = self.runtime_dir / "firebase_cache"
         self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -282,6 +297,7 @@ class FirebaseCopyrightAdapter:
         self.max_bytes = int(max_bytes)
         self.max_duration_seconds = float(max_duration_seconds)
         self.warm_cloudinary = bool(warm_cloudinary)
+        self.reference_read_only = bool(reference_read_only)
         self.allowed_video_ids: frozenset[str] | None = (
             frozenset(str(x).strip() for x in allowed_video_ids if str(x).strip())
             if allowed_video_ids is not None
@@ -307,7 +323,7 @@ class FirebaseCopyrightAdapter:
             )
             self.db = firestore.client(app=self.app)
 
-        self._local_store = CoordinatorStore(self.runtime_dir)
+        self._local_store = CoordinatorStore(self.runtime_dir, read_only=self.reference_read_only)
         self._gallery_cache: list[dict[str, Any]] | None = None
         self._dynamic_cache_stamp: tuple[tuple[str, int, int, str], ...] | None = None
         self._dynamic_cache_items: list[dict[str, Any]] = []
@@ -381,6 +397,26 @@ class FirebaseCopyrightAdapter:
         """Verify Firestore connectivity, project ID, and local Gallery v1.0 cache."""
         _ = list(self.db.collection("videos").limit(1).stream())
         gallery = self.load_frozen_gallery()
+        if self.reference_read_only:
+            connection = self._local_store._connect()
+            try:
+                snapshot = connection.execute(
+                    "SELECT eligible_source_count, status, manifest_sha256 FROM gallery_snapshots WHERE index_version=?",
+                    (self.gallery_index_version,),
+                ).fetchone()
+            finally:
+                connection.close()
+            if not snapshot or snapshot["status"] != "active" or not gallery or snapshot["eligible_source_count"] != len(gallery):
+                raise PipelineError("REFERENCE_GALLERY_INCOMPLETE", False, "reference_preflight",
+                                    "The complete locked gallery cache is required; no reduced reference set is allowed.")
+            pinned = json.loads(Path(__file__).with_name("GALLERY_INDEX_REPORT.json").read_text(encoding="utf-8"))
+            expected = {str(row["source_id"]): row["sha256"] for row in pinned["sources"]}
+            actual = {str(row["source_video_id"]): row["source_sha256"] for row in gallery}
+            if (pinned["index_version"] != self.gallery_index_version
+                    or pinned["manifest_sha256"] != snapshot["manifest_sha256"]
+                    or pinned["source_count_expected"] != len(gallery) or actual != expected):
+                raise PipelineError("REFERENCE_GALLERY_PROVENANCE", False, "reference_preflight",
+                                    "Gallery source identities, hashes or manifest differ from the locked report.")
         return {
             "ok": True,
             "projectId": self.project_id,
@@ -424,6 +460,39 @@ class FirebaseCopyrightAdapter:
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(p)
 
+    def cache_analyzed_asset(self, job: dict[str, Any], extracted: dict[str, Any]) -> None:
+        """Keep this successfully committed query's features; no extra decoding/sync."""
+        job_id = compute_job_id(job["videoId"], job["assetVersion"], PIPELINE_VERSION, job["analysisGeneration"])
+        if job_id != job["jobId"] or extracted["pipeline_version"] != PIPELINE_VERSION:
+            raise ValueError("Analyzed asset cache identity mismatch")
+        artifacts = self.blobs.save_features(extracted["sha256"], extracted)
+        phash = next(a for a in artifacts if a["kind"] == "phash")
+        dino = next(a for a in artifacts if a["kind"] == "dinov2_cls")
+        record = {"jobId": job_id, "videoId": job["videoId"], "assetVersion": job["assetVersion"],
+                  "pipelineVersion": PIPELINE_VERSION, "sha256": extracted["sha256"],
+                  "phashPath": phash["localPath"], "phashSha256": phash["sha256"],
+                  "dinoPath": dino["localPath"], "dinoSha256": dino["sha256"]}
+        directory = self.cache_dir / "analyzed_assets"
+        directory.mkdir(parents=True, exist_ok=True)
+        target = directory / f"{job_id}.json"
+        temporary = target.with_suffix(".tmp")
+        temporary.write_text(json.dumps(record), encoding="utf-8")
+        temporary.replace(target)
+
+    def _cached_analyzed_asset(self, vid: str, version: int, sha: str, video: dict[str, Any]) -> dict[str, Any] | None:
+        job_id = compute_job_id(vid, version, PIPELINE_VERSION, int(video.get("analysisGeneration", 1)))
+        if not sha or video.get("activeJobId") != job_id or video.get("analysisStatus") != "completed":
+            return None
+        try:
+            record = json.loads((self.cache_dir / "analyzed_assets" / f"{job_id}.json").read_text(encoding="utf-8"))
+            if (record.get("jobId") == job_id and record.get("videoId") == vid and
+                    record.get("assetVersion") == version and record.get("sha256") == sha and
+                    record.get("pipelineVersion") == PIPELINE_VERSION):
+                return record
+        except (OSError, ValueError):
+            pass
+        return None
+
     def sync_dynamic_protected_sources(self, model_loader: LockedDinov2Loader) -> list[dict[str, Any]]:
         """Sync active protected_sources from Firestore into vf-protected-dynamic-v1 cache.
 
@@ -442,6 +511,8 @@ class FirebaseCopyrightAdapter:
                 continue
             v_snap = self.db.collection("videos").document(vid).get()
             if not v_snap.exists:
+                if self.reference_read_only:
+                    continue  # Same eligibility as normal sync, without revocation writes.
                 # Source video deleted -> auto-revoke stale protection entry
                 snap.reference.update(
                     {
@@ -457,6 +528,8 @@ class FirebaseCopyrightAdapter:
             protected_av = int(pdata.get("assetVersion", 1))
             video_av = int(vdata.get("assetVersion", 1))
             if protected_av != video_av:
+                if self.reference_read_only:
+                    continue  # A replaced version is not a valid reference in either mode.
                 # Asset replaced -> requires re-analysis & re-approval before re-protecting
                 snap.reference.update(
                     {
@@ -502,6 +575,8 @@ class FirebaseCopyrightAdapter:
             av = int(pdata.get("assetVersion", 1))
             sha = str(pdata.get("sha256") or vdata.get("sha256") or "")
             entry = cached_sources.get(vid)
+            if not entry and self.reference_read_only:
+                entry = self._cached_analyzed_asset(vid, av, sha, vdata)
 
             needs_extract = (
                 not entry
@@ -522,6 +597,11 @@ class FirebaseCopyrightAdapter:
                     needs_extract = True
 
             if needs_extract:
+                if self.reference_read_only:
+                    raise PipelineError(
+                        "REFERENCE_CACHE_REQUIRED", False, "reference_preflight",
+                        f"Verified reference features required for {vid} v{av}; no source download or reference write was performed.",
+                    )
                 media_job = {
                     "videoId": vid,
                     "assetVersion": av,
@@ -652,7 +732,8 @@ class FirebaseCopyrightAdapter:
 
         manifest["sources"] = cached_sources
         manifest["updatedAtIso"] = utc_iso()
-        self._save_dynamic_manifest(manifest)
+        if not self.reference_read_only:
+            self._save_dynamic_manifest(manifest)
         self._dynamic_cache_stamp = stamp
         self._dynamic_cache_items = items
         self._dynamic_coverage_summary = {
@@ -670,7 +751,32 @@ class FirebaseCopyrightAdapter:
         dynamic = self.sync_dynamic_protected_sources(model_loader)
         return list(frozen) + list(dynamic)
 
-    def _ensure_job_for_video_doc(self, video_id: str, vdata: dict[str, Any], req_ref: Any = None) -> str | None:
+    def enqueue_analysis_request(self, request_id: str) -> str:
+        """Accept one real client request; never scan requests or pending videos."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,250}", request_id):
+            raise ValueError("Invalid analysis request ID")
+        request_ref = self.db.collection("analysis_requests").document(request_id)
+        request = request_ref.get()
+        data = request.to_dict() or {}
+        video_id = str(data.get("videoId") or "")
+        av = data.get("assetVersion")
+        if (not request.exists or data.get("status") not in ("requested", "queued")
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,220}", video_id)
+                or type(av) is not int or av < 1 or request_id != f"{video_id}_v{av}"):
+            raise ValueError("Request is missing, stale or not eligible")
+        video = self.db.collection("videos").document(video_id).get()
+        vdata = video.to_dict() or {}
+        if (not video.exists or vdata.get("assetVersion", 1) != av
+                or not data.get("authorId") or data["authorId"] != vdata.get("authorId")
+                or vdata.get("isPublic") is not False):
+            raise ValueError("Request owner/version/publication does not match the video")
+        job_id = self._ensure_job_for_video_doc(video_id, vdata, req_ref=request_ref, require_request=True)
+        if not job_id:
+            raise ValueError("Video is not eligible for analysis")
+        return job_id
+
+    def _ensure_job_for_video_doc(self, video_id: str, vdata: dict[str, Any], req_ref: Any = None,
+                                  require_request: bool = False) -> str | None:
         raw_source_uri = str(vdata.get("sourceVideoUri") or vdata.get("videoUri") or "").strip()
         video_uri = str(vdata.get("videoUri") or raw_source_uri).strip()
         storage_obj = str(vdata.get("storageObject") or "").strip()
@@ -705,10 +811,28 @@ class FirebaseCopyrightAdapter:
 
         @gcf.transactional
         def _create_tx(transaction: gcf.Transaction) -> bool:
+            current_video = video_ref.get(transaction=transaction)
+            current = current_video.to_dict() or {}
+            fields = ("authorId", "assetVersion", "analysisGeneration", "sourceVideoUri",
+                      "videoUri", "storageObject", "moderationStatus", "mediaState", "activeJobId", "isPublic")
+            if not current_video.exists or any(current.get(k) != vdata.get(k) for k in fields):
+                raise ValueError("Video changed before enqueue; read back before retrying")
+            request = req_ref.get(transaction=transaction).to_dict() or {} if req_ref is not None else {}
+            if req_ref is not None and require_request:
+                if (request.get("videoId") != video_id or request.get("authorId") != author_id
+                        or request.get("assetVersion") != av
+                        or request.get("status") not in ("requested", "queued")):
+                    raise ValueError("Analysis request changed before enqueue")
             j_snap = job_ref.get(transaction=transaction)
             old_snap = old_job_ref.get(transaction=transaction) if old_job_ref is not None else None
             if j_snap.exists:
-                if req_ref is not None:
+                job = j_snap.to_dict() or {}
+                if (job.get("videoId") != video_id or job.get("assetVersion") != av
+                        or job.get("authorId") != author_id or job.get("pipelineVersion") != PIPELINE_VERSION):
+                    raise ValueError("Existing job identity differs from this request")
+                if require_request and job.get("status") in ("completed", "superseded", "dead_letter") and request.get("status") == "requested":
+                    raise ValueError("Existing terminal job needs reconciliation; request was not changed")
+                if req_ref is not None and (request.get("status") != "queued" or request.get("jobId") != job_id):
                     transaction.set(
                         req_ref,
                         {"status": "queued", "jobId": job_id, "updatedAtMs": now_ms()},
@@ -987,6 +1111,7 @@ class FirebaseCopyrightAdapter:
                 d.get("status") != "processing"
                 or d.get("claimToken") != claim_token
                 or int(d.get("leaseEpoch", 0)) != int(lease_epoch)
+                or int(d.get("leaseExpiresAt") or 0) <= now_ms()
             ):
                 return {"ok": False, "code": "LEASE_LOST"}
             ts = now_ms()
@@ -1345,6 +1470,7 @@ class FirebaseCopyrightAdapter:
                 jd.get("status") != "processing"
                 or jd.get("claimToken") != claim_token
                 or int(jd.get("leaseEpoch", 0)) != lease_epoch
+                or int(jd.get("leaseExpiresAt") or 0) <= now_ms()
             ):
                 return {"ok": False, "code": "LEASE_LOST"}
 
@@ -1723,8 +1849,22 @@ class FirebaseCopyrightAdapter:
                 d.get("status") != "processing"
                 or d.get("claimToken") != claim_token
                 or int(d.get("leaseEpoch", 0)) != lease_epoch
+                or int(d.get("leaseExpiresAt") or 0) <= now_ms()
             ):
                 return {"ok": False, "code": "LEASE_LOST"}
+
+            # A failure must never invalidate a replacement upload/generation.
+            video_snap = video_ref.get(transaction=transaction)
+            vd = video_snap.to_dict() or {} if video_snap.exists else {}
+            code = (
+                "ASSET_NOT_FOUND" if not video_snap.exists or vd.get("mediaState") == "deleted"
+                else "ASSET_VERSION_STALE" if int(vd.get("assetVersion", 1)) != av
+                else "ANALYSIS_SUPERSEDED" if int(vd.get("analysisGeneration", 1)) != int(job.get("analysisGeneration", 1)) or vd.get("activeJobId") != job_id
+                else None
+            )
+            if code:
+                transaction.update(job_ref, {"status": "superseded", "updatedAtMs": now_ms()})
+                return {"ok": False, "code": code}
 
             attempt = int(d.get("attempt", 1))
             max_attempts = int(d.get("maxAttempts", DEFAULT_MAX_ATTEMPTS))

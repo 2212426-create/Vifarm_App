@@ -7,7 +7,6 @@ import '../../../core/services/cloudinary_media_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/copyright_appeal_model.dart';
 import '../providers/upload_provider.dart';
-import '../repositories/upload_repository.dart';
 import '../services/copyright_coordinator_service.dart';
 import '../services/firebase_copyright_service.dart';
 
@@ -84,6 +83,17 @@ class _VideoCopyrightDetailSheetState
   int _replaceTotalBytes = 0;
   String? _actionFeedback;
   bool _actionError = false;
+  Stream<CoordinatorVideoStatus>? _videoStatusStream;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.isLocalDemo) {
+      _videoStatusStream = ref
+          .read(firebaseCopyrightServiceProvider)
+          .watchVideoStatus(widget.initialVideo.videoId);
+    }
+  }
 
   @override
   void dispose() {
@@ -221,7 +231,8 @@ class _VideoCopyrightDetailSheetState
     if (fileLen > 100 * 1024 * 1024) {
       setState(() {
         _actionError = true;
-        _actionFeedback = 'Dung lượng video vượt quá 100MB. Vui lòng chọn tệp nhỏ hơn.';
+        _actionFeedback =
+            'Dung lượng video vượt quá 100MB. Vui lòng chọn tệp nhỏ hơn.';
       });
       return;
     }
@@ -279,7 +290,8 @@ class _VideoCopyrightDetailSheetState
 
   @override
   Widget build(BuildContext context) {
-    final isOwner = widget.viewerUid.isNotEmpty &&
+    final isOwner =
+        widget.viewerUid.isNotEmpty &&
         widget.viewerUid == widget.initialVideo.authorId;
 
     if (!isOwner) {
@@ -295,13 +307,22 @@ class _VideoCopyrightDetailSheetState
       );
     }
 
-    final FirebaseCopyrightService? fbService =
-        widget.isLocalDemo ? null : ref.watch(firebaseCopyrightServiceProvider);
+    final FirebaseCopyrightService? fbService = widget.isLocalDemo
+        ? null
+        : ref.watch(firebaseCopyrightServiceProvider);
 
     return StreamBuilder<CoordinatorVideoStatus>(
-      stream: fbService?.watchVideoStatus(widget.initialVideo.videoId),
+      stream: _videoStatusStream,
       initialData: widget.initialVideo,
       builder: (context, videoSnap) {
+        if (videoSnap.hasError) {
+          return const Center(
+            child: Text(
+              'Không thể tải trạng thái video. Vui lòng đóng và thử lại.',
+              style: TextStyle(color: Colors.white),
+            ),
+          );
+        }
         final video = videoSnap.data ?? widget.initialVideo;
         final color = _statusColor(video);
         final rawThumb = video.thumbnailUrl ?? '';
@@ -316,9 +337,10 @@ class _VideoCopyrightDetailSheetState
             video.isRestrictedOrRejected && !video.isAppealPending;
         final canReplace = video.isRestrictedOrRejected || video.isWorkerError;
         final replacePercent = _replaceTotalBytes > 0
-            ? ((_replaceBytesSent / _replaceTotalBytes) * 100)
-                .round()
-                .clamp(0, 100)
+            ? ((_replaceBytesSent / _replaceTotalBytes) * 100).round().clamp(
+                0,
+                100,
+              )
             : (_replaceProgress * 100).round().clamp(0, 100);
 
         return SafeArea(
@@ -408,8 +430,8 @@ class _VideoCopyrightDetailSheetState
                           video.title.isNotEmpty
                               ? video.title
                               : (video.description.isNotEmpty
-                                  ? video.description
-                                  : 'Video của tôi'),
+                                    ? video.description
+                                    : 'Video của tôi'),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -495,7 +517,7 @@ class _VideoCopyrightDetailSheetState
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          'Thời điểm quyết định: ${_formatTimestamp(decisionTs)}',
+                          '${video.moderationStatus == 'pending_review' ? 'Cập nhật' : 'Thời điểm quyết định'}: ${_formatTimestamp(decisionTs)}',
                           style: const TextStyle(
                             color: Colors.white60,
                             fontSize: 12,
@@ -601,10 +623,9 @@ class _VideoCopyrightDetailSheetState
                   margin: const EdgeInsets.only(bottom: 14),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: (_actionError
-                            ? Colors.redAccent
-                            : Colors.greenAccent)
-                        .withValues(alpha: 0.14),
+                    color:
+                        (_actionError ? Colors.redAccent : Colors.greenAccent)
+                            .withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: _actionError

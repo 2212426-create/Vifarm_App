@@ -1,8 +1,12 @@
 import 'auth_navigation.dart';
+import 'buyer_shell_routes.dart';
+import 'navigation_session.dart';
+import '../../features/video_upload/layouts/my_copyright_videos_screen.dart';
 import '../../features/auth/layouts/session_screen.dart';
 import '../../features/delivery/layouts/addresses_screen.dart';
 import '../../features/delivery/layouts/shipping_settings_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -55,9 +59,7 @@ import 'package:toptop_flutter/features/store/layouts/store_registration_screen.
 import 'package:toptop_flutter/features/video_feed/layouts/video_feed_screen.dart';
 import 'package:toptop_flutter/features/video_feed/layouts/single_video_screen.dart';
 import 'package:toptop_flutter/features/video_upload/layouts/camera_screen.dart';
-import 'package:toptop_flutter/features/video_upload/layouts/my_copyright_videos_screen.dart';
 import 'package:toptop_flutter/features/video_upload/layouts/video_description_screen.dart';
-import 'package:toptop_flutter/shared/widgets/bottom_nav_shell.dart';
 import 'package:toptop_flutter/shared/widgets/seller_bottom_nav_shell.dart';
 
 /// Notifier giúp GoRouter refresh mà không phải tái tạo lại instance toàn cục
@@ -80,6 +82,10 @@ final routerNotifierProvider = Provider<RouterNotifier>((ref) {
 /// Cấu hình GoRouter đa chế độ (Normal Buyer Shell vs Seller Workspace Shell)
 final routerProvider = Provider<GoRouter>((ref) {
   final notifier = ref.watch(routerNotifierProvider);
+  final sessionEpoch = ref.watch(navigationSessionEpochProvider);
+  // Keep the browser URL/history in step with notification/detail pushes.
+  // Playback visibility also observes this URI when a page covers the feed.
+  GoRouter.optionURLReflectsImperativeAPIs = true;
 
   CustomTransitionPage<void> buildSlidePage({
     required LocalKey key,
@@ -103,10 +109,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     );
   }
 
-  return GoRouter(
+  final router = GoRouter(
     refreshListenable: notifier,
     initialLocation: '/home',
-    debugLogDiagnostics: true,
+    overridePlatformDefaultLocation: sessionEpoch > 0,
+    debugLogDiagnostics: kDebugMode,
 
     redirect: (context, state) {
       final authState = ref.read(authStateProvider);
@@ -119,6 +126,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           identity != null;
       final isLoading = authState.isLoading;
       final currentPath = state.uri.path;
+      if (isLoggedIn && currentPath == '/user/${identity.uid}')
+        return '/my-farm';
 
       if (currentPath == '/')
         return null; // Giữ nguyên '/' để SplashScreen thực thi animation
@@ -160,6 +169,13 @@ final routerProvider = Provider<GoRouter>((ref) {
 
     routes: [
       GoRoute(
+        path: '/my-copyright-videos',
+        builder: (context, state) => MyCopyrightVideosScreen(
+          focusVideoId: state.uri.queryParameters['videoId'],
+          expectedAssetVersion: int.tryParse(state.uri.queryParameters['assetVersion'] ?? ''),
+        ),
+      ),
+      GoRoute(
         path: '/session',
         builder: (context, state) => const SessionScreen(),
       ),
@@ -181,44 +197,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
 
       // 1. Normal Mode Bottom Navigation Shell
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) {
-          return BottomNavShell(navigationShell: navigationShell);
-        },
-        branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/home',
-                builder: (context, state) => const VideoFeedScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/near-me',
-                builder: (context, state) => const NearMeScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/marketplace',
-                builder: (context, state) => const MarketplaceScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/my-farm',
-                builder: (context, state) => const ProfileScreen(),
-              ),
-            ],
-          ),
-        ],
+      buyerShellRoutes(
+        home: (_) => const VideoFeedScreen(),
+        inbox: (_) => const InboxScreen(),
+        search: (_) => const SearchScreen(),
+        nearMe: (_) => const NearMeScreen(),
+        marketplace: (_) => const MarketplaceScreen(),
+        profile: (_) => const ProfileScreen(),
       ),
 
       // 2. Seller Mode Bottom Navigation Shell
@@ -292,17 +277,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
 
-      GoRoute(
-        path: '/search',
-        builder: (context, state) => const SearchScreen(),
-      ),
-
-      GoRoute(path: '/inbox', builder: (context, state) => const InboxScreen()),
-
-      GoRoute(
-        path: '/profile',
-        builder: (context, state) => const ProfileScreen(),
-      ),
+      GoRoute(path: '/profile', redirect: (context, state) => '/my-farm'),
 
       GoRoute(
         path: '/saved-techniques',
@@ -422,7 +397,8 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       GoRoute(
         path: '/quote-requests',
-        builder: (context, state) => const QuoteRequestsScreen(),
+        builder: (context, state) =>
+            QuoteRequestsScreen(quoteId: state.uri.queryParameters['quoteId']),
       ),
 
       GoRoute(
@@ -549,7 +525,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           final name = state.uri.queryParameters['name'] ?? 'Nhóm';
           return buildSlidePage(
             key: state.pageKey,
-            child: GroupChatScreen(groupId: groupId, groupName: name),
+            child: Consumer(
+              builder: (context, ref, _) => GroupChatScreen(
+                key: ValueKey(
+                  '${ref.watch(currentUserProvider)?.uid}:$groupId',
+                ),
+                groupId: groupId,
+                groupName: name,
+              ),
+            ),
           );
         },
       ),
@@ -560,7 +544,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           final groupId = state.pathParameters['groupId'] ?? '';
           return buildSlidePage(
             key: state.pageKey,
-            child: GroupSettingsScreen(groupId: groupId),
+            child: Consumer(
+              builder: (context, ref, _) => GroupSettingsScreen(
+                key: ValueKey(
+                  '${ref.watch(currentUserProvider)?.uid}:$groupId',
+                ),
+                groupId: groupId,
+              ),
+            ),
           );
         },
       ),
@@ -571,7 +562,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           final groupId = state.pathParameters['groupId'] ?? '';
           return buildSlidePage(
             key: state.pageKey,
-            child: GroupManagementScreen(groupId: groupId),
+            child: Consumer(
+              builder: (context, ref, _) => GroupManagementScreen(
+                key: ValueKey(
+                  '${ref.watch(currentUserProvider)?.uid}:$groupId',
+                ),
+                groupId: groupId,
+              ),
+            ),
           );
         },
       ),
@@ -651,4 +649,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ),
   );
+  ref.onDispose(router.dispose);
+  return router;
 });

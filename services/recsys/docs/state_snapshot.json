@@ -231,5 +231,20 @@
       ],
       "parity_max_abs_diff": 0.0
     }
+  },
+  "api_integration_milestone": {
+    "date": "2026-12-24",
+    "source_sha256": "a10f938b77ab0b68f79d4fa15216ab2777c44040681f39cd79087dc4c2e5c704",
+    "scope": "HTTP visibility boundary and malformed-token rejection only; no training/scoring/model/dataset change",
+    "runtime": "Python 3.15 x64; existing dedicated RecSys venv",
+    "api_tests_pass": 40,
+    "flutter_live_integration_pass": 6,
+    "research_validation_reused_for_new_source": false
+  },
+  "serving_verification": {
+    "date": "2026-12-27",
+    "source_sha256_lf": "0fb777c29b9cd2dacc524868cd8e2aaa38864610ba2e4538ae772278bece22b8",
+    "api_and_transport_tests_pass": 44,
+    "research_benchmarks_rerun": false
   }
 }

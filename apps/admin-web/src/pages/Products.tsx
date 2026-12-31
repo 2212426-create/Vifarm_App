@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react';
-import { collection, query, onSnapshot, doc, updateDoc } from 'firebase/firestore';
+import { collection, query, onSnapshot, doc, runTransaction } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { useAuth } from '../components/auth-provider';
+import { applyProductAction } from '../lib/productActions';
 import { ShoppingBag, CheckCircle, XCircle, EyeOff, Search } from 'lucide-react';
 
 interface ProductItem {
+  source: Record<string, unknown>;
   id: string;
   name: string;
   sellerName: string;
@@ -21,6 +24,9 @@ export function Products() {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [error, setError] = useState('');
+  const {user} = useAuth();
+  const canModerate = !!user && ['admin','moderator'].includes(user.role);
 
   useEffect(() => {
     const q = query(collection(db, 'products'));
@@ -28,6 +34,7 @@ export function Products() {
       const items: ProductItem[] = snapshot.docs.map((docSnap) => {
         const data = docSnap.data();
         return {
+          source: data,
           id: docSnap.id,
           name: data.name || '',
           sellerName: data.sellerName || 'Nông hộ',
@@ -41,35 +48,34 @@ export function Products() {
           rejectionReason: data.rejectionReason,
         };
       });
-      setProducts(items);
-    });
+      setProducts(items); setError('');
+    }, () => setError('Không tải được sản phẩm. Kiểm tra phiên và kết nối.'));
 
     return () => unsubscribe();
   }, []);
 
-  const handleApprove = async (id: string) => {
-    await updateDoc(doc(db, 'products', id), {
-      moderationStatus: 'approved',
-      status: 'active',
-    });
+  const perform = async (id:string, action:'approve'|'reject'|'toggle', reason='') => {
+    if (!canModerate || !user) return;
+    const product = products.find(product => product.id === id);
+    if (!product) return;
+    const audit = doc(collection(db, 'audit_logs'));
+    try {
+      await runTransaction(db, tx => applyProductAction(tx, doc(db, 'products', id),
+        product.source, action, reason, user, audit));
+      setError('');
+    } catch {setError('Không cập nhật được sản phẩm. Hãy tải lại dữ liệu mới và kiểm tra quyền.');}
   };
+  const handleApprove = (id: string) => perform(id, 'approve');
 
   const handleReject = async (id: string) => {
     const reason = prompt('Nhập lý do từ chối / ẩn sản phẩm:');
     if (reason) {
-      await updateDoc(doc(db, 'products', id), {
-        moderationStatus: 'rejected',
-        status: 'hidden',
-        rejectionReason: reason,
-      });
+      await perform(id, 'reject', reason);
     }
   };
 
   const handleToggleHide = async (id: string, currentStatus: string) => {
-    const nextStatus = currentStatus === 'active' ? 'hidden' : 'active';
-    await updateDoc(doc(db, 'products', id), {
-      status: nextStatus,
-    });
+    await perform(id, 'toggle');
   };
 
   const filteredProducts = products.filter((p) => {
@@ -80,6 +86,7 @@ export function Products() {
 
   return (
     <div className="space-y-6">
+      {error && <p role="alert">{error}</p>}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-2xl font-bold text-on-surface flex items-center gap-2">
@@ -159,6 +166,7 @@ export function Products() {
                   </span>
                 </td>
                 <td className="p-4 text-right space-x-2">
+                  {canModerate && <>
                   <button
                     onClick={() => handleApprove(product.id)}
                     className="p-1.5 hover:bg-green-500/20 text-green-400 rounded-lg"
@@ -180,6 +188,7 @@ export function Products() {
                   >
                     <EyeOff className="w-5 h-5" />
                   </button>
+                  </>}
                 </td>
               </tr>
             ))}
